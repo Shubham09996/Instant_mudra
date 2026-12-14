@@ -28,7 +28,7 @@ const RazorpayService = {
 
     const sanitizedLoanId = String(loanId || 'LN').replace(/[^a-zA-Z0-9]/g, '_');
     const referenceId = `pl_${sanitizedLoanId}_${Date.now()}`;
-    const baseGatewayUrl = (process.env.RAZORPAY_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/RZHOOK/`).replace(/\/+$/, '') + '/';
+    const baseGatewayUrl = (process.env.RAZORPAY_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/RZHOOK/`).replace(/\/+$/, '') + '/';
     const liveCheckoutUrl = `${baseGatewayUrl}?loan_id=${loanId}`;
 
     const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();

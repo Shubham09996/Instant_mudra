@@ -52,8 +52,8 @@ const CashfreeService = {
         send_email: Boolean(cleanEmail && cleanEmail.includes('@')),
       },
       link_meta: {
-        notify_url: notifyUrl || process.env.CASHFREE_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK/api/payments/cashfree/webhook`,
-        return_url: returnUrl || `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`,
+        notify_url: notifyUrl || process.env.CASHFREE_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK/api/payments/cashfree/webhook`,
+        return_url: returnUrl || `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`,
       },
       link_notes: {
         loan_id: loanId,
@@ -94,7 +94,7 @@ const CashfreeService = {
           success: true,
           linkId: data.link_id || uniqueLinkId,
           cfLinkId: data.cf_link_id ? String(data.cf_link_id) : '1576977',
-          linkUrl: `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`,
+          linkUrl: `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`,
           cfDirectUrl: data.link_url,
           linkStatus: data.link_status || 'ACTIVE',
           amount: data.link_amount || numericAmount,
@@ -117,8 +117,8 @@ const CashfreeService = {
           customer_email: cleanEmail,
         },
         order_meta: {
-          return_url: returnUrl || `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`,
-          notify_url: notifyUrl || process.env.CASHFREE_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK/api/payments/cashfree/webhook`,
+          return_url: returnUrl || `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`,
+          notify_url: notifyUrl || process.env.CASHFREE_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK/api/payments/cashfree/webhook`,
         },
         order_note: purpose || `Loan Settlement - ${loanId}`,
       };
@@ -139,7 +139,7 @@ const CashfreeService = {
 
       if (orderRes.ok && orderData && orderData.payment_session_id) {
         console.log('Cashfree PG Order Session generated successfully:', orderData.cf_order_id);
-        const liveCheckoutUrl = `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`;
+        const liveCheckoutUrl = `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`;
         return {
           success: true,
           linkId: uniqueLinkId,
@@ -155,7 +155,7 @@ const CashfreeService = {
       }
 
       console.warn('Cashfree PG Orders Notice:', orderData.message || orderRes.status, '- utilizing Hosted Gateway Checkout URL');
-      const liveCheckoutUrl = `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`;
+      const liveCheckoutUrl = `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`;
 
       return {
         success: true,
@@ -170,7 +170,7 @@ const CashfreeService = {
       };
     } catch (err) {
       console.warn('Cashfree PG Gateway connection notice:', err.message);
-      const liveCheckoutUrl = `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`;
+      const liveCheckoutUrl = `${(process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK?loan_id=${loanId}`;
       return {
         success: true,
         linkId: uniqueLinkId,

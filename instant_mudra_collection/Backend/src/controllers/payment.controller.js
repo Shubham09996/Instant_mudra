@@ -70,7 +70,7 @@ const PaymentController = {
       const borrowerPhone = String(targetLoan.phone || '').replace(/\D/g, '').slice(-10);
       const borrowerEmail = (targetLoan.email || '').trim();
 
-      const rzpWebhookBase = (process.env.RAZORPAY_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/RZHOOK/`).replace(/\/+$/, '') + '/';
+      const rzpWebhookBase = (process.env.RAZORPAY_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/RZHOOK/`).replace(/\/+$/, '') + '/';
       const result = await RazorpayService.createPaymentLink({
         loanId,
         amount: finalAmount,
@@ -205,7 +205,7 @@ const PaymentController = {
       const finalPurpose = linkPurpose || `Loan EMI Repayment - ${loanId}`;
 
       // 5. Call Razorpay Create Payment Link Service (RZHOOK)
-      const rzpWebhookBase = (process.env.RAZORPAY_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/RZHOOK/`).replace(/\/+$/, '') + '/';
+      const rzpWebhookBase = (process.env.RAZORPAY_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/RZHOOK/`).replace(/\/+$/, '') + '/';
       const result = await RazorpayService.createPaymentLink({
         loanId,
         amount: finalAmount,

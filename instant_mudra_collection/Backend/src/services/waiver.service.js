@@ -192,8 +192,8 @@ class WaiverService {
       const borrowerEmail = (targetLoan.email || '').trim();
       const linkPurpose = `One-Time Settlement (Waiver: INR ${finalWaiver}) - ${targetLoan.id}`;
 
-      const cfBase = (process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
-      const cfNotify = process.env.CASHFREE_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '')}/CFHOOK/api/payments/cashfree/webhook`;
+      const cfBase = (process.env.PUBLIC_SITE_URL || process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '');
+      const cfNotify = process.env.CASHFREE_WEBHOOK_URL || `${(process.env.BACKEND_URL || 'https://instant-mudra-7.onrender.com').replace(/\/+$/, '')}/CFHOOK/api/payments/cashfree/webhook`;
       const pgResult = await CashfreeService.createPaymentLink({
         loanId: targetLoan.id,
         amount: finalPayable,

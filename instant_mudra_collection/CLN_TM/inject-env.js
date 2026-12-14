@@ -16,10 +16,10 @@ if (fs.existsSync(envFile)) {
   }
 }
 
-const rawApi = (process.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const rawApi = (process.env.VITE_API_URL || 'https://instant-mudra-7.onrender.com').trim().replace(/\/+$/, '');
 const base = rawApi ? (rawApi.endsWith('/api') ? rawApi.slice(0, -4) : rawApi) : '';
 const apiBase = base ? `${base}/api` : '';
-const publicSiteUrl = (process.env.VITE_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+const publicSiteUrl = (process.env.VITE_PUBLIC_SITE_URL || 'https://instant-mudra.onrender.com').trim().replace(/\/+$/, '');
 
 const out = `// Auto-generated runtime config for Vercel / local deployment
 (function () {
