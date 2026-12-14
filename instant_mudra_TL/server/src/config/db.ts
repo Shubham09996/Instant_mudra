@@ -13,8 +13,8 @@ export const pool = mysql.createPool({
   database: process.env.DB_NAME || 'instant_mudra_db',
   timezone: '+05:30', // Indian Standard Time (IST)
   waitForConnections: true,
-  connectionLimit: 60,
-  maxIdle: 30,
+  connectionLimit: 12,
+  maxIdle: 8,
   idleTimeout: 30000,
   connectTimeout: 20000,
   enableKeepAlive: true,

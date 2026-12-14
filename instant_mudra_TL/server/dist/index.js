@@ -93,7 +93,7 @@ const corsOptions = {
     ]
 };
 app.use((req, res, next) => {
-    const origin = req.headers.origin || 'https://friendlysalary.com';
+    const origin = req.headers.origin || process.env.FRONTEND_URL || 'https://instant-mudra-a7w5.vercel.app';
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD');
@@ -286,7 +286,7 @@ app.get(['/', '/tl', '/tl/'], (req, res) => {
         status: 'online',
         service: 'Friendly Salary Team Leader (TL) Management API',
         version: '2.0.0',
-        documentation: 'https://friendlysalary.com/tl',
+        documentation: process.env.FRONTEND_URL || 'https://instant-mudra-a7w5.vercel.app',
         health: '/tl/health',
         api: '/tl/api/v1/tl',
         timestamp: new Date().toISOString()

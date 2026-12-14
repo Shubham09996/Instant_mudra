@@ -43,16 +43,18 @@ export const createDocumentProtection = (allowedOrigins: string[]) => {
 
     const isTrustedOrigin = origin ? (
       allowedOrigins.includes(origin) || 
-      origin.endsWith('.friendlysalary.com') || 
-      origin.endsWith('.friendlysalary.in') || 
+      origin.includes('.vercel.app') || 
+      origin.includes('.onrender.com') || 
+      origin.includes('instantmudra.net') || 
       origin.includes('localhost') || 
       origin.includes('127.0.0.1')
     ) : false;
 
     const isTrustedReferer = referer ? (
       allowedOrigins.some(o => referer.startsWith(o)) ||
-      referer.includes('friendlysalary.com') ||
-      referer.includes('friendlysalary.in') ||
+      referer.includes('.vercel.app') ||
+      referer.includes('.onrender.com') ||
+      referer.includes('instantmudra.net') ||
       referer.includes('localhost') ||
       referer.includes('127.0.0.1')
     ) : false;

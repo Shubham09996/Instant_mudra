@@ -30,7 +30,7 @@ export const csrfProtection = (req: Request, res: Response, next: NextFunction):
   }
 
   // Check origin / referer validity
-  const allowedOrigins = (process.env.CORS_ORIGIN || 'https://instant-mudra-kf8u.vercel.app,http://localhost:5175,http://localhost:5173,http://localhost:5174,http://localhost:3000')
+  const allowedOrigins = (process.env.CORS_ORIGIN || 'https://instant-mudra-a7w5.vercel.app,https://instant-mudra-ceno.vercel.app,https://instant-mudra-kf8u.vercel.app,http://localhost:5175,http://localhost:5173,http://localhost:5174,http://localhost:3000')
     .split(',')
     .map(o => o.trim());
 
@@ -38,15 +38,15 @@ export const csrfProtection = (req: Request, res: Response, next: NextFunction):
     if (!url) return false;
     try {
       const parsed = new URL(url);
-      const host = parsed.hostname;
+      const host = parsed.hostname.toLowerCase();
       return (
         allowedOrigins.includes(parsed.origin) ||
         host === 'localhost' ||
         host === '127.0.0.1' ||
-        host.endsWith('.friendlysalary.com') ||
-        host === 'friendlysalary.com' ||
-        host.endsWith('.friendlysalary.in') ||
-        host === 'friendlysalary.in'
+        host.endsWith('.vercel.app') ||
+        host.endsWith('.onrender.com') ||
+        host.endsWith('.instantmudra.net') ||
+        host === 'instantmudra.net'
       );
     } catch {
       return false;

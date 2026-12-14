@@ -17,8 +17,8 @@ exports.pool = promise_1.default.createPool({
     database: process.env.DB_NAME || 'u368199755_instantdemo',
     timezone: '+05:30', // Indian Standard Time (IST)
     waitForConnections: true,
-    connectionLimit: 60,
-    maxIdle: 30,
+    connectionLimit: 12,
+    maxIdle: 8,
     idleTimeout: 30000,
     connectTimeout: 20000,
     enableKeepAlive: true,
