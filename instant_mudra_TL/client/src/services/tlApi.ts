@@ -25,9 +25,9 @@ const getApiBase = () => {
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
       return '';
     }
-    return window.location.origin;
+    return 'https://instant-mudra-5.onrender.com';
   }
-  return '';
+  return 'https://instant-mudra-5.onrender.com';
 };
 
 export const API_BASE = getApiBase();
