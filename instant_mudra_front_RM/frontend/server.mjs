@@ -237,14 +237,15 @@ const server = http.createServer(async (nodeReq, nodeRes) => {
       const isHttps = targetUrl.protocol === 'https:';
       const client = isHttps ? https : http;
 
-      // Filter request headers: don't forward raw host or connection
+      // Filter request headers: don't forward raw host, connection, or compressed accept-encoding (since response strips content-encoding)
       const forwardReqHeaders = {};
       for (const [k, v] of Object.entries(nodeReq.headers)) {
         const lowerK = k.toLowerCase();
-        if (lowerK !== 'host' && lowerK !== 'connection') {
+        if (lowerK !== 'host' && lowerK !== 'connection' && lowerK !== 'accept-encoding') {
           forwardReqHeaders[k] = v;
         }
       }
+      forwardReqHeaders['accept-encoding'] = 'identity';
       forwardReqHeaders['host'] = targetUrl.host;
       forwardReqHeaders['x-forwarded-host'] = nodeReq.headers.host || 'localhost:3000';
       forwardReqHeaders['x-forwarded-proto'] = isHttps ? 'https' : 'http';
