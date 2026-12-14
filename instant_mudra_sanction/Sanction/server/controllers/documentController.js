@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateDocumentPassword = exports.verifyLeadDocument = exports.getDocumentsForLeadOrUser = exports.serveDocument = exports.uploadDocument = exports.uploadMulter = void 0;
+exports.proxyCloudinaryDocument = exports.updateDocumentPassword = exports.verifyLeadDocument = exports.getDocumentsForLeadOrUser = exports.serveDocument = exports.uploadDocument = exports.uploadMulter = void 0;
 
 const path_1 = __importDefault(require("path"));
 const fs_1 = __importDefault(require("fs"));
@@ -396,9 +396,11 @@ const serveDocument = async (req, res) => {
             } catch {}
         }
 
-        // 1.5. Optional Remote Storage Fallback (only if explicitly configured via env)
+        // 1.5. Optional Remote Storage Fallback (skip if remote base equals our own host to avoid self-loop)
         const configuredRemoteBase = (process.env.DOCUMENT_BASE_URL || process.env.REMOTE_DOCS_BASE_URL || '').replace(/\/+$/, '');
-        if (configuredRemoteBase) {
+        const reqHost = String(req.get('host') || '').toLowerCase();
+        const isSelfHost = configuredRemoteBase && reqHost && configuredRemoteBase.toLowerCase().includes(reqHost);
+        if (configuredRemoteBase && !isSelfHost) {
           try {
             const remoteUrl = `${configuredRemoteBase}/customer_documents/${encodeURIComponent(cleanFileName)}`;
             const remoteRes = await fetch(remoteUrl, { 
@@ -704,6 +706,52 @@ const serveDocument = async (req, res) => {
     }
 };
 exports.serveDocument = serveDocument;
+
+const proxyCloudinaryDocument = async (req, res) => {
+    try {
+        const rawUrl = String(req.query?.url || '').trim();
+        if (!rawUrl || !rawUrl.startsWith('http')) {
+            return res.status(400).json({ status: 'error', message: 'Valid document url parameter is required' });
+        }
+        let parsed;
+        try {
+            parsed = new URL(rawUrl);
+        } catch {
+            return res.status(400).json({ status: 'error', message: 'Malformed document URL' });
+        }
+        if (parsed.hostname.toLowerCase() !== 'res.cloudinary.com') {
+            return res.status(403).json({ status: 'error', message: 'Only Cloudinary document URLs are allowed on this proxy' });
+        }
+        if (!cloudinary_service_1.isCloudinaryConfigured()) {
+            return res.status(503).json({ status: 'error', message: 'Cloudinary storage credentials not configured' });
+        }
+
+        const buf = await cloudinary_service_1.fetchCloudinaryBuffer(rawUrl);
+        if (!buf || buf.length === 0) {
+            return res.status(404).json({ status: 'error', message: 'Document could not be retrieved from Cloudinary' });
+        }
+
+        const cleanName = path_1.default.basename(parsed.pathname || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_') || 'document.pdf';
+        const mimeType = cleanName.toLowerCase().endsWith('.pdf')
+            ? 'application/pdf'
+            : (0, fileStorageService_1.detectMimeType)(cleanName);
+
+        res.removeHeader('X-Frame-Options');
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.setHeader('Cross-Origin-Embedder-Policy', 'unsafe-none');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', '*');
+        res.setHeader('Content-Disposition', `inline; filename="${cleanName}"`);
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.setHeader('Content-Type', mimeType);
+        return res.status(200).send(buf);
+    } catch (err) {
+        console.error('[proxyCloudinaryDocument Error]:', err?.message || err);
+        return res.status(500).json({ status: 'error', message: 'Failed to stream document' });
+    }
+};
+exports.proxyCloudinaryDocument = proxyCloudinaryDocument;
 
 const formatCleanDocName = (fileName, docType, uploadedBy = '') => {
     const raw = String(fileName || '').trim();

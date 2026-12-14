@@ -162,6 +162,7 @@ app.get([
     '/sanction/uploads/:fileName',
     '/api/leads/documents/file/:fileName'
 ], rateLimiters_1.documentDownloadLimiter, securityHeaders_1.protectStaticDocs, documentController_1.serveDocument);
+app.get('/api/documents/proxy', rateLimiters_1.documentDownloadLimiter, securityHeaders_1.protectStaticDocs, documentController_1.proxyCloudinaryDocument);
 
 // Static customer_documents fallback guarded by protectStaticDocs
 const fs_module = require('fs');

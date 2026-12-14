@@ -19,7 +19,18 @@ export function resolveBackendUrl(urlOrPath) {
 export function resolveDocumentUrl(urlOrPath) {
   if (!urlOrPath) return '';
   if (urlOrPath.startsWith('data:') || urlOrPath.startsWith('blob:')) return urlOrPath;
-  const base = resolveBackendUrl(urlOrPath);
+  const raw = String(urlOrPath).trim();
+  const isCloudinaryPdf = raw.includes('res.cloudinary.com') && (
+    /\.pdf(\?|$)/i.test(raw) ||
+    raw.includes('/raw/') ||
+    raw.toLowerCase().includes('bsa_report') ||
+    raw.toLowerCase().includes('crif_report') ||
+    raw.toLowerCase().includes('cibil_report') ||
+    raw.toLowerCase().includes('bankstatement')
+  );
+  const base = isCloudinaryPdf
+    ? `${BACKEND_URL}/api/documents/proxy?url=${encodeURIComponent(raw)}`
+    : resolveBackendUrl(raw);
   const delim = base.includes('?') ? '&' : '?';
   const token = getAuthToken();
   let full = `${base}${delim}client_key=FriendlySalarySecureClient2026!`;

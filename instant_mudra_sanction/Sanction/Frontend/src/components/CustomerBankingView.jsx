@@ -466,12 +466,12 @@ export default function CustomerBankingView({ leadData, onRefreshLead, onNavigat
             clearInterval(pollTimer);
             setIsAnalyzing(false);
             setAnalysisError(statusRes.data?.message || 'Statement analysis failed on provider.');
-          } else if (attempts > 30) {
+          } else if (attempts > 60) {
             clearInterval(pollTimer);
             setIsAnalyzing(false);
             setAnalysisError('Analysis request is taking longer than usual. Please check back in 1-2 minutes.');
           } else {
-            setAnalysisProgressMsg(`Analyzing financial records with Bharat API AI (step ${attempts}/30)...`);
+            setAnalysisProgressMsg(`Analyzing financial records with Bharat API AI (step ${attempts}/60)...`);
           }
         } catch (pollErr) {
           console.warn('Polling error:', pollErr);

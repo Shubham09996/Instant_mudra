@@ -664,7 +664,7 @@ const analyzeBankStatement = async (req, res) => {
                             }
                         }, () => axios_1.default.post(baseCreds.baseUrl, form, {
                             headers: form.getHeaders(),
-                            timeout: 55000
+                            timeout: 120000
                         }));
                     } catch (v2Err) {
                         v2ErrorObj = v2Err;

@@ -18,7 +18,7 @@ import {
   Check,
   CreditCard
 } from 'lucide-react';
-import { resolveBackendUrl, fetchCreditBureau } from '../services/api';
+import { resolveBackendUrl, resolveDocumentUrl, fetchCreditBureau } from '../services/api';
 
 export default function CreditBureauView({ leadData }) {
   const [bureauType, setBureauType] = useState('CRIF');
@@ -63,7 +63,7 @@ export default function CreditBureauView({ leadData }) {
 
   // PDF URL & handlers
   const rawPdfUrl = currentLead?.crif_pdf_url || currentLead?.report_url || currentLead?.cibil_pdf_url || currentLead?.experian_pdf_url || null;
-  const pdfUrl = rawPdfUrl ? resolveBackendUrl(rawPdfUrl) : null;
+  const pdfUrl = rawPdfUrl ? resolveDocumentUrl(rawPdfUrl) : null;
 
   const handleOpenPdf = () => {
     if (pdfUrl) {
