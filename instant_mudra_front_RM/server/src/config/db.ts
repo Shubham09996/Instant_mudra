@@ -34,9 +34,12 @@ rawPool.query = (async function (sql: any, values: any) {
         // Retry ONLY idle socket disconnects, never query timeouts or deadlocks (which double DB load under spikes)
         const isTransientDisconnect = err &&
             (err.code === 'ECONNRESET' ||
+                err.code === 'ETIMEDOUT' ||
+                err.code === 'EPIPE' ||
                 err.code === 'PROTOCOL_CONNECTION_LOST' ||
                 err.message?.includes('closed') ||
-                err.message?.includes('ECONNRESET'));
+                err.message?.includes('ECONNRESET') ||
+                err.message?.includes('ETIMEDOUT'));
         if (isTransientDisconnect) {
             console.warn(`[DB Retry] Retrying query after transient connection reset (${err.code || err.message})...`);
             return await originalQuery(sql, values);

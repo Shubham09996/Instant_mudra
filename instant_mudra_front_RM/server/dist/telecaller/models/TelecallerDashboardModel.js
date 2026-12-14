@@ -29,11 +29,11 @@ function buildRmCondition(telecallerInfo, tableAlias = '') {
     }
     const prefix = tableAlias ? `${tableAlias}.` : '';
     const idField = `${prefix}id`;
-    // 1. Team Leader: sees all leads assigned to this TL, to their team telecallers, or touched by TL
-    if (telecallerRole === 'TEAM_LEADER' || telecallerRole === 'TL') {
+    // 1. RM Team Leader: sees all leads assigned to this TL, to their team telecallers, or unrouted unassigned leads
+    if (telecallerRole === 'TEAM_LEADER' || telecallerRole === 'TL' || telecallerRole === 'RM_TL' || telecallerRole === 'TELECALLER_TL') {
         return {
-            clause: `(${prefix}team_leader_id = ? OR ${prefix}team_leader_id = CAST(? AS CHAR) OR ${prefix}assigned_to = ? OR ${prefix}assigned_to = CAST(? AS CHAR) OR ${prefix}assigned_to IN (SELECT id FROM panel_users WHERE team_leader_id = ?) OR EXISTS (SELECT 1 FROM telecaller_panel_logs tpl WHERE tpl.lead_id = ${idField} AND tpl.panel_user_id = ?))`,
-            params: [telecallerId, telecallerId, telecallerId, telecallerId, telecallerId, telecallerId]
+            clause: `(CAST(${prefix}team_leader_id AS CHAR) = CAST(? AS CHAR) OR ${prefix}assigned_to = ? OR CAST(${prefix}assigned_to AS CHAR) = CAST(? AS CHAR) OR ${prefix}assigned_to IN (SELECT id FROM panel_users WHERE team_leader_id = ?) OR EXISTS (SELECT 1 FROM telecaller_panel_logs tpl WHERE tpl.lead_id = ${idField} AND tpl.panel_user_id = ?))`,
+            params: [telecallerId, telecallerId, telecallerId, telecallerId, telecallerId]
         };
     }
     // 2. Branch Manager: sees leads in this branch
@@ -43,25 +43,18 @@ function buildRmCondition(telecallerInfo, tableAlias = '') {
             params: [branchId, telecallerId]
         };
     }
-    // 3. Telecaller: strictly only leads assigned to this telecaller, referred by them, or touched by them
-    const isAssigned = `(${prefix}assigned_to IS NOT NULL AND ${prefix}assigned_to NOT IN ('', '0', 'unassigned'))`;
+    // 3. Telecaller / RM: strictly only leads explicitly assigned to this RM (never unassigned)
+    const assignedStr = `TRIM(COALESCE(CAST(${prefix}assigned_to AS CHAR), ''))`;
+    const isAssigned = `(${prefix}assigned_to IS NOT NULL AND ${assignedStr} != '' AND ${assignedStr} != '0' AND LOWER(${assignedStr}) != 'unassigned')`;
     const matchParts = [];
     const matchParams = [];
     if (telecallerId) {
-        matchParts.push(`(${isAssigned} AND (${prefix}assigned_to = ? OR ${prefix}assigned_to = CAST(? AS CHAR)))`);
+        matchParts.push(`(${isAssigned} AND (${prefix}assigned_to = ? OR ${assignedStr} = CAST(? AS CHAR)))`);
         matchParams.push(telecallerId, telecallerId);
     }
     if (telecallerName) {
-        matchParts.push(`(${isAssigned} AND ${prefix}assigned_to = ?)`);
+        matchParts.push(`(${isAssigned} AND ${assignedStr} = ?)`);
         matchParams.push(telecallerName);
-    }
-    if (telecallerName) {
-        matchParts.push(`(${prefix}source = 'Telecaller Referral' AND ${prefix}source_reference = ?)`);
-        matchParams.push(telecallerName);
-    }
-    if (telecallerId) {
-        matchParts.push(`EXISTS (SELECT 1 FROM telecaller_panel_logs tpl WHERE tpl.lead_id = ${idField} AND tpl.panel_user_id = ?)`);
-        matchParams.push(telecallerId);
     }
     if (matchParts.length > 0) {
         return {
@@ -143,23 +136,23 @@ class TelecallerDashboardModel {
         const conditions = [];
         const params = [];
         if (referralCode) {
-            conditions.push('(source_reference = ? OR dsa_code = ?)');
+            conditions.push('(l.source_reference = ? OR l.dsa_code = ?)');
             params.push(referralCode, referralCode);
         }
         if (!isAdmin) {
-            const rm = buildRmCondition(telecallerInfo);
+            const rm = buildRmCondition(telecallerInfo, 'l');
             conditions.push(rm.clause);
             params.push(...rm.params);
         }
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
         const [rows] = await db_1.default.query(`
             SELECT 
-                COUNT(CASE WHEN created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY THEN 1 END) as todayLeads,
-                COUNT(CASE WHEN created_at >= CURDATE() - INTERVAL 1 DAY AND created_at < CURDATE() THEN 1 END) as yesterdayLeads,
-                COUNT(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 END) as thisWeekLeads,
-                COUNT(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN 1 END) as thisMonthLeads,
-                COUNT(id) as totalLeads
-            FROM leads
+                COUNT(CASE WHEN l.created_at >= CURDATE() AND l.created_at < CURDATE() + INTERVAL 1 DAY THEN 1 END) as todayLeads,
+                COUNT(CASE WHEN l.created_at >= CURDATE() - INTERVAL 1 DAY AND l.created_at < CURDATE() THEN 1 END) as yesterdayLeads,
+                COUNT(CASE WHEN l.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 END) as thisWeekLeads,
+                COUNT(CASE WHEN l.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN 1 END) as thisMonthLeads,
+                COUNT(l.id) as totalLeads
+            FROM leads l
             ${whereClause}
         `, params);
         return rows[0] || {
@@ -349,14 +342,14 @@ class TelecallerDashboardModel {
         let whereLead = '';
         let params = [];
         if (!isAdmin) {
-            const rm = buildRmCondition(telecallerInfo);
+            const rm = buildRmCondition(telecallerInfo, 'l');
             whereLead = `AND ${rm.clause}`;
             params = rm.params;
         }
         const [rows] = await db_1.default.query(`
-            SELECT COUNT(DISTINCT id) as missingCount
-            FROM leads
-            WHERE status IN ('NEW_LEAD', 'TELECALLER_PENDING', 'DOCUMENT PENDING') ${whereLead}
+            SELECT COUNT(DISTINCT l.id) as missingCount
+            FROM leads l
+            WHERE l.status IN ('NEW_LEAD', 'TELECALLER_PENDING', 'DOCUMENT PENDING') ${whereLead}
         `, params);
         return rows[0]?.missingCount || 0;
     }
@@ -403,17 +396,17 @@ class TelecallerDashboardModel {
         let whereClause = '';
         let params = [];
         if (!isAdmin) {
-            const rm = buildRmCondition(telecallerInfo);
+            const rm = buildRmCondition(telecallerInfo, 'l');
             whereClause = `WHERE ${rm.clause}`;
             params = rm.params;
         }
         const [rows] = await db_1.default.query(`
             SELECT 
-                COALESCE(NULLIF(TRIM(loan_purpose), ''), 'Personal Loan') as label,
-                COUNT(id) as count
-            FROM leads
+                COALESCE(NULLIF(TRIM(l.loan_purpose), ''), 'Personal Loan') as label,
+                COUNT(l.id) as count
+            FROM leads l
             ${whereClause}
-            GROUP BY COALESCE(NULLIF(TRIM(loan_purpose), ''), 'Personal Loan')
+            GROUP BY COALESCE(NULLIF(TRIM(l.loan_purpose), ''), 'Personal Loan')
             ORDER BY count DESC
             LIMIT 5
         `, params);

@@ -27,25 +27,43 @@ const getDashboardStats = async (req, res) => {
 
         const computeDashboardStats = async () => {
 
-        // Fetch unified stats in one fast pass, plus supplementary charts concurrently
+        const safeDash = (label, fn, fallback) =>
+            Promise.resolve().then(fn).catch((err) => {
+                console.warn(`[getDashboardStats:${label}] fallback:`, err?.message || err);
+                return fallback;
+            });
+
+        // Fetch unified stats and charts with individual fault-isolation (prevents single-widget 500 crashes)
+        const defaultUnified = {
+            leadStats: { todayLeads: 0, yesterdayLeads: 0, thisWeekLeads: 0, thisMonthLeads: 0, totalLeads: 0 },
+            appStats: { total: 0, pending: 0, approved: 0, disbursed: 0, rejected: 0 },
+            disbStats: { totalDisbAmt: 0, todaysDisbursement: 0 },
+            followupStats: { todaysFollowups: 0, pendingFollowups: 0 },
+            missingDocCount: 0
+        };
+
         const [
             unifiedStats,
             collectionStats,
             connectedCalls,
-            recent,
+            recent
+        ] = await Promise.all([
+            safeDash('unified', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getUnifiedStats(telecaller, null, isAdmin), defaultUnified),
+            safeDash('collection', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getCollectionStats(telecaller), { totalCollected: 0 }),
+            safeDash('calls', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getCallStats(telecaller, isAdmin), 0),
+            safeDash('recent', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getRecentApplications(telecaller, isAdmin), [])
+        ]);
+
+        const [
             monthlyDisbRows,
             collectionTrendRows,
             purposeRows,
             branchRows
         ] = await Promise.all([
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getUnifiedStats(telecaller, null, isAdmin),
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getCollectionStats(telecaller),
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getCallStats(telecaller, isAdmin),
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getRecentApplications(telecaller, isAdmin),
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getMonthlyDisbursements(telecaller, isAdmin),
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getCollectionTrend(telecaller),
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getPurposeDistribution(telecaller, isAdmin),
-            TelecallerDashboardModel_1.TelecallerDashboardModel.getTopBranches(telecaller, isAdmin)
+            safeDash('monthly', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getMonthlyDisbursements(telecaller, isAdmin), []),
+            safeDash('trend', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getCollectionTrend(telecaller), []),
+            safeDash('purpose', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getPurposeDistribution(telecaller, isAdmin), []),
+            safeDash('branches', () => TelecallerDashboardModel_1.TelecallerDashboardModel.getTopBranches(telecaller, isAdmin), [{ branch: 'Main Branch', count: 0, amount: '₹0' }])
         ]);
 
         const leadStats = unifiedStats.leadStats;
