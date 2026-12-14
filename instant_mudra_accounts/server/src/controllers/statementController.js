@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 const mime = require('mime-types');
 const { pool } = require('../config/db');
+const { isCloudinaryConfigured, uploadBufferToCloudinary, fetchCloudinaryBuffer } = require('../services/cloudinaryService');
 
 /**
  * Resolve candidate base directories for customer_repayments in home directory (outside public_html)
@@ -2146,6 +2147,22 @@ async function closeLoanAccount(req, res, next) {
           });
 
           proofUrl = `/uploads/payments/${fileName}`;
+          if (isCloudinaryConfigured()) {
+            try {
+              const cloudRes = await uploadBufferToCloudinary(fileBuffer, {
+                folder: 'instant_mudra_documents/payment_proofs',
+                publicId: fileName.replace(/\.[^/.]+$/, ''),
+                fileName,
+                mimeType,
+                resourceType: ext === 'pdf' ? 'auto' : 'image',
+              });
+              if (cloudRes && cloudRes.secureUrl) {
+                proofUrl = cloudRes.secureUrl;
+              }
+            } catch (cldErr) {
+              console.warn('[closeLoanAccount] Cloudinary upload failed, falling back to local path:', cldErr.message);
+            }
+          }
         }
       } catch (err) {
         console.warn('[Payment Proof Save Notice]:', err.message);
@@ -2460,7 +2477,24 @@ async function uploadPaymentProof(req, res, next) {
       try { fs.writeFileSync(path.join(dir, fileName), fileBuffer); } catch (e) {}
     });
 
-    const proofUrl = `/uploads/payments/${fileName}`;
+    let proofUrl = `/uploads/payments/${fileName}`;
+    if (isCloudinaryConfigured()) {
+      try {
+        const mimeType = ext === 'pdf' ? 'application/pdf' : (ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg'));
+        const cloudRes = await uploadBufferToCloudinary(fileBuffer, {
+          folder: 'instant_mudra_documents/payment_proofs',
+          publicId: fileName.replace(/\.[^/.]+$/, ''),
+          fileName,
+          mimeType,
+          resourceType: ext === 'pdf' ? 'auto' : 'image',
+        });
+        if (cloudRes && cloudRes.secureUrl) {
+          proofUrl = cloudRes.secureUrl;
+        }
+      } catch (cldErr) {
+        console.warn('[uploadPaymentProof] Cloudinary upload failed, falling back to local path:', cldErr.message);
+      }
+    }
 
     // 1. Resolve loan_pk and lead_id from cleanId
     let loanPk = null;

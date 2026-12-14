@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { CloudinaryService as ActualCloudinaryService } from './cloudinaryService';
 
 export function formatDocTypeTitle(raw: string = '', fileName: string = ''): string {
   const combined = `${raw || ''} ${fileName || ''}`.toLowerCase().trim();
@@ -281,6 +282,27 @@ export class FileStorageService {
     }
 
     const relativeUrl = `/customer_documents/${fileName}`;
+    let resolvedUrl = relativeUrl;
+    try {
+      if (ActualCloudinaryService && typeof ActualCloudinaryService.isConfigured === 'function' && ActualCloudinaryService.isConfigured()) {
+        const publicId = fileName.replace(/\.[^/.]+$/, '');
+        const cloudRes: any = await ActualCloudinaryService.uploadBuffer(buffer, {
+          userId: cleanUserId,
+          docType: docType || 'document',
+          fileName,
+          publicId,
+          mimeType: options.mimeType,
+          folder: options.folder || 'instant_mudra_documents',
+          resourceType: options.resourceType || 'auto'
+        });
+        if (cloudRes?.secure_url) {
+          resolvedUrl = cloudRes.secure_url;
+        }
+      }
+    } catch (cldErr: any) {
+      console.warn('[FileStorageService] Cloudinary upload failed, falling back to local path:', cldErr?.message || cldErr);
+    }
+
     return {
       id: Date.now(),
       docId: `CD-${userId}-${Date.now()}`,
@@ -290,9 +312,9 @@ export class FileStorageService {
       name: fileName,
       fileName,
       file_name: fileName,
-      filePath: relativeUrl,
-      file_path: relativeUrl,
-      path: relativeUrl,
+      filePath: resolvedUrl,
+      file_path: resolvedUrl,
+      path: resolvedUrl,
       filePassword: password,
       uploadedBy: options.uploadedBy || 'Customer',
       uploadedOn: formattedDate,
@@ -300,10 +322,10 @@ export class FileStorageService {
       created_at: now.toISOString(),
       uploadedAt: now.toISOString(),
       uploaded_at: now.toISOString(),
-      url: relativeUrl,
-      secure_url: relativeUrl,
-      previewUrl: relativeUrl,
-      downloadUrl: relativeUrl,
+      url: resolvedUrl,
+      secure_url: resolvedUrl,
+      previewUrl: resolvedUrl,
+      downloadUrl: resolvedUrl,
       size: buffer.length
     };
   }

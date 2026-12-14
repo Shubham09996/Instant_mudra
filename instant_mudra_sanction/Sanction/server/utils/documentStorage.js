@@ -41,6 +41,7 @@ const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const db_1 = __importDefault(require("../config/db"));
 const fileUtils_1 = require("./fileUtils");
+const cloudinary_service_1 = require("../services/cloudinary.service");
 
 async function saveCustomerDocument(opts) {
     const { userId, leadId, docType, pdfBuffer, mimeType = 'application/pdf', uploadedBy = 'System', panelSource = 'CREDIT_MANAGER_PANEL', metadata } = opts;
@@ -135,7 +136,24 @@ async function saveCustomerDocument(opts) {
         console.error('[cPanel Storage] Error saving customer document:', saveErr);
     }
 
-const finalDocumentUrl = `/customer_documents/${finalFileName}`;
+    let finalDocumentUrl = `/customer_documents/${finalFileName}`;
+    try {
+        if (cloudinary_service_1.isCloudinaryConfigured()) {
+            const cloudRes = await cloudinary_service_1.uploadBufferToCloudinary(pdfBuffer, {
+                folder: 'instant_mudra_documents/sanction_docs',
+                publicId: finalFileName.replace(/\.[^/.]+$/, ''),
+                fileName: finalFileName,
+                mimeType: mimeType || 'application/pdf',
+                userId: cleanUserId,
+                resourceType: 'auto'
+            });
+            if (cloudRes && cloudRes.secureUrl) {
+                finalDocumentUrl = cloudRes.secureUrl;
+            }
+        }
+    } catch (cloudErr) {
+        console.warn('[saveCustomerDocument] Cloudinary upload failed, falling back to local path:', cloudErr?.message || cloudErr);
+    }
     const metadataJson = JSON.stringify(richMetadata);
 
     // 4. Persist in customer_documents database table with deduplication

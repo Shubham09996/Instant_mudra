@@ -7,6 +7,7 @@ exports.CloudinaryService = exports.FileStorageService = void 0;
 exports.formatDocTypeTitle = formatDocTypeTitle;
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
+const cloudinaryService_1 = require("./cloudinaryService");
 function formatDocTypeTitle(raw = '', fileName = '') {
     const combined = `${raw || ''} ${fileName || ''}`.toLowerCase().trim();
     if (!combined)
@@ -300,6 +301,27 @@ class FileStorageService {
             catch (_) { }
         }
         const relativeUrl = `/customer_documents/${fileName}`;
+        let resolvedUrl = relativeUrl;
+        try {
+            if (cloudinaryService_1.CloudinaryService && typeof cloudinaryService_1.CloudinaryService.isConfigured === 'function' && cloudinaryService_1.CloudinaryService.isConfigured()) {
+                const publicId = fileName.replace(/\.[^/.]+$/, '');
+                const cloudRes = await cloudinaryService_1.CloudinaryService.uploadBuffer(buffer, {
+                    userId: cleanUserId,
+                    docType: docType || 'document',
+                    fileName,
+                    publicId,
+                    mimeType: options.mimeType,
+                    folder: options.folder || 'instant_mudra_documents',
+                    resourceType: options.resourceType || 'auto'
+                });
+                if (cloudRes && cloudRes.secure_url) {
+                    resolvedUrl = cloudRes.secure_url;
+                }
+            }
+        }
+        catch (cldErr) {
+            console.warn('[FileStorageService] Cloudinary upload failed, falling back to local path:', cldErr?.message || cldErr);
+        }
         return {
             id: Date.now(),
             docId: `CD-${userId}-${Date.now()}`,
@@ -309,9 +331,9 @@ class FileStorageService {
             name: fileName,
             fileName,
             file_name: fileName,
-            filePath: relativeUrl,
-            file_path: relativeUrl,
-            path: relativeUrl,
+            filePath: resolvedUrl,
+            file_path: resolvedUrl,
+            path: resolvedUrl,
             filePassword: password,
             uploadedBy: options.uploadedBy || 'Customer',
             uploadedOn: formattedDate,
@@ -319,10 +341,10 @@ class FileStorageService {
             created_at: now.toISOString(),
             uploadedAt: now.toISOString(),
             uploaded_at: now.toISOString(),
-            url: relativeUrl,
-            secure_url: relativeUrl,
-            previewUrl: relativeUrl,
-            downloadUrl: relativeUrl,
+            url: resolvedUrl,
+            secure_url: resolvedUrl,
+            previewUrl: resolvedUrl,
+            downloadUrl: resolvedUrl,
             size: buffer.length
         };
     }

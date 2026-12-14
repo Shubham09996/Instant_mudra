@@ -443,6 +443,25 @@ export const documentController = {
         } catch { }
       }
 
+      // DB Remote / Cloudinary URL fallback if not present on local disk
+      try {
+        const [dbMatches] = await safeQuery(
+          'SELECT file_path FROM customer_documents WHERE (file_name = ? OR file_path LIKE ?) AND file_path LIKE "http%" ORDER BY id DESC LIMIT 1',
+          [filename, `%${filename}%`]
+        );
+        if (Array.isArray(dbMatches) && dbMatches.length > 0 && dbMatches[0].file_path) {
+          const remoteUrl = String(dbMatches[0].file_path).trim();
+          const remoteRes = await fetch(remoteUrl);
+          if (remoteRes.ok) {
+            res.setHeader('Content-Type', remoteRes.headers.get('content-type') || 'application/octet-stream');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            return res.send(Buffer.from(await remoteRes.arrayBuffer()));
+          }
+          return res.redirect(remoteUrl);
+        }
+      } catch { }
+
       // Optional remote proxy if PUBLIC_DOCUMENT_BASE_URL is configured
       const docFallbackBase = (process.env.PUBLIC_DOCUMENT_BASE_URL || '').replace(/\/+$/, '');
       if (docFallbackBase) {

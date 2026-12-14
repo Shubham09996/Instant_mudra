@@ -9,6 +9,7 @@ import fs from 'fs';
 import jwt from 'jsonwebtoken';
 import db from './config/db';
 import { FileStorageService } from './services/fileStorageService';
+import { CloudinaryService } from './services/cloudinaryService';
 import { ApiLoggerService } from './services/apiLoggerService';
 import { verifyCorporateEmail } from './utils/emailVerifier';
 // @ts-ignore
@@ -289,7 +290,7 @@ app.get(
   ['/customer_documents/:fileName', '/api/customer_documents/:fileName', '/uploads/:fileName', '/api/uploads/:fileName'],
   protectStaticDocs,
   documentDownloadLimiter,
-  (req: Request, res: Response) => {
+  async (req: Request, res: Response) => {
     const rawFileName = Array.isArray(req.params.fileName) ? req.params.fileName[0] : String(req.params.fileName || '');
     if (!rawFileName) return res.status(400).send('Filename required');
 
@@ -320,6 +321,27 @@ app.get(
         }
       } catch (_) {}
     }
+
+    // Cloudinary / Remote DB Fallback when file is not on ephemeral disk
+    try {
+      const cleanBase = path.basename(rawFileName);
+      const [rows]: any = await db.query(
+        'SELECT file_path FROM customer_documents WHERE (file_name = ? OR file_path LIKE ?) AND file_path LIKE "http%" ORDER BY id DESC LIMIT 1',
+        [cleanBase, `%${cleanBase}%`]
+      );
+      if (Array.isArray(rows) && rows.length > 0 && rows[0].file_path) {
+        const remoteUrl = String(rows[0].file_path).trim();
+        const buf = await CloudinaryService.fetchBuffer(remoteUrl);
+        if (buf && buf.length > 0) {
+          const ext = path.extname(cleanBase).toLowerCase();
+          const mime = ext === '.pdf' ? 'application/pdf' : (ext === '.png' ? 'image/png' : (ext === '.webp' ? 'image/webp' : (ext === '.mp4' ? 'video/mp4' : (ext === '.webm' ? 'video/webm' : 'image/jpeg'))));
+          res.setHeader('Content-Type', mime);
+          res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(cleanBase)}"`);
+          return res.send(buf);
+        }
+        return res.redirect(remoteUrl);
+      }
+    } catch (_) {}
 
     return res.status(404).json({ status: 'error', message: 'Document not found on server disk' });
   }

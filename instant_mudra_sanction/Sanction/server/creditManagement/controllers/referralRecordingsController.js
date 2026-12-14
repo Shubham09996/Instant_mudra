@@ -161,7 +161,7 @@ async function uploadReferralCallRecording(req, res) {
         try {
             if (typeof cloudinary_service_1 !== 'undefined' && cloudinary_service_1?.uploadBufferToCloudinary) {
                 const cloudRes = await (0, cloudinary_service_1.uploadBufferToCloudinary)(file.buffer, {
-                    folder: 'friendlysalary_documents/referral_recordings',
+                    folder: 'instant_mudra_documents/referral_recordings',
                     publicId: `${effectiveUserId}_referral_${timestamp}`,
                     resourceType: 'video' // Cloudinary handles audio as video resourceType
                 });

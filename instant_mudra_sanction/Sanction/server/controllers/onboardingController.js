@@ -286,7 +286,7 @@ const uploadSelfie = async (req, res) => {
         let finalPath = `/customer_documents/${fileName}`;
         try {
             const cloudRes = await (0, cloudinary_service_1.uploadBufferToCloudinary)(buffer, {
-                folder: 'friendlysalary_documents/selfies',
+                folder: 'instant_mudra_documents/selfies',
                 publicId: `${userId}_selfie_${Date.now()}`,
                 resourceType: 'image'
             });

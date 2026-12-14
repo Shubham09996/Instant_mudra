@@ -12,6 +12,7 @@ const { calculateAmountToPayTillDate } = require('../utils/accrualEngine');
 const CollectionAuditService = require('../services/collectionAudit.service');
 const { CacheService, invalidateDashboardCache } = require('../services/cache.service');
 const bcrypt = require('bcryptjs');
+const { isCloudinaryConfigured, uploadBufferToCloudinary } = require('../services/cloudinaryService');
 
 function parseDueDate(dateStr) {
   if (!dateStr) return null;
@@ -3810,7 +3811,25 @@ async function uploadCustomerRepaymentScreenshot(req, res) {
     // Run directory sync to mirror any additional files
     try { syncRepaymentDirectories(); } catch (_) { }
 
-    const screenshotUrl = `/customer_repayments/${customerFolderName}/${safeFilename}`;
+    let screenshotUrl = `/customer_repayments/${customerFolderName}/${safeFilename}`;
+    if (isCloudinaryConfigured()) {
+      try {
+        const mimeType = ext === 'pdf' ? 'application/pdf' : (ext === 'png' ? 'image/png' : (ext === 'webp' ? 'image/webp' : 'image/jpeg'));
+        const cloudRes = await uploadBufferToCloudinary(buffer, {
+          folder: 'instant_mudra_documents/repayment_proofs',
+          publicId: safeFilename.replace(/\.[^/.]+$/, ''),
+          fileName: safeFilename,
+          mimeType,
+          userId: customerUserId || borrowerIdPart,
+          resourceType: ext === 'pdf' ? 'auto' : 'image',
+        });
+        if (cloudRes && cloudRes.secureUrl) {
+          screenshotUrl = cloudRes.secureUrl;
+        }
+      } catch (cldErr) {
+        console.warn('[Customer Repayment] Cloudinary upload failed, falling back to local path:', cldErr.message);
+      }
+    }
 
     // Insert into customer_repayments table
     const [insertResult] = await pool.query(

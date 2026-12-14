@@ -7,6 +7,7 @@ exports.formatDocTypeLabel = exports.detectMimeType = exports.findFilesForUser =
 
 const path_1 = __importDefault(require("path"));
 const fs_1 = __importDefault(require("fs"));
+const cloudinary_service_1 = require("./cloudinary.service");
 
 /**
  * 1. Storage Directory Resolution
@@ -193,13 +194,35 @@ const saveBuffer = async (opts) => {
     });
 
     const fullPath = path_1.default.join(storageDir, fileName);
-    fs_1.default.writeFileSync(fullPath, opts.buffer, { mode: 0o644 });
+    try {
+        fs_1.default.writeFileSync(fullPath, opts.buffer, { mode: 0o644 });
+    } catch (_) {}
 
     const mimeType = opts.mimeType || (0, exports.detectMimeType)(fileName);
+    let resolvedFilePath = `/customer_documents/${fileName}`;
+
+    try {
+        if (cloudinary_service_1.isCloudinaryConfigured()) {
+            const publicId = fileName.replace(/\.[^/.]+$/, '');
+            const cloudRes = await cloudinary_service_1.uploadBufferToCloudinary(opts.buffer, {
+                folder: opts.folder || 'instant_mudra_documents',
+                publicId,
+                fileName,
+                mimeType,
+                userId: opts.userId,
+                resourceType: opts.resourceType || 'auto'
+            });
+            if (cloudRes && cloudRes.secureUrl) {
+                resolvedFilePath = cloudRes.secureUrl;
+            }
+        }
+    } catch (cloudErr) {
+        console.warn('[saveBuffer] Cloudinary upload failed, falling back to local path:', cloudErr?.message || cloudErr);
+    }
 
     return {
         fileName,
-        filePath: `/customer_documents/${fileName}`,
+        filePath: resolvedFilePath,
         fullPath,
         fileSize: opts.buffer.length,
         mimeType,

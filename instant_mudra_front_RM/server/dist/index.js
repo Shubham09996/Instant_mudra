@@ -15,6 +15,7 @@ const fs_1 = __importDefault(require("fs"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = __importDefault(require("./config/db"));
 const fileStorageService_1 = require("./services/fileStorageService");
+const cloudinaryService_1 = require("./services/cloudinaryService");
 const apiLoggerService_1 = require("./services/apiLoggerService");
 const emailVerifier_1 = require("./utils/emailVerifier");
 // @ts-ignore
@@ -255,7 +256,7 @@ const protectStaticDocs = (req, res, next) => {
     next();
 };
 // Streaming Document Handler protected by protectStaticDocs + documentDownloadLimiter
-app.get(['/customer_documents/:fileName', '/api/customer_documents/:fileName', '/uploads/:fileName', '/api/uploads/:fileName'], protectStaticDocs, rateLimiters_1.documentDownloadLimiter, (req, res) => {
+app.get(['/customer_documents/:fileName', '/api/customer_documents/:fileName', '/uploads/:fileName', '/api/uploads/:fileName'], protectStaticDocs, rateLimiters_1.documentDownloadLimiter, async (req, res) => {
     const rawFileName = Array.isArray(req.params.fileName) ? req.params.fileName[0] : String(req.params.fileName || '');
     if (!rawFileName)
         return res.status(400).send('Filename required');
@@ -287,6 +288,24 @@ app.get(['/customer_documents/:fileName', '/api/customer_documents/:fileName', '
         }
         catch (_) { }
     }
+    // Cloudinary / Remote DB Fallback when file is not on ephemeral disk
+    try {
+        const cleanBase = path_1.default.basename(rawFileName);
+        const [rows] = await db_1.default.query('SELECT file_path FROM customer_documents WHERE (file_name = ? OR file_path LIKE ?) AND file_path LIKE "http%" ORDER BY id DESC LIMIT 1', [cleanBase, `%${cleanBase}%`]);
+        if (Array.isArray(rows) && rows.length > 0 && rows[0].file_path) {
+            const remoteUrl = String(rows[0].file_path).trim();
+            const buf = await cloudinaryService_1.CloudinaryService.fetchBuffer(remoteUrl);
+            if (buf && buf.length > 0) {
+                const ext = path_1.default.extname(cleanBase).toLowerCase();
+                const mime = ext === '.pdf' ? 'application/pdf' : (ext === '.png' ? 'image/png' : (ext === '.webp' ? 'image/webp' : (ext === '.mp4' ? 'video/mp4' : (ext === '.webm' ? 'video/webm' : 'image/jpeg'))));
+                res.setHeader('Content-Type', mime);
+                res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(cleanBase)}"`);
+                return res.send(buf);
+            }
+            return res.redirect(remoteUrl);
+        }
+    }
+    catch (_) { }
     return res.status(404).json({ status: 'error', message: 'Document not found on server disk' });
 });
 // Mount express.static behind authorization and download limiter

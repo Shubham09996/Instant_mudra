@@ -35,11 +35,12 @@ export const documentController = {
         const seenFns = new Set();
         const mergedDocs = [];
 
-        // Filter registered DB documents to those that physically exist on cPanel (on Linux)
+        // Filter registered DB documents: keep remote Cloudinary/HTTP URLs or locally present files
         for (const db of (Array.isArray(dbDocs) ? dbDocs : [])) {
+          const isRemote = Boolean(db.file_path && (String(db.file_path).startsWith('http://') || String(db.file_path).startsWith('https://')));
           const fn = (db.file_name || db.file_path || '').trim().replace(/^.*[\\\/]/, '');
           if (!fn || seenFns.has(fn.toLowerCase())) continue;
-          if (!checkPhysicalFileExists(fn)) continue;
+          if (!isRemote && !checkPhysicalFileExists(fn)) continue;
           seenFns.add(fn.toLowerCase());
           mergedDocs.push(db);
         }
@@ -68,7 +69,10 @@ export const documentController = {
 
         const mapped = (docs || []).map((d) => {
           const fileName = d.file_name || (d.file_path ? d.file_path.split('/').pop()?.split('?')[0] : 'document');
-          const cleanUrl = `${baseUrl}/api/documents/stream/${fileName}`;
+          const rawDbUrl = d.file_path ? String(d.file_path).trim() : '';
+          const cleanUrl = (rawDbUrl.startsWith('http://') || rawDbUrl.startsWith('https://'))
+            ? rawDbUrl
+            : `${baseUrl}/api/documents/stream/${fileName}`;
           const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
           const isPdf = ext === 'pdf';
 
@@ -307,6 +311,25 @@ export const documentController = {
           }
         } catch { }
       }
+
+      // DB Remote / Cloudinary URL fallback if not present on local disk
+      try {
+        const dbMatches = await safeQuery(
+          'SELECT file_path FROM customer_documents WHERE (file_name = ? OR file_path LIKE ?) AND file_path LIKE "http%" ORDER BY id DESC LIMIT 1',
+          [filename, `%${filename}%`]
+        );
+        if (Array.isArray(dbMatches) && dbMatches.length > 0 && dbMatches[0].file_path) {
+          const remoteUrl = String(dbMatches[0].file_path).trim();
+          const remoteRes = await fetch(remoteUrl);
+          if (remoteRes.ok) {
+            res.setHeader('Content-Type', remoteRes.headers.get('content-type') || 'application/octet-stream');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            return res.send(Buffer.from(await remoteRes.arrayBuffer()));
+          }
+          return res.redirect(remoteUrl);
+        }
+      } catch { }
 
       // Optional remote fallback if PUBLIC_DOCUMENT_BASE_URL is configured
       const docFallbackBase = (process.env.PUBLIC_DOCUMENT_BASE_URL || '').replace(/\/+$/, '');

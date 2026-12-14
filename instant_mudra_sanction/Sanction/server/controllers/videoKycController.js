@@ -702,7 +702,7 @@ const uploadVideoKyc = async (req, res) => {
         try {
             if (req.file.path) {
                 const cloudRes = await (0, cloudinary_service_1.uploadFilePathToCloudinary)(req.file.path, {
-                    folder: 'friendlysalary_documents/video_kyc',
+                    folder: 'instant_mudra_documents/video_kyc',
                     publicId: `${lead.lead_number || lead.id}_vkyc_${Date.now()}`,
                     resourceType: 'video'
                 });
@@ -711,7 +711,7 @@ const uploadVideoKyc = async (req, res) => {
                 }
             } else if (req.file.buffer) {
                 const cloudRes = await (0, cloudinary_service_1.uploadBufferToCloudinary)(req.file.buffer, {
-                    folder: 'friendlysalary_documents/video_kyc',
+                    folder: 'instant_mudra_documents/video_kyc',
                     publicId: `${lead.lead_number || lead.id}_vkyc_${Date.now()}`,
                     resourceType: 'video'
                 });

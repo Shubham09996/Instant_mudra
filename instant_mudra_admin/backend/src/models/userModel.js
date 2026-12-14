@@ -2301,11 +2301,12 @@ export const userModel = {
     const seenFns = new Set();
     const mergedDocs = [];
 
-    // Filter registered DB documents to those that physically exist on cPanel (on Linux)
+    // Filter registered DB documents: keep remote Cloudinary/HTTP URLs or locally present files
     for (const db of (dbDocs || [])) {
+      const isRemote = Boolean(db.file_path && (String(db.file_path).startsWith('http://') || String(db.file_path).startsWith('https://')));
       const fn = (db.file_name || db.file_path || '').trim().replace(/^.*[\\\/]/, '');
       if (!fn || seenFns.has(fn.toLowerCase())) continue;
-      if (!checkPhysicalFileExists(fn)) continue;
+      if (!isRemote && !checkPhysicalFileExists(fn)) continue;
       seenFns.add(fn.toLowerCase());
       mergedDocs.push(db);
     }
@@ -2812,11 +2813,12 @@ export const userModel = {
       };
     });
 
-    // Deduplicate customer documents: unique by URL or filename (strictly excludes files deleted from cPanel)
+    // Deduplicate customer documents: unique by URL or filename (keep remote HTTP/Cloudinary docs)
     const seenDocKeys = new Set();
     const deduplicatedDocs = [];
     for (const d of allMappedDocs) {
-      if (!checkPhysicalFileExists(d.fileName, d.folder)) continue;
+      const isRemote = Boolean(d.url && (d.url.startsWith('http://') || d.url.startsWith('https://')));
+      if (!isRemote && !checkPhysicalFileExists(d.fileName, d.folder)) continue;
 
       const urlKey = d.url ? d.url.trim().toLowerCase() : '';
       const fileKey = d.fileName ? d.fileName.trim().toLowerCase() : '';

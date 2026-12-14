@@ -10,6 +10,7 @@ import {
   updateCustomerDocumentStatus,
   recordCustomerDocument,
 } from "../services/customerDocumentService.js";
+import { isCloudinaryConfigured, fetchCloudinaryBuffer } from "../services/cloudinaryService.js";
 
 async function getValidPanelUserId(client, panelUserId) {
   if (!panelUserId || isNaN(Number(panelUserId)) || Number(panelUserId) <= 0) return null;
@@ -1919,7 +1920,15 @@ export const LeadController = {
       }
 
       const docBase = (process.env.DOCUMENT_BASE_URL || "").replace(/\/+$/, "");
-      const url = `${docBase}/customer_documents/${fileName}`;
+      let url = `${docBase}/customer_documents/${fileName}`;
+      try {
+        if (docId) {
+          const [savedRows] = await pool.query("SELECT file_path FROM customer_documents WHERE id = ? LIMIT 1", [docId]);
+          if (savedRows && savedRows[0] && savedRows[0].file_path && String(savedRows[0].file_path).startsWith("http")) {
+            url = String(savedRows[0].file_path).trim();
+          }
+        }
+      } catch {}
 
       return res.status(201).json({
         success: true,
@@ -2250,6 +2259,20 @@ export const LeadController = {
           );
           if (dRows && dRows.length > 0 && dRows[0].file_path) {
             const rawDbPath = String(dRows[0].file_path).trim();
+            if (rawDbPath.startsWith("http://") || rawDbPath.startsWith("https://")) {
+              if (rawDbPath.includes("res.cloudinary.com") && isCloudinaryConfigured()) {
+                const cldBuf = await fetchCloudinaryBuffer(rawDbPath);
+                if (cldBuf && cldBuf.length > 0) {
+                  const ext = path.extname(fileName).toLowerCase();
+                  const mime = ext === ".pdf" ? "application/pdf" : ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+                  res.setHeader("Content-Type", mime);
+                  res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(fileName)}"`);
+                  res.setHeader("Cache-Control", "public, max-age=86400");
+                  return res.send(cldBuf);
+                }
+              }
+              return res.redirect(rawDbPath);
+            }
             const dbCandidates = [
               rawDbPath,
               path.join("/home/salary", rawDbPath),

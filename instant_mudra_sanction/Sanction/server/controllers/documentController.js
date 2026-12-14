@@ -10,6 +10,7 @@ const fs_1 = __importDefault(require("fs"));
 const multer_1 = __importDefault(require("multer"));
 const db_1 = __importDefault(require("../config/db"));
 const fileStorageService_1 = require("../services/fileStorageService");
+const cloudinary_service_1 = require("../services/cloudinary.service");
 const securityHeaders_1 = require("../middleware/securityHeaders");
 const sanctionRoleHelper_1 = require("../utils/sanctionRoleHelper");
 
@@ -435,7 +436,18 @@ const serveDocument = async (req, res) => {
                 [cleanFileName, `%${cleanFileName}%`]
             );
             if (Array.isArray(cRows) && cRows.length > 0 && cRows[0].file_path && cRows[0].file_path.startsWith('http')) {
-                return res.redirect(cRows[0].file_path);
+                const remoteUrl = cRows[0].file_path;
+                if (remoteUrl.includes('res.cloudinary.com') && cloudinary_service_1.isCloudinaryConfigured()) {
+                    const cldBuf = await cloudinary_service_1.fetchCloudinaryBuffer(remoteUrl);
+                    if (cldBuf && cldBuf.length > 0) {
+                        res.removeHeader('X-Frame-Options');
+                        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+                        res.setHeader('Content-Type', (0, fileStorageService_1.detectMimeType)(cleanFileName));
+                        res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(cleanFileName)}"`);
+                        return res.send(cldBuf);
+                    }
+                }
+                return res.redirect(remoteUrl);
             }
         } catch {}
 

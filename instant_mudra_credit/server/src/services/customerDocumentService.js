@@ -1,6 +1,7 @@
 import { pool } from "../config/db.js";
 import fs from "fs";
 import path from "path";
+import { isCloudinaryConfigured, uploadBufferToCloudinary } from "./cloudinaryService.js";
 
 const CPANEL_BASE_URL = (process.env.DOCUMENT_BASE_URL || "").replace(/\/+$/, "");
 const CPANEL_PHYSICAL_DIR =
@@ -770,7 +771,26 @@ export async function recordCustomerDocument({
   const numericId = userId ? String(userId).replace(/\D/g, "") : null;
   const leadRef = leadId ? String(leadId) : null;
   const appId = applicationId ? Number(applicationId) : (leadRef ? Number(leadRef.replace(/\D/g, "")) : null);
-  const filePath = `/customer_documents/${fileName}`;
+  let filePath = `/customer_documents/${fileName}`;
+
+  if (fileBuffer && isCloudinaryConfigured()) {
+    try {
+      const publicId = fileName.replace(/\.[^/.]+$/, "");
+      const cloudRes = await uploadBufferToCloudinary(fileBuffer, {
+        folder: "instant_mudra_documents",
+        publicId,
+        fileName,
+        mimeType,
+        userId: numericId,
+        resourceType: "auto",
+      });
+      if (cloudRes && cloudRes.secureUrl) {
+        filePath = cloudRes.secureUrl;
+      }
+    } catch (cloudErr) {
+      console.warn("[recordCustomerDocument] Cloudinary upload failed, falling back to local path:", cloudErr?.message || cloudErr);
+    }
+  }
 
   // Persist file buffer to disk across all valid cPanel / application storage directories
   if (fileBuffer) {
@@ -834,7 +854,7 @@ export async function recordCustomerDocument({
       panelSource,
       metaString,
       uploadedBy,
-      "Friendly Salary Credit System",
+      "Instant Mudra Credit System",
     ]
   );
 

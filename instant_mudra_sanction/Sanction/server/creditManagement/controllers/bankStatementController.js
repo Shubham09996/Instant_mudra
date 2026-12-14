@@ -13,12 +13,22 @@ const db_1 = __importDefault(require("../../config/db"));
 const fileUtils_1 = require("../../utils/fileUtils");
 const extractedLeads_1 = require("./extractedLeads");
 const apiLogger_1 = require("../../services/apiLogger");
+const cloudinary_service_1 = require("../../services/cloudinary.service");
 const fetchFileBuffer = async (filePathOrUrl) => {
     if (!filePathOrUrl) {
         throw new Error("No file path or URL provided");
     }
     if (filePathOrUrl.startsWith("http://") || filePathOrUrl.startsWith("https://")) {
         const urlFilename = path_1.default.basename(filePathOrUrl.split("?")[0]);
+        if (filePathOrUrl.includes("res.cloudinary.com") && cloudinary_service_1.isCloudinaryConfigured()) {
+            const cldBuf = await cloudinary_service_1.fetchCloudinaryBuffer(filePathOrUrl);
+            if (cldBuf && cldBuf.length > 0) {
+                return {
+                    buffer: cldBuf,
+                    filename: urlFilename || "document.pdf",
+                };
+            }
+        }
         const res = await axios_1.default.get(filePathOrUrl, { responseType: "arraybuffer", timeout: 30000 });
         return {
             buffer: Buffer.from(res.data),
@@ -321,7 +331,37 @@ const uploadBankStatement = async (req, res) => {
             }
         }
         const relativeFilePath = `customer_documents/${fileName}`;
-        const storedPathOrUrl = `/${relativeFilePath}`;
+        let storedPathOrUrl = `/${relativeFilePath}`;
+        try {
+            if (cloudinary_service_1.isCloudinaryConfigured()) {
+                const publicId = fileName.replace(/\.[^/.]+$/, '');
+                let cloudRes = null;
+                if (req.file.buffer) {
+                    cloudRes = await cloudinary_service_1.uploadBufferToCloudinary(req.file.buffer, {
+                        folder: 'instant_mudra_documents/bank_statements',
+                        publicId,
+                        fileName,
+                        mimeType: req.file.mimetype || 'application/pdf',
+                        userId,
+                        resourceType: 'auto'
+                    });
+                } else if (req.file.path && fs_1.default.existsSync(req.file.path)) {
+                    cloudRes = await cloudinary_service_1.uploadFilePathToCloudinary(req.file.path, {
+                        folder: 'instant_mudra_documents/bank_statements',
+                        publicId,
+                        fileName,
+                        mimeType: req.file.mimetype || 'application/pdf',
+                        userId,
+                        resourceType: 'auto'
+                    });
+                }
+                if (cloudRes && cloudRes.secureUrl) {
+                    storedPathOrUrl = cloudRes.secureUrl;
+                }
+            }
+        } catch (cloudErr) {
+            console.warn('[uploadBankStatement] Cloudinary upload note, falling back to local path:', cloudErr?.message || cloudErr);
+        }
 
         // Save or update into customer_documents table so it persists in DB without duplicates
         if (userId) {
