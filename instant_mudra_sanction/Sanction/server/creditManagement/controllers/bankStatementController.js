@@ -560,311 +560,289 @@ const analyzeBankStatement = async (req, res) => {
         const callerRole = req.user?.role || 'CREDIT';
         const callerIp = req.ip || req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1';
 
-        // ── DIRECT SUBMISSION FOR BHARAT API V2 ──
+        // ── DIRECT SUBMISSION FOR BHARAT API V2 (Async Background Job to avoid 504 Proxy Timeouts) ──
         if (baseCreds.baseUrl.includes('bank-statement-analyzer-v2')) {
-            const rawFileData = await (0, exports.fetchFileBuffer)(filePathToAnalyze);
-            const fileData = await convertImageToPdfBuffer(rawFileData.buffer, rawFileData.filename);
+            const activeRequestId = `BSA-${Date.now()}-${leadIdStr.replace(/[^a-zA-Z0-9_-]/g, '') || 'JOB'}`;
+            const activeTxnId = activeRequestId;
+            const stmtFileName = path_1.default.basename(filePathToAnalyze);
 
-            // Normalize PDF buffer: Strip empty-password or permission encryption so upstream statement-analyzer-v2
-            // does not encounter false-positive result_code 102 ("password protected") errors.
-            let effectivePdfBuffer = fileData.buffer;
             try {
-                const cleanScript = path_1.default.join(__dirname, '../../scripts/clean_pdf.py');
-                if (fs_1.default.existsSync(cleanScript)) {
-                    const osMod = require('os');
-                    const tempIn = path_1.default.join(osMod.tmpdir(), `raw_stmt_${Date.now()}.pdf`);
-                    const tempOut = path_1.default.join(osMod.tmpdir(), `clean_stmt_${Date.now()}.pdf`);
-                    fs_1.default.writeFileSync(tempIn, fileData.buffer);
-                    const { execSync } = require('child_process');
-                    let pyCmd = 'python';
-                    if (process.platform !== 'win32') {
-                        try {
-                            execSync('python3 --version', { stdio: 'ignore' });
-                            pyCmd = 'python3';
-                        } catch (e) {
-                            pyCmd = 'python';
-                        }
-                    }
-                    execSync(`${pyCmd} "${cleanScript}" "${tempIn}" "${tempOut}"`, { timeout: 30000 });
-                    if (fs_1.default.existsSync(tempOut) && fs_1.default.statSync(tempOut).size > 1000) {
-                        effectivePdfBuffer = fs_1.default.readFileSync(tempOut);
-                        console.log(`[bankStatementController] Normalized statement PDF: stripped encryption (${effectivePdfBuffer.length} bytes)`);
-                    }
-                    try { fs_1.default.unlinkSync(tempIn); } catch (e) {}
-                    try { fs_1.default.unlinkSync(tempOut); } catch (e) {}
-                }
-            } catch (cleanErr) {
-                console.warn('[bankStatementController] PDF normalization warning:', cleanErr.message);
-            }
-
-            const leadRefNum = leadIdStr ? `LEAD-${String(leadIdStr).replace(/[^0-9]/g, '')}` : `STMT_${Date.now()}`;
-            const form = new form_data_1.default();
-            form.append('api_id', baseCreds.apiId);
-            form.append('api_key', baseCreds.apiKey);
-            form.append('token_id', baseCreds.tokenId);
-            form.append('client_ref_num', leadRefNum);
-            form.append('file', effectivePdfBuffer, {
-                filename: fileData.filename,
-                contentType: 'application/pdf',
-            });
-
-            let v2Res = null;
-            try {
-                v2Res = await (0, apiLogger_1.trackThirdPartyApi)({
-                    moduleStage: 'CREDIT',
-                    apiCategory: 'BANK_ANALYSIS',
-                    apiName: 'Bharat API Statement Analyzer v2',
-                    serviceProvider: 'Bharat API Cloud',
-                    leadId: leadIdStr,
-                    userId: userId || null,
-                    callerName,
-                    callerRole,
-                    callerIp,
-                    httpMethod: 'POST',
-                    endpointUrl: baseCreds.baseUrl,
-                    requestPayload: {
-                        api_id: baseCreds.apiId,
-                        client_ref_num: leadRefNum,
-                        file_name: fileData.filename,
-                        file_size_bytes: effectivePdfBuffer?.length
-                    }
-                }, () => axios_1.default.post(baseCreds.baseUrl, form, {
-                    headers: form.getHeaders(),
-                    timeout: 120000
-                }));
-            } catch (v2Err) {
-                const v2ErrData = v2Err?.response?.data;
-                const v2ErrStatus = v2Err?.response?.status;
-                console.error(`[analyzeBankStatement] Bharat API v2 error (${v2ErrStatus}):`, v2ErrData || v2Err.message);
-
-                // ── LOCAL FALLBACK PARSER ──
-                // If upstream microservice fails (e.g. 500, timeout or format issue), use high-precision local parser
-                let localSuccess = false;
-                try {
-                    const localScriptPath = path_1.default.join(__dirname, '../../scripts/parse_statement.py');
-                    if (fs_1.default.existsSync(localScriptPath)) {
-                        let targetLocalPdf = filePathToAnalyze;
-                        let isTempFile = false;
-                        if (!targetLocalPdf || !fs_1.default.existsSync(targetLocalPdf)) {
-                            const uploadsDir = (0, fileUtils_1.getUploadsBaseDir)();
-                            targetLocalPdf = path_1.default.join(uploadsDir, `temp_stmt_${Date.now()}.pdf`);
-                            fs_1.default.writeFileSync(targetLocalPdf, fileData.buffer);
-                            isTempFile = true;
-                        }
-
-                        console.log(`[analyzeBankStatement] Attempting local statement parser fallback on ${path_1.default.basename(targetLocalPdf)}...`);
-                        const { execSync } = require('child_process');
-                        let pyCmd = 'python';
-                        if (process.platform !== 'win32') {
-                            try {
-                                execSync('python3 --version', { stdio: 'ignore' });
-                                pyCmd = 'python3';
-                            } catch (e) {
-                                pyCmd = 'python';
-                            }
-                        }
-                        const pyOutput = execSync(`${pyCmd} "${localScriptPath}" "${targetLocalPdf}"`, {
-                            maxBuffer: 60 * 1024 * 1024,
-                            timeout: 60000
-                        }).toString();
-
-                        if (isTempFile && fs_1.default.existsSync(targetLocalPdf)) {
-                            try { fs_1.default.unlinkSync(targetLocalPdf); } catch(uErr) {}
-                        }
-
-                        const pyResult = JSON.parse(pyOutput);
-                        if (pyResult && (pyResult.success || pyResult.status === 200) && pyResult.data) {
-                            console.log(`[analyzeBankStatement] Local statement parser succeeded: Report ID ${pyResult.data.report_id || pyResult.report_id}`);
-                            v2Res = { data: pyResult.data };
-                            localSuccess = true;
-                        }
-                    }
-                } catch (fallbackErr) {
-                    console.error('[analyzeBankStatement] Local fallback parser error:', fallbackErr.message);
-                }
-
-                if (!localSuccess) {
-                    throw v2Err;
-                }
-            }
-
-            if (!v2Res || !v2Res.data) {
-                throw lastV2Error || new Error("Bharat API Statement Analyzer v2 failed to return analysis data.");
-            }
-
-            const v2Data = v2Res.data;
-            const activeRequestId = String(v2Data?.request_id || v2Data?.report_id || v2Data?.data?.request_id || `BSA-${Date.now()}`);
-            const activeTxnId = String(v2Data?.client_ref_num || v2Data?.txn_id || v2Data?.data?.txn_id || activeRequestId);
-
-            // ── SAVE REPORT PDF TO DISK & CUSTOMER_DOCUMENTS TABLE ──
-            const upstreamPdfUrl = v2Data?.pdf_url || 
-                                   v2Data?.download_url || 
-                                   v2Data?.report_url || 
-                                   v2Data?.report_pdf_url || 
-                                   v2Data?.data?.pdf_url || 
-                                   v2Data?.data?.download_url || 
-                                   v2Data?.data?.report_url || 
-                                   v2Data?.data?.report_pdf_url;
-            let savedReportPdfUrl = upstreamPdfUrl;
-            let savedReportPdfName = null;
-
-            if (upstreamPdfUrl) {
-                let downloadTarget = upstreamPdfUrl;
-                // If relative path from upstream (e.g. /download?report=... or /media/...), resolve against upstream baseUrl
-                if (!downloadTarget.startsWith('http://') && !downloadTarget.startsWith('https://') && !downloadTarget.startsWith('/customer_documents/')) {
-                    try {
-                        const parsedBase = new URL(baseCreds.baseUrl);
-                        downloadTarget = `${parsedBase.origin}${downloadTarget.startsWith('/') ? '' : '/'}${downloadTarget}`;
-                    } catch (uErr) {
-                        console.warn('[bankStatementController] URL resolve note:', uErr.message);
-                    }
-                }
-
-                if (downloadTarget.startsWith('http://') || downloadTarget.startsWith('https://')) {
-                    try {
-                        console.log(`[bankStatementController] Downloading upstream report PDF from ${downloadTarget}...`);
-                        const pdfDownRes = await axios_1.default.get(downloadTarget, { responseType: 'arraybuffer', timeout: 45000 });
-                        const pdfBuffer = Buffer.from(pdfDownRes.data);
-                        if (pdfBuffer && pdfBuffer.length > 0) {
-                            const effectiveTargetId = userId || leadIdStr || 'bsa';
-                            savedReportPdfName = `${effectiveTargetId}_bsa_report_${Date.now()}.pdf`;
-                            const uploadsDir = (0, fileUtils_1.getUploadsBaseDir)();
-                            if (!fs_1.default.existsSync(uploadsDir)) {
-                                fs_1.default.mkdirSync(uploadsDir, { recursive: true });
-                            }
-                            const fullDiskPath = path_1.default.join(uploadsDir, savedReportPdfName);
-                            fs_1.default.writeFileSync(fullDiskPath, pdfBuffer);
-
-                            savedReportPdfUrl = `/customer_documents/${savedReportPdfName}`;
-
-                            // Insert or update in customer_documents DB table
-                            const fileSize = pdfBuffer.length;
-                            const [existingDoc] = await db_1.default.query(
-                                `SELECT id FROM customer_documents WHERE (lead_id = ? OR (user_id = ? AND ? > 0)) AND (doc_type = 'Bank Statement Analysis Report' OR file_name LIKE '%bsa_report%') ORDER BY id DESC LIMIT 1`,
-                                [leadIdStr, userId || 0, userId || 0]
-                            );
-                            if (existingDoc && existingDoc.length > 0) {
-                                await db_1.default.query(
-                                    `UPDATE customer_documents 
-                                     SET file_name = ?, file_path = ?, file_size = ?, mime_type = 'application/pdf', panel_verification_status = 'VERIFIED', created_at = NOW() 
-                                     WHERE id = ?`,
-                                    [savedReportPdfName, savedReportPdfUrl, fileSize, existingDoc[0].id]
-                                );
-                            } else {
-                                await db_1.default.query(
-                                    `INSERT INTO customer_documents 
-                                     (user_id, lead_id, doc_type, file_name, file_path, file_size, mime_type, uploaded_by, panel_source, panel_verification_status, metadata, created_at)
-                                     VALUES (?, ?, 'Bank Statement Analysis Report', ?, ?, ?, 'application/pdf', 'Bharat API Analyzer', 'SANCTION', 'VERIFIED', ?, NOW())`,
-                                    [userId || 0, leadIdStr, savedReportPdfName, savedReportPdfUrl, fileSize, JSON.stringify({ requestId: activeRequestId, reportId: v2Data?.report_id, generatedBy: 'Bharat API Statement Analyzer v2' })]
-                                );
-                            }
-                        }
-                    } catch (pdfErr) {
-                        console.warn('[bankStatementController] Note downloading upstream report PDF:', pdfErr.message);
-                    }
-                } else if (downloadTarget.startsWith('/customer_documents/') || downloadTarget.startsWith('customer_documents/')) {
-                    // Local file already generated in customer_documents directory
-                    savedReportPdfName = path_1.default.basename(downloadTarget);
-                    savedReportPdfUrl = downloadTarget.startsWith('/') ? downloadTarget : `/${downloadTarget}`;
-                    try {
-                        const uploadsDir = (0, fileUtils_1.getUploadsBaseDir)();
-                        const fullDiskPath = path_1.default.join(uploadsDir, savedReportPdfName);
-                        const fileSize = fs_1.default.existsSync(fullDiskPath) ? fs_1.default.statSync(fullDiskPath).size : 15360;
-                        const [existingDoc] = await db_1.default.query(
-                            `SELECT id FROM customer_documents WHERE (lead_id = ? OR (user_id = ? AND ? > 0)) AND (doc_type = 'Bank Statement Analysis Report' OR file_name LIKE '%bsa_report%') ORDER BY id DESC LIMIT 1`,
-                            [leadIdStr, userId || 0, userId || 0]
-                        );
-                        if (existingDoc && existingDoc.length > 0) {
-                            await db_1.default.query(
-                                `UPDATE customer_documents 
-                                 SET file_name = ?, file_path = ?, file_size = ?, mime_type = 'application/pdf', panel_verification_status = 'VERIFIED', created_at = NOW() 
-                                 WHERE id = ?`,
-                                [savedReportPdfName, savedReportPdfUrl, fileSize, existingDoc[0].id]
-                            );
-                        } else {
-                            await db_1.default.query(
-                                `INSERT INTO customer_documents 
-                                 (user_id, lead_id, doc_type, file_name, file_path, file_size, mime_type, uploaded_by, panel_source, panel_verification_status, metadata, created_at)
-                                 VALUES (?, ?, 'Bank Statement Analysis Report', ?, ?, ?, 'application/pdf', 'Local Statement Analyzer', 'SANCTION', 'VERIFIED', ?, NOW())`,
-                                [userId || 0, leadIdStr, savedReportPdfName, savedReportPdfUrl, fileSize, JSON.stringify({ requestId: activeRequestId, reportId: v2Data?.report_id, generatedBy: 'Local Precision Statement Analyzer' })]
-                            );
-                        }
-                    } catch (dbDocErr) {
-                        console.warn('[bankStatementController] Note recording local BSA PDF in customer_documents:', dbDocErr.message);
-                    }
-                }
-            }
-
-            // Fallback: Check if an existing BSA report already exists in customer_documents
-            if (!savedReportPdfUrl) {
-                try {
-                    const [docRows] = await db_1.default.query(
-                        `SELECT file_name, file_path FROM customer_documents 
-                         WHERE (lead_id = ? OR (user_id = ? AND ? > 0)) AND (doc_type = 'Bank Statement Analysis Report' OR file_name LIKE '%bsa_report%' OR doc_type LIKE '%BSA_REPORT%') 
-                         ORDER BY id DESC LIMIT 1`,
-                        [leadIdStr, userId || 0, userId || 0]
-                    );
-                    if (docRows && docRows.length > 0) {
-                        savedReportPdfName = docRows[0].file_name;
-                        savedReportPdfUrl = docRows[0].file_path.startsWith('/') ? docRows[0].file_path : `/${docRows[0].file_path}`;
-                    }
-                } catch (findErr) {
-                    console.warn('[bankStatementController] Note finding existing BSA report PDF:', findErr.message);
-                }
-            }
-
-            // Attach report paths onto response data
-            v2Data.report_pdf_url = savedReportPdfUrl;
-            v2Data.report_pdf_name = savedReportPdfName;
-            v2Data.report_url = savedReportPdfUrl;
-            if (v2Data.data && typeof v2Data.data === 'object') {
-                v2Data.data.report_pdf_url = savedReportPdfUrl;
-                v2Data.data.report_pdf_name = savedReportPdfName;
-                v2Data.data.report_url = savedReportPdfUrl;
-            }
-
-            // Save record to bank_statement_analysis table as COMPLETED
-            try {
-                const [existingBsa] = await db_1.default.query(`SELECT id FROM bank_statement_analysis WHERE lead_id = ? ORDER BY id DESC LIMIT 1`, [leadIdStr]);
+                const [existingBsa] = await db_1.default.query(
+                    `SELECT id FROM bank_statement_analysis WHERE lead_id = ? ORDER BY id DESC LIMIT 1`,
+                    [leadIdStr]
+                );
                 if (Array.isArray(existingBsa) && existingBsa.length > 0) {
-                    await db_1.default.query(`UPDATE bank_statement_analysis SET status = 'COMPLETED', request_id = ?, txn_id = ?, file_name = ?, analysis_data = ?, completed_at = NOW(), created_at = NOW() WHERE id = ?`, [activeRequestId, activeTxnId, path_1.default.basename(filePathToAnalyze), JSON.stringify(v2Data), existingBsa[0].id]);
+                    await db_1.default.query(
+                        `UPDATE bank_statement_analysis SET status = 'PROCESSING', request_id = ?, txn_id = ?, file_name = ?, analysis_data = NULL, completed_at = NULL, created_at = NOW() WHERE id = ?`,
+                        [activeRequestId, activeTxnId, stmtFileName, existingBsa[0].id]
+                    );
                 } else {
-                    await db_1.default.query(`INSERT INTO bank_statement_analysis (lead_id, source, file_name, request_id, txn_id, status, analysis_data, completed_at) VALUES (?, 'UPLOAD', ?, ?, ?, 'COMPLETED', ?, NOW())`, [leadIdStr, path_1.default.basename(filePathToAnalyze), activeRequestId, activeTxnId, JSON.stringify(v2Data)]);
+                    await db_1.default.query(
+                        `INSERT INTO bank_statement_analysis (lead_id, source, file_name, request_id, txn_id, status) VALUES (?, 'UPLOAD', ?, ?, ?, 'PROCESSING')`,
+                        [leadIdStr, stmtFileName, activeRequestId, activeTxnId]
+                    );
                 }
-            } catch (bErr) {
-                console.warn('[bankStatementController] DB save error:', bErr.message);
+            } catch (initDbErr) {
+                console.warn('[bankStatementController] Failed to persist PROCESSING job:', initDbErr.message);
             }
 
-            // Automatically sync verified statement bank details into users table
-            try {
-                const detectedBank = v2Data?.metadata?.bank_name || v2Data?.summary?.bank_name || '';
-                const detectedAcct = v2Data?.metadata?.account_number_masked || '';
-                const detectedIfsc = v2Data?.metadata?.ifsc || '';
-                if (userId && (detectedBank || detectedAcct)) {
-                    await db_1.default.query(`
-                        UPDATE users 
-                        SET bank_name = COALESCE(NULLIF(bank_name, ''), ?),
-                            account_number = COALESCE(NULLIF(account_number, ''), ?),
-                            ifsc_code = COALESCE(NULLIF(ifsc_code, ''), ?),
-                            updated_at = NOW()
-                        WHERE id = ?
-                    `, [detectedBank, detectedAcct, detectedIfsc, userId]);
-                }
-            } catch (syncErr) {
-                console.warn('[bankStatementController] User bank details sync note:', syncErr.message);
-            }
-
-            return res.json({
+            // Respond immediately so Render/Cloudflare never cuts off with 504; UI polls /status/:requestId every 3s
+            res.json({
                 success: true,
-                status: 'COMPLETED',
+                status: 'PROCESSING',
                 requestId: activeRequestId,
                 txnId: activeTxnId,
-                data: v2Data,
-                report_url: savedReportPdfUrl,
-                report_pdf_url: savedReportPdfUrl,
-                report_pdf_name: savedReportPdfName,
-                message: 'Bank statement successfully analyzed by Bharat API Statement Analyzer v2.'
+                message: 'Statement submitted to Bharat API Statement Analyzer v2. Processing in background...'
             });
+
+            setImmediate(async () => {
+                try {
+                    const rawFileData = await (0, exports.fetchFileBuffer)(filePathToAnalyze);
+                    const fileData = await convertImageToPdfBuffer(rawFileData.buffer, rawFileData.filename);
+
+                    let effectivePdfBuffer = fileData.buffer;
+                    try {
+                        const cleanScript = path_1.default.join(__dirname, '../../scripts/clean_pdf.py');
+                        if (fs_1.default.existsSync(cleanScript)) {
+                            const osMod = require('os');
+                            const tempIn = path_1.default.join(osMod.tmpdir(), `raw_stmt_${Date.now()}.pdf`);
+                            const tempOut = path_1.default.join(osMod.tmpdir(), `clean_stmt_${Date.now()}.pdf`);
+                            fs_1.default.writeFileSync(tempIn, fileData.buffer);
+                            const { execSync } = require('child_process');
+                            let pyCmd = 'python';
+                            if (process.platform !== 'win32') {
+                                try {
+                                    execSync('python3 --version', { stdio: 'ignore' });
+                                    pyCmd = 'python3';
+                                } catch (e) {
+                                    pyCmd = 'python';
+                                }
+                            }
+                            execSync(`${pyCmd} "${cleanScript}" "${tempIn}" "${tempOut}"`, { timeout: 15000 });
+                            if (fs_1.default.existsSync(tempOut) && fs_1.default.statSync(tempOut).size > 1000) {
+                                effectivePdfBuffer = fs_1.default.readFileSync(tempOut);
+                                console.log(`[bankStatementController] Normalized statement PDF: stripped encryption (${effectivePdfBuffer.length} bytes)`);
+                            }
+                            try { fs_1.default.unlinkSync(tempIn); } catch (e) {}
+                            try { fs_1.default.unlinkSync(tempOut); } catch (e) {}
+                        }
+                    } catch (cleanErr) {
+                        console.warn('[bankStatementController] PDF normalization warning:', cleanErr.message);
+                    }
+
+                    const leadRefNum = leadIdStr ? `LEAD-${String(leadIdStr).replace(/[^0-9]/g, '')}` : `STMT_${Date.now()}`;
+                    const form = new form_data_1.default();
+                    form.append('api_id', baseCreds.apiId);
+                    form.append('api_key', baseCreds.apiKey);
+                    form.append('token_id', baseCreds.tokenId);
+                    form.append('client_ref_num', leadRefNum);
+                    form.append('file', effectivePdfBuffer, {
+                        filename: fileData.filename,
+                        contentType: 'application/pdf',
+                    });
+
+                    let v2Res = null;
+                    let v2ErrorObj = null;
+                    try {
+                        v2Res = await (0, apiLogger_1.trackThirdPartyApi)({
+                            moduleStage: 'CREDIT',
+                            apiCategory: 'BANK_ANALYSIS',
+                            apiName: 'Bharat API Statement Analyzer v2',
+                            serviceProvider: 'Bharat API Cloud',
+                            leadId: leadIdStr,
+                            userId: userId || null,
+                            callerName,
+                            callerRole,
+                            callerIp,
+                            httpMethod: 'POST',
+                            endpointUrl: baseCreds.baseUrl,
+                            requestPayload: {
+                                api_id: baseCreds.apiId,
+                                client_ref_num: leadRefNum,
+                                file_name: fileData.filename,
+                                file_size_bytes: effectivePdfBuffer?.length
+                            }
+                        }, () => axios_1.default.post(baseCreds.baseUrl, form, {
+                            headers: form.getHeaders(),
+                            timeout: 55000
+                        }));
+                    } catch (v2Err) {
+                        v2ErrorObj = v2Err;
+                        const v2ErrData = v2Err?.response?.data;
+                        const v2ErrStatus = v2Err?.response?.status;
+                        console.error(`[analyzeBankStatement] Bharat API v2 error (${v2ErrStatus}):`, v2ErrData || v2Err.message);
+
+                        // Local fallback parser (only if it extracts real transactions or structured output)
+                        try {
+                            const localScriptPath = path_1.default.join(__dirname, '../../scripts/parse_statement.py');
+                            if (fs_1.default.existsSync(localScriptPath)) {
+                                const osMod = require('os');
+                                const targetLocalPdf = (filePathToAnalyze && fs_1.default.existsSync(filePathToAnalyze))
+                                    ? filePathToAnalyze
+                                    : path_1.default.join(osMod.tmpdir(), `temp_stmt_${Date.now()}.pdf`);
+                                const isTempFile = targetLocalPdf !== filePathToAnalyze;
+                                if (isTempFile) {
+                                    fs_1.default.writeFileSync(targetLocalPdf, effectivePdfBuffer);
+                                }
+
+                                console.log(`[analyzeBankStatement] Attempting local statement parser fallback on ${path_1.default.basename(targetLocalPdf)}...`);
+                                const { execSync } = require('child_process');
+                                let pyCmd = 'python';
+                                if (process.platform !== 'win32') {
+                                    try {
+                                        execSync('python3 --version', { stdio: 'ignore' });
+                                        pyCmd = 'python3';
+                                    } catch (e) {
+                                        pyCmd = 'python';
+                                    }
+                                }
+                                const pyOutput = execSync(`${pyCmd} "${localScriptPath}" "${targetLocalPdf}"`, {
+                                    maxBuffer: 60 * 1024 * 1024,
+                                    timeout: 45000
+                                }).toString();
+
+                                if (isTempFile && fs_1.default.existsSync(targetLocalPdf)) {
+                                    try { fs_1.default.unlinkSync(targetLocalPdf); } catch (uErr) {}
+                                }
+
+                                const pyResult = JSON.parse(pyOutput);
+                                const parsedTxCount = Number(pyResult?.data?.summary?.transaction_count || pyResult?.data?.transactions?.length || 0);
+                                if (pyResult && (pyResult.success || pyResult.status === 200) && pyResult.data && parsedTxCount > 0) {
+                                    console.log(`[analyzeBankStatement] Local statement parser succeeded: Report ID ${pyResult.data.report_id || pyResult.report_id}, Txns: ${parsedTxCount}`);
+                                    v2Res = { data: pyResult.data };
+                                }
+                            }
+                        } catch (fallbackErr) {
+                            console.error('[analyzeBankStatement] Local fallback parser error:', fallbackErr.message);
+                        }
+                    }
+
+                    if (!v2Res || !v2Res.data) {
+                        const upstreamStatus = v2ErrorObj?.response?.status;
+                        const upstreamData = v2ErrorObj?.response?.data;
+                        const errDetail = (typeof upstreamData === 'string' && upstreamData.includes('504 Gateway'))
+                            ? 'Bharat API Statement Analyzer timed out (504 Gateway Time-out). Scanned or very large PDFs can exceed upstream timeout; please upload a digital e-statement PDF from NetBanking.'
+                            : (upstreamData?.message || upstreamData?.msg || v2ErrorObj?.message || 'Statement analysis failed at Bharat API v2.');
+                        await db_1.default.query(
+                            `UPDATE bank_statement_analysis SET status = 'FAILED', analysis_data = ?, completed_at = NOW() WHERE request_id = ?`,
+                            [JSON.stringify({ status: 'FAILED', statusCode: upstreamStatus || 504, message: errDetail }), activeRequestId]
+                        );
+                        return;
+                    }
+
+                    const v2Data = v2Res.data;
+                    const finalTxnId = String(v2Data?.client_ref_num || v2Data?.txn_id || v2Data?.data?.txn_id || activeRequestId);
+
+                    const upstreamPdfUrl = v2Data?.pdf_url ||
+                                           v2Data?.download_url ||
+                                           v2Data?.report_url ||
+                                           v2Data?.report_pdf_url ||
+                                           v2Data?.data?.pdf_url ||
+                                           v2Data?.data?.download_url ||
+                                           v2Data?.data?.report_url ||
+                                           v2Data?.data?.report_pdf_url;
+                    let savedReportPdfUrl = upstreamPdfUrl;
+                    let savedReportPdfName = null;
+
+                    if (upstreamPdfUrl) {
+                        let downloadTarget = upstreamPdfUrl;
+                        if (!downloadTarget.startsWith('http://') && !downloadTarget.startsWith('https://') && !downloadTarget.startsWith('/customer_documents/')) {
+                            try {
+                                const parsedBase = new URL(baseCreds.baseUrl);
+                                downloadTarget = `${parsedBase.origin}${downloadTarget.startsWith('/') ? '' : '/'}${downloadTarget}`;
+                            } catch (uErr) {}
+                        }
+
+                        if (downloadTarget.startsWith('http://') || downloadTarget.startsWith('https://')) {
+                            try {
+                                const pdfDownRes = await axios_1.default.get(downloadTarget, { responseType: 'arraybuffer', timeout: 45000 });
+                                const pdfBuffer = Buffer.from(pdfDownRes.data);
+                                if (pdfBuffer && pdfBuffer.length > 0) {
+                                    const effectiveTargetId = userId || leadIdStr || 'bsa';
+                                    savedReportPdfName = `${effectiveTargetId}_bsa_report_${Date.now()}.pdf`;
+                                    savedReportPdfUrl = `/customer_documents/${savedReportPdfName}`;
+
+                                    if (cloudinary_service_1.isCloudinaryConfigured()) {
+                                        try {
+                                            const cldRes = await cloudinary_service_1.uploadBufferToCloudinary(pdfBuffer, {
+                                                folder: 'instant_mudra_documents/bsa_reports',
+                                                publicId: savedReportPdfName.replace(/\.[^/.]+$/, ''),
+                                                fileName: savedReportPdfName,
+                                                mimeType: 'application/pdf',
+                                                userId,
+                                                resourceType: 'auto'
+                                            });
+                                            if (cldRes?.secureUrl) savedReportPdfUrl = cldRes.secureUrl;
+                                        } catch (cErr) {
+                                            console.warn('[bankStatementController] Cloudinary BSA report upload note:', cErr?.message);
+                                        }
+                                    }
+
+                                    const uploadsDir = (0, fileUtils_1.getUploadsBaseDir)();
+                                    try {
+                                        if (!fs_1.default.existsSync(uploadsDir)) fs_1.default.mkdirSync(uploadsDir, { recursive: true });
+                                        fs_1.default.writeFileSync(path_1.default.join(uploadsDir, savedReportPdfName), pdfBuffer);
+                                    } catch (_) {}
+
+                                    const fileSize = pdfBuffer.length;
+                                    const [existingDoc] = await db_1.default.query(
+                                        `SELECT id FROM customer_documents WHERE (lead_id = ? OR (user_id = ? AND ? > 0)) AND (doc_type = 'Bank Statement Analysis Report' OR file_name LIKE '%bsa_report%') ORDER BY id DESC LIMIT 1`,
+                                        [leadIdStr, userId || 0, userId || 0]
+                                    );
+                                    if (existingDoc && existingDoc.length > 0) {
+                                        await db_1.default.query(
+                                            `UPDATE customer_documents SET file_name = ?, file_path = ?, file_size = ?, mime_type = 'application/pdf', panel_verification_status = 'VERIFIED', created_at = NOW() WHERE id = ?`,
+                                            [savedReportPdfName, savedReportPdfUrl, fileSize, existingDoc[0].id]
+                                        );
+                                    } else {
+                                        await db_1.default.query(
+                                            `INSERT INTO customer_documents (user_id, lead_id, doc_type, file_name, file_path, file_size, mime_type, uploaded_by, panel_source, panel_verification_status, metadata, created_at) VALUES (?, ?, 'Bank Statement Analysis Report', ?, ?, ?, 'application/pdf', 'Bharat API Analyzer', 'SANCTION', 'VERIFIED', ?, NOW())`,
+                                            [userId || 0, leadIdStr, savedReportPdfName, savedReportPdfUrl, fileSize, JSON.stringify({ requestId: activeRequestId, reportId: v2Data?.report_id, generatedBy: 'Bharat API Statement Analyzer v2' })]
+                                        );
+                                    }
+                                }
+                            } catch (pdfErr) {
+                                console.warn('[bankStatementController] Note downloading upstream report PDF:', pdfErr.message);
+                            }
+                        }
+                    }
+
+                    v2Data.report_pdf_url = savedReportPdfUrl || null;
+                    v2Data.report_pdf_name = savedReportPdfName || null;
+                    v2Data.report_url = savedReportPdfUrl || null;
+                    if (v2Data.data && typeof v2Data.data === 'object') {
+                        v2Data.data.report_pdf_url = savedReportPdfUrl || null;
+                        v2Data.data.report_pdf_name = savedReportPdfName || null;
+                        v2Data.data.report_url = savedReportPdfUrl || null;
+                    }
+
+                    await db_1.default.query(
+                        `UPDATE bank_statement_analysis SET status = 'COMPLETED', txn_id = ?, file_name = ?, analysis_data = ?, completed_at = NOW() WHERE request_id = ?`,
+                        [finalTxnId, stmtFileName, JSON.stringify(v2Data), activeRequestId]
+                    );
+
+                    try {
+                        const detectedBank = v2Data?.metadata?.bank_name || v2Data?.summary?.bank_name || '';
+                        const detectedAcct = v2Data?.metadata?.account_number_masked || '';
+                        const detectedIfsc = v2Data?.metadata?.ifsc || '';
+                        if (userId && (detectedBank || detectedAcct)) {
+                            await db_1.default.query(
+                                `UPDATE users SET bank_name = COALESCE(NULLIF(bank_name, ''), ?), account_number = COALESCE(NULLIF(account_number, ''), ?), ifsc_code = COALESCE(NULLIF(ifsc_code, ''), ?), updated_at = NOW() WHERE id = ?`,
+                                [detectedBank, detectedAcct, detectedIfsc, userId]
+                            );
+                        }
+                    } catch (_) {}
+                } catch (bgErr) {
+                    console.error('[bankStatementController] Background analysis error:', bgErr?.message || bgErr);
+                    try {
+                        await db_1.default.query(
+                            `UPDATE bank_statement_analysis SET status = 'FAILED', analysis_data = ?, completed_at = NOW() WHERE request_id = ?`,
+                            [JSON.stringify({ status: 'FAILED', message: bgErr?.message || 'Background statement analysis failed' }), activeRequestId]
+                        );
+                    } catch (_) {}
+                }
+            });
+            return;
         }
 
         // ── 1ST STEP: INITIATE_UPLOAD with automatic failover on 401/auth failure ──
@@ -1103,27 +1081,55 @@ const checkBankStatementStatus = async (req, res) => {
         const reqKey = String(requestId || '');
         let bsaLeadId = null;
         let bsaUserId = null;
-        // Check DB first for cached completed report
+        // Check DB first for cached completed / async v2 job status
         try {
-            const [rows] = await db_1.default.query(`SELECT lead_id, status, analysis_data, file_name FROM bank_statement_analysis WHERE request_id = ? LIMIT 1`, [requestId]);
+            const [rows] = await db_1.default.query(`SELECT lead_id, status, analysis_data, file_name FROM bank_statement_analysis WHERE request_id = ? OR txn_id = ? ORDER BY id DESC LIMIT 1`, [requestId, requestId]);
             if (Array.isArray(rows) && rows.length > 0) {
                 bsaLeadId = rows[0].lead_id;
                 bsaUserId = await resolveUserId(bsaLeadId);
                 const record = rows[0];
-                if (record.status === 'COMPLETED' && record.analysis_data) {
-                    let parsed = record.analysis_data;
-                    if (typeof parsed === 'string') {
-                        try {
-                            parsed = JSON.parse(parsed);
-                        }
-                        catch { }
+                let parsed = record.analysis_data;
+                if (typeof parsed === 'string') {
+                    try {
+                        parsed = JSON.parse(parsed);
                     }
-                    res.json({ status: 'COMPLETED', data: parsed });
+                    catch { }
+                }
+                if (record.status === 'COMPLETED' && parsed) {
+                    res.json({
+                        status: 'COMPLETED',
+                        data: parsed,
+                        report_url: parsed?.report_url || parsed?.report_pdf_url || parsed?.data?.report_url || null,
+                        report_pdf_url: parsed?.report_pdf_url || parsed?.report_url || parsed?.data?.report_pdf_url || null,
+                        report_pdf_name: parsed?.report_pdf_name || null
+                    });
+                    return;
+                }
+                if (record.status === 'FAILED') {
+                    res.json({
+                        status: 'FAILED',
+                        message: parsed?.message || 'Bank statement analysis failed.'
+                    });
+                    return;
+                }
+                if (reqKey.startsWith('BSA-') && record.status === 'PROCESSING') {
+                    res.json({
+                        status: 'PROCESSING',
+                        message: 'Analyzing bank statement via Bharat API AI...'
+                    });
                     return;
                 }
             }
         }
         catch (e) { }
+
+        if (reqKey.startsWith('BSA-')) {
+            res.json({
+                status: 'PROCESSING',
+                message: 'Analyzing bank statement via Bharat API AI...'
+            });
+            return;
+        }
 
         const callerName = req.user?.name || 'Credit Manager';
         const callerRole = req.user?.role || 'CREDIT';
