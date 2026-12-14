@@ -10,18 +10,9 @@ const db_1 = __importDefault(require("../config/db"));
 const email_service_1 = require("../services/email.service");
 const sanctionRoleHelper_1 = require("../utils/sanctionRoleHelper");
 const { resolveLeadRowStrict, buildStrictChildMatchContext, isChildRowOwnedByLead } = require("../utils/leadIdentifierHelper");
+const { resolvePublicBackendUrl } = require("../utils/urlHelper");
 
-const getAppBaseUrl = (req) => {
-    let base = process.env.SANCTION_BASE_URL || process.env.BACKEND_URL || process.env.APP_BASE_URL || '';
-    if (!base && req && typeof req.get === 'function') {
-        base = `${req.protocol}://${req.get('host')}`;
-    }
-    if (!base) base = 'http://localhost:5001';
-    if (!base.startsWith('http')) {
-        base = `https://${base}`;
-    }
-    return base.replace(/\/+$/, '');
-};
+const getAppBaseUrl = (req) => resolvePublicBackendUrl(req);
 
 const formatDate = (val) => {
     if (!val)
@@ -366,7 +357,7 @@ const getVideoKycDetailsByToken = async (req, res) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Video KYC Verification — Friendly Salary</title>
+  <title>Video KYC Verification — Instant Mudra</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -421,9 +412,9 @@ const getVideoKycDetailsByToken = async (req, res) => {
 </head>
 <body>
   <div class="header">
-    <div class="brand-badge">FS</div>
+    <div class="brand-badge">IM</div>
     <div>
-      <div class="brand-title">Friendly Salary</div>
+      <div class="brand-title">Instant Mudra</div>
       <div class="brand-sub">WAQT FINANCE PVT LTD</div>
     </div>
   </div>

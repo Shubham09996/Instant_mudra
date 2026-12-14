@@ -46,7 +46,9 @@ function CustomerPublicRedirect() {
 
   useEffect(() => {
     const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const backendBase = (import.meta.env.VITE_BACKEND_URL || (isLocal ? 'http://localhost:5001' : 'https://instant-mudra-4.onrender.com')).replace(/\/+$/, '');
+    const envUrl = String(import.meta.env.VITE_BACKEND_URL || '').trim();
+    const usableEnvUrl = !isLocal && /localhost|127\.0\.0\.1/i.test(envUrl) ? '' : envUrl;
+    const backendBase = (usableEnvUrl || (isLocal ? 'http://localhost:5001' : 'https://instant-mudra-4.onrender.com')).replace(/\/+$/, '');
     let path = location.pathname;
     if (path.startsWith('/sanction/')) {
       path = path.replace('/sanction/', '/');
@@ -61,7 +63,7 @@ function CustomerPublicRedirect() {
     <div className="min-h-screen flex items-center justify-center bg-slate-50">
       <div className="text-center p-8 bg-white rounded-2xl shadow-lg border border-slate-200 max-w-sm mx-4">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-600 mx-auto mb-4"></div>
-        <h3 className="text-base font-bold text-slate-800 mb-1">Friendly Salary</h3>
+        <h3 className="text-base font-bold text-slate-800 mb-1">Instant Mudra</h3>
         <p className="text-xs text-slate-500">Redirecting to secure verification page...</p>
       </div>
     </div>

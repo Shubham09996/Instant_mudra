@@ -46,12 +46,13 @@ const rejectionService_1 = require("../services/rejectionService");
 const { resolveLeadRowStrict } = require("../utils/leadIdentifierHelper");
 const sanctionPdfGenerator_1 = require("../utils/sanctionPdfGenerator");
 const digioService_1 = require("../services/digioService");
+const { resolvePublicBackendUrl, resolvePublicFrontendUrl } = require("../utils/urlHelper");
 
 // In-memory OTP cache for seamless action OTP verification
 const actionOtpCache = new Map();
 
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+const FRONTEND_URL = resolvePublicFrontendUrl();
+const BACKEND_URL = resolvePublicBackendUrl();
 
 const sendSanctionLetter = async (req, res) => {
     try {
@@ -109,10 +110,7 @@ const sendSanctionLetter = async (req, res) => {
         }
 
         // compose email with action links
-        let frontendBase = process.env.SANCTION_BASE_URL || process.env.APP_BASE_URL || FRONTEND_URL;
-        if (!frontendBase.startsWith('http')) {
-            frontendBase = `https://${frontendBase}`;
-        }
+        const frontendBase = resolvePublicBackendUrl(req);
 
         const actionUrl = isAgreement 
             ? `${frontendBase}/loan-action/agreement/${actionToken}`

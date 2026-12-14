@@ -13,6 +13,7 @@ const documentStorage_1 = require("./utils/documentStorage");
 const digioService_1 = require("./services/digioService");
 const sanctionRoleHelper_1 = require("./utils/sanctionRoleHelper");
 const { resolveLeadRowStrict } = require("./utils/leadIdentifierHelper");
+const { resolvePublicBackendUrl } = require("./utils/urlHelper");
 
 // Server-side PDF generation, Digio Aadhaar eSign dispatch, and email delivery
 const sendSanctionLetter = async (req, res) => {
@@ -105,10 +106,7 @@ const sendSanctionLetter = async (req, res) => {
         }
 
         console.log(`[sendSanctionController] Preparing Sanction Letter dispatch for borrower: ${email} (Lead: ${leadId})`);
-        let frontendBase = process.env.SANCTION_BASE_URL || process.env.APP_BASE_URL || process.env.FRONTEND_URL || 'http://localhost:5001';
-        if (!frontendBase.startsWith('http')) {
-            frontendBase = `https://${frontendBase}`;
-        }
+        const frontendBase = resolvePublicBackendUrl(req);
 
         const targetLeadId = leadId || 'sanction';
         let approveUrl = '#';

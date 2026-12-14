@@ -15,6 +15,7 @@ const aprCalculator_1 = require("../utils/aprCalculator");
 const digioService_1 = require("../services/digioService");
 const sanctionRoleHelper_1 = require("../utils/sanctionRoleHelper");
 const { resolveLeadRowStrict } = require("../utils/leadIdentifierHelper");
+const { resolvePublicBackendUrl, sanitizePublicUrl } = require("../utils/urlHelper");
 /**
  * 1. Generate PDF
  * 2. Store in loan_agreements
@@ -293,10 +294,7 @@ const generateAndSendAgreement = async (req, res) => {
         let agreementId;
 
         // Generate action token for agreement acceptance (7 days validity)
-        let frontendBase = process.env.SANCTION_BASE_URL || process.env.APP_BASE_URL || process.env.FRONTEND_URL || 'http://localhost:5001';
-        if (!frontendBase.startsWith('http')) {
-            frontendBase = `https://${frontendBase}`;
-        }
+        const frontendBase = resolvePublicBackendUrl(req);
 
         const agreementToken = await (0, token_service_1.createActionToken)(effectiveAgLeadId, 'agreement', 10080);
         const signingUrl = `${frontendBase}/loan-action/agreement/${agreementToken}`;
@@ -724,6 +722,9 @@ const getAgreementStatus = async (req, res) => {
             return res.json({ success: true, agreementStatus: 'DRAFT' });
         }
         let agreementData = rows[0];
+        if (agreementData && agreementData.signing_url) {
+            agreementData.signing_url = sanitizePublicUrl(agreementData.signing_url, req);
+        }
         let currentStatus = agreementData.status;
         // If it's SENT, proactively check Digio for updates
         if (currentStatus === 'SENT' && agreementData.digio_document_id) {

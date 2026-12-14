@@ -37,6 +37,7 @@ import {
   uploadManualVideoKycFile,
   getAuthToken,
   resolveBackendUrl,
+  BACKEND_URL,
   updateLeadStatus,
   fetchLeadDocuments
 } from '../services/api';
@@ -1033,8 +1034,20 @@ export default function SanctionView({ leadData, onProceedToEnach, onSendToAccou
     toast.success(`${label} copied to clipboard!`);
   };
 
+  const normalizeShareUrl = (rawUrl) => {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    const isLocalBrowser = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    if (!isLocalBrowser && BACKEND_URL && /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?/i.test(trimmed)) {
+      return trimmed.replace(/^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?/i, BACKEND_URL);
+    }
+    return trimmed;
+  };
+
   const renderManualShareLinkBox = ({ keyId, label, url, whatsappText, accent = 'blue' }) => {
-    if (!url) return null;
+    const safeUrl = normalizeShareUrl(url);
+    if (!safeUrl) return null;
+    const safeWhatsappText = String(whatsappText || '').replace(String(url || ''), safeUrl);
     const isTeal = accent === 'teal';
     const wrapperCls = isTeal
       ? 'p-2.5 rounded-xl bg-teal-50/60 border border-teal-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2'
@@ -1042,7 +1055,7 @@ export default function SanctionView({ leadData, onProceedToEnach, onSendToAccou
     const iconCls = isTeal ? 'text-teal-600' : 'text-blue-600';
     const linkCls = isTeal ? 'text-teal-700' : 'text-indigo-700';
     const waHref = borrowerMobile10.length === 10
-      ? `https://wa.me/91${borrowerMobile10}?text=${encodeURIComponent(whatsappText)}`
+      ? `https://wa.me/91${borrowerMobile10}?text=${encodeURIComponent(safeWhatsappText)}`
       : null;
 
     return (
@@ -1056,26 +1069,26 @@ export default function SanctionView({ leadData, onProceedToEnach, onSendToAccou
             </span>
           </div>
           <a
-            href={url}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
-            title={url}
+            title={safeUrl}
             className={`block truncate font-mono text-[11px] font-medium hover:underline ${linkCls}`}
           >
-            {url}
+            {safeUrl}
           </a>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => handleCopyShareLink(url, keyId, label)}
+            onClick={() => handleCopyShareLink(safeUrl, keyId, label)}
             className="px-2.5 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg text-[10.5px] font-bold text-slate-700 flex items-center gap-1 cursor-pointer transition-colors"
           >
             {copiedLinkKey === keyId ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
             <span>{copiedLinkKey === keyId ? 'Copied!' : 'Copy Link'}</span>
           </button>
           <a
-            href={url}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-[10.5px] font-bold text-indigo-700 flex items-center gap-1 transition-colors"
@@ -1300,7 +1313,7 @@ export default function SanctionView({ leadData, onProceedToEnach, onSendToAccou
               keyId: 'sanction',
               label: 'Customer Sanction Letter Link',
               url: sanctionSigningUrl,
-              whatsappText: `Dear ${applicantName}, please review and sign your Friendly Salary Sanction Letter using this link: ${sanctionSigningUrl}`,
+              whatsappText: `Dear ${applicantName}, please review and sign your Instant Mudra Sanction Letter using this link: ${sanctionSigningUrl}`,
               accent: 'blue'
             })}
           </div>
@@ -1324,7 +1337,7 @@ export default function SanctionView({ leadData, onProceedToEnach, onSendToAccou
               keyId: 'sanction',
               label: 'Customer Sanction Letter Link',
               url: sanctionSigningUrl,
-              whatsappText: `Dear ${applicantName}, please review and sign your Friendly Salary Sanction Letter using this link: ${sanctionSigningUrl}`,
+              whatsappText: `Dear ${applicantName}, please review and sign your Instant Mudra Sanction Letter using this link: ${sanctionSigningUrl}`,
               accent: 'blue'
             })}
           </div>
@@ -1508,7 +1521,7 @@ export default function SanctionView({ leadData, onProceedToEnach, onSendToAccou
           keyId: 'vkyc',
           label: 'Customer Video KYC Link',
           url: videoKycInviteUrl,
-          whatsappText: `Dear ${applicantName}, please complete your Friendly Salary Video KYC verification using this link: ${videoKycInviteUrl}`,
+          whatsappText: `Dear ${applicantName}, please complete your Instant Mudra Video KYC verification using this link: ${videoKycInviteUrl}`,
           accent: 'teal'
         })}
       </div>

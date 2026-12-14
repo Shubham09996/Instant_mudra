@@ -46,6 +46,7 @@ const documentStorage_1 = require("../utils/documentStorage");
 const fileUtils_1 = require("../utils/fileUtils");
 const sanctionPdfGenerator_1 = require("../utils/sanctionPdfGenerator");
 const { resolveLeadRowStrict } = require("../utils/leadIdentifierHelper");
+const { resolvePublicBackendUrl, sanitizePublicUrl } = require("../utils/urlHelper");
 const OTP_EXPIRY_MINUTES = 5;
 const MAX_OTP_ATTEMPTS = 5;
 const OTP_COOLDOWN_SECONDS = 60;
@@ -460,13 +461,10 @@ const getSanctionLetterStatusByLead = async (req, res) => {
                     }
                 }
 
-                let resolvedSigningUrl = slRows[0].signing_url || null;
+                let resolvedSigningUrl = sanitizePublicUrl(slRows[0].signing_url, req) || null;
                 if (!resolvedSigningUrl && slRows[0].action_token) {
-                    let frontendBase = process.env.SANCTION_BASE_URL || process.env.APP_BASE_URL || process.env.FRONTEND_URL || 'http://localhost:5001';
-                    if (!frontendBase.startsWith('http')) {
-                        frontendBase = `https://${frontendBase}`;
-                    }
-                    resolvedSigningUrl = `${frontendBase.replace(/\/+$/, '')}/loan-action/approve/${slRows[0].action_token}`;
+                    const frontendBase = resolvePublicBackendUrl(req);
+                    resolvedSigningUrl = `${frontendBase}/loan-action/approve/${slRows[0].action_token}`;
                 }
 
                 return res.json({

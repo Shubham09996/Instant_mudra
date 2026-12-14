@@ -7,6 +7,7 @@ exports.sendStatusNotification = void 0;
 
 const db_1 = __importDefault(require("./config/db"));
 const email_service_1 = require("./services/email.service");
+const { resolvePublicFrontendUrl } = require("./utils/urlHelper");
 
 // Send status notifications using unified email service.
 const sendStatusNotification = async (req, res) => {
@@ -20,7 +21,7 @@ const sendStatusNotification = async (req, res) => {
         if (!allowed.includes(action))
             return res.status(400).json({ status: 'error', message: `Unsupported action. Allowed: ${allowed.join(', ')}` });
         const emailFrom = process.env.SMTP_FROM || process.env.EMAIL_FROM || 'Instant Mudra <support@instantmudra.net>';
-        const frontendBase = process.env.FRONTEND_BASE || process.env.FRONTEND_URL || 'http://localhost:3000';
+        const frontendBase = resolvePublicFrontendUrl(req);
         // Fetch lead for personalization
         let lead = null;
         if (leadId) {
@@ -53,19 +54,19 @@ const sendStatusNotification = async (req, res) => {
         let plain = '';
         let htmlBody = '';
         if (action === 'sanction-approved') {
-            subj = `Sanction Approved${leadId ? ` - ${leadId}` : ''} - Friendly Salary`;
-            plain = `Dear ${dynamicData.name},\n\nYour sanction has been approved. Please visit your dashboard to review and sign the loan agreement.\n\nRegards,\nFriendly Salary Team`;
-            htmlBody = `<p>Dear ${dynamicData.name},</p><p>Your sanction has been <strong>approved</strong>. Please visit your dashboard to review and sign the loan agreement.</p><p><a href="${dynamicData.dashboardLink}">View application</a></p><p>Regards,<br/>Friendly Salary</p>`;
+            subj = `Sanction Approved${leadId ? ` - ${leadId}` : ''} - Instant Mudra`;
+            plain = `Dear ${dynamicData.name},\n\nYour sanction has been approved. Please visit your dashboard to review and sign the loan agreement.\n\nRegards,\nInstant Mudra Team`;
+            htmlBody = `<p>Dear ${dynamicData.name},</p><p>Your sanction has been <strong>approved</strong>. Please visit your dashboard to review and sign the loan agreement.</p><p><a href="${dynamicData.dashboardLink}">View application</a></p><p>Regards,<br/>Instant Mudra</p>`;
         }
         else if (action === 'loan-rejected') {
-            subj = `Loan Application Update${leadId ? ` - ${leadId}` : ''} - Friendly Salary`;
-            plain = `Dear ${dynamicData.name},\n\nWe regret to inform you that your loan application could not be approved at this time${reason ? ` (${reason})` : ''}.\n\nRegards,\nFriendly Salary Team`;
-            htmlBody = `<p>Dear ${dynamicData.name},</p><p>We regret to inform you that your loan application could not be approved at this time${reason ? ` (Reason: ${reason})` : ''}.</p><p>Regards,<br/>Friendly Salary</p>`;
+            subj = `Loan Application Update${leadId ? ` - ${leadId}` : ''} - Instant Mudra`;
+            plain = `Dear ${dynamicData.name},\n\nWe regret to inform you that your loan application could not be approved at this time${reason ? ` (${reason})` : ''}.\n\nRegards,\nInstant Mudra Team`;
+            htmlBody = `<p>Dear ${dynamicData.name},</p><p>We regret to inform you that your loan application could not be approved at this time${reason ? ` (Reason: ${reason})` : ''}.</p><p>Regards,<br/>Instant Mudra</p>`;
         }
         else if (action === 'sanction-sent') {
-            subj = `Sanction Letter Generated${leadId ? ` - ${leadId}` : ''} - Friendly Salary`;
-            plain = `Dear ${dynamicData.name},\n\nYour sanction letter has been generated and sent for your review.\n\nRegards,\nFriendly Salary Team`;
-            htmlBody = `<p>Dear ${dynamicData.name},</p><p>Your sanction letter has been generated and sent for your review.</p><p><a href="${dynamicData.dashboardLink}">Review Sanction Letter</a></p><p>Regards,<br/>Friendly Salary</p>`;
+            subj = `Sanction Letter Generated${leadId ? ` - ${leadId}` : ''} - Instant Mudra`;
+            plain = `Dear ${dynamicData.name},\n\nYour sanction letter has been generated and sent for your review.\n\nRegards,\nInstant Mudra Team`;
+            htmlBody = `<p>Dear ${dynamicData.name},</p><p>Your sanction letter has been generated and sent for your review.</p><p><a href="${dynamicData.dashboardLink}">Review Sanction Letter</a></p><p>Regards,<br/>Instant Mudra</p>`;
         }
         await (0, email_service_1.sendEmail)({
             from: emailFrom,

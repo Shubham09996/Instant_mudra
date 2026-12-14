@@ -12,29 +12,21 @@ const cashfreeEnachService = require("../../services/cashfreeEnachService");
 const { memoryCache } = require("../../middleware/cacheMiddleware");
 const sanctionRoleHelper_1 = require("../../utils/sanctionRoleHelper");
 const { resolveLeadRowStrict } = require("../../utils/leadIdentifierHelper");
+const { resolvePublicBackendUrl, resolvePublicFrontendUrl, sanitizePublicUrl } = require("../../utils/urlHelper");
 
 const stripReloanSuffix = (val) => String(val || '').replace(/-R\d+$/i, '').trim();
 
-const resolveBackendBaseUrl = (req) => {
-    let base = process.env.SANCTION_BASE_URL || process.env.BACKEND_URL || process.env.APP_BASE_URL || '';
-    if (!base && req && typeof req.get === 'function') {
-        const host = req.get('host') || '';
-        if (host) base = `${req.protocol || 'https'}://${host}`;
-    }
-    if (!base) base = 'http://localhost:5001';
-    if (!base.startsWith('http')) base = `https://${base}`;
-    return base.replace(/\/+$/, '');
-};
+const resolveBackendBaseUrl = (req) => resolvePublicBackendUrl(req);
 
 const isBlockedNpciPostUrl = (url) => {
     const lower = String(url || '').toLowerCase().trim();
     return Boolean(lower && (lower.includes('enach.npci.org.in') || lower.includes('/onmags/')));
 };
 
-const resolveShareableAuthLink = (rawLink, subscriptionId, backendBaseUrl = (process.env.BACKEND_URL || 'http://localhost:5001')) => {
+const resolveShareableAuthLink = (rawLink, subscriptionId, backendBaseUrl = resolvePublicBackendUrl()) => {
     const cleanSubId = String(subscriptionId || '').trim();
-    const trimmed = String(rawLink || '').trim();
-    const base = String(backendBaseUrl || process.env.BACKEND_URL || 'http://localhost:5001').replace(/\/+$/, '');
+    const trimmed = sanitizePublicUrl(rawLink);
+    const base = String(backendBaseUrl || resolvePublicBackendUrl()).replace(/\/+$/, '');
     const checkoutUrl = cleanSubId ? `${base}/api/credit-management/public/enach/cashfree-checkout/${encodeURIComponent(cleanSubId)}` : '';
     if (!trimmed) return checkoutUrl;
     if (isBlockedNpciPostUrl(trimmed)) return checkoutUrl || '';
@@ -184,7 +176,7 @@ const parseLeadMandateNotes = (notes) => {
 /**
  * Format a database row from customer_bank_accounts
  */
-const formatBankAccountRow = (row, noteMandates = [], backendBaseUrl = (process.env.BACKEND_URL || 'http://localhost:5001')) => {
+const formatBankAccountRow = (row, noteMandates = [], backendBaseUrl = resolvePublicBackendUrl()) => {
     const subId = String(row.enach_subscription_id || '').trim();
     const matchedNote = (Array.isArray(noteMandates) ? noteMandates : []).find(
         m => m && ((subId && m.subscription_id === subId) || (row.account_number && m.bank_account_number === row.account_number))
@@ -861,7 +853,7 @@ const initiateMandateForAccount = async ({ req, lead, user, bankAccountId, bankN
     const safeCustomerPhone = customerPhone.replace(/\D/g, '').slice(-10) || '9999999999';
     const leadRef = String(lead.leadNumber || lead.leadDbId || lead.userId);
     const backendBaseUrl = resolveBackendBaseUrl(req);
-    const frontendPortalUrl = `${String(process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')}/`;
+    const frontendPortalUrl = `${resolvePublicFrontendUrl(req)}/`;
 
     // Step 1: Create Cashfree Plan ID first (if not already created for this batch)
     let activePlanId = planId;
