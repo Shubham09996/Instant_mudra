@@ -75,6 +75,8 @@ app.set('trust proxy', 1);
 // ZERO-CORS ERROR MIDDLEWARE (Preflight OPTIONS & headers)
 // ============================================================================
 const allowedOrigins = [
+  'https://instant-mudra.vercel.app',
+  'https://instant-mudra-ceno.vercel.app',
   'https://instant-mudra-kf8u.vercel.app',
   'http://localhost:5173',
   'http://localhost:5174',
@@ -349,8 +351,8 @@ app.use((err, req, res, next) => {
 // Start Server & Test DB
 const server = app.listen(PORT, async () => {
   console.log(`\n======================================================`);
-  console.log(`🚀 Friendly Salary · Branch Manager Backend API running on http://localhost:${PORT}`);
-  console.log(`📡 Production URL: ${process.env.FRONTEND_URL || 'http://localhost:5174'}`);
+  console.log(`🚀 Instant Mudra · Branch Manager Backend API running on http://localhost:${PORT}`);
+  console.log(`📡 Production URL: ${process.env.FRONTEND_URL || 'https://instant-mudra.vercel.app'}`);
   console.log(`🛡️ 12-Layer Defense Security Suite: Fully Active`);
   console.log(`======================================================\n`);
   await testConnection();
