@@ -8,7 +8,7 @@ const SANCTION_STAFF_WHERE = `
   UPPER(COALESCE(role, '')) LIKE '%SANCTION%'
   AND UPPER(COALESCE(role, '')) != 'SANCTION_HEAD'
   AND LOWER(TRIM(COALESCE(email, ''))) NOT IN ('joti.jaipal@friendlysalary.com', 'sanction@friendlysalary.com', 'sanction.officer@friendlysalary.com')
-  AND LOWER(TRIM(COALESCE(name, ''))) NOT IN ('joti jaipal', 'sanction authority', 'sanction officer', 'sanction desk', 'sanction manager', 'sanction head')
+  AND LOWER(TRIM(COALESCE(name, ''))) NOT IN ('joti jaipal', 'sanction authority', 'sanction desk', 'sanction manager', 'sanction head')
   AND id != 221
   AND UPPER(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
 `;

@@ -4179,7 +4179,7 @@ const getSanctionOfficersList = async (req, res) => {
                 const em = String(u.email || '').trim().toLowerCase();
                 const nm = String(u.name || '').trim().toLowerCase();
                 if (['sanction@friendlysalary.com', 'sanction.officer@friendlysalary.com'].includes(em)) return false;
-                if (['sanction authority', 'sanction officer', 'sanction desk', 'sanction manager'].includes(nm)) return false;
+                if (['sanction authority', 'sanction desk', 'sanction manager'].includes(nm)) return false;
                 return true;
             })
             .map(u => {

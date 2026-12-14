@@ -73,29 +73,23 @@ async function ensureSanctionHeadSchemaAndUser(pool) {
     schemaInitialized = true;
 
     try {
+        await pool.query(`ALTER TABLE panel_users ADD COLUMN is_universal TINYINT(1) NOT NULL DEFAULT 0`);
+    } catch (uniColErr) {
+        // Ignore duplicate column error (1060)
+    }
+
+    try {
         await pool.query(
             `UPDATE panel_users
              SET role = 'SANCTION_HEAD',
                  branch_id = NULL,
                  is_universal = 1,
                  status = 'ACTIVE'
-             WHERE LOWER(TRIM(email)) = ? OR id = ?`,
+             WHERE UPPER(COALESCE(role, '')) = 'SANCTION_HEAD' OR LOWER(TRIM(email)) = ? OR id = ?`,
             [SANCTION_HEAD_EMAIL, SANCTION_HEAD_ID]
         );
     } catch (e) {
-        // Fallback if is_universal column doesn't exist in an older schema
-        try {
-            await pool.query(
-                `UPDATE panel_users
-                 SET role = 'SANCTION_HEAD',
-                     branch_id = NULL,
-                     status = 'ACTIVE'
-                 WHERE LOWER(TRIM(email)) = ? OR id = ?`,
-                [SANCTION_HEAD_EMAIL, SANCTION_HEAD_ID]
-            );
-        } catch (err2) {
-            console.warn('[SanctionRoleHelper] panel_users update note:', err2?.message);
-        }
+        console.warn('[SanctionRoleHelper] panel_users update note:', e?.message);
     }
 
     try {
