@@ -3,6 +3,19 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.clientVerificationMiddleware = exports.csrfDefenseMiddleware = exports.protectStaticDocs = exports.antiCachingMiddleware = exports.blockDirectJson = exports.wafMiddleware = exports.hasValidClientKey = exports.isAllowedReferer = exports.isAllowedOrigin = exports.allowedOrigins = void 0;
 const auth_middleware_1 = require("./auth.middleware");
 exports.allowedOrigins = [
+    ...(process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== '*'
+        ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()).filter(Boolean)
+        : []),
+    process.env.FRONTEND_URL,
+    process.env.PUBLIC_SITE_URL,
+    process.env.CLN_MNGR_URL,
+    process.env.CLN_TL_URL,
+    process.env.CLN_TM_URL,
+    'https://instantmudraclnmgr.vercel.app',
+    'https://instantmudraclntl-eta.vercel.app',
+    'https://instantmudraclntm.vercel.app',
+    'https://instant-mudra-ceno.vercel.app',
+    'https://instant-mudra.onrender.com',
     'https://instant-mudra-kf8u.vercel.app',
     'https://instantmudra.net',
     'https://www.instantmudra.net',
@@ -18,8 +31,12 @@ exports.allowedOrigins = [
 const isAllowedOrigin = (origin) => {
     if (!origin)
         return false;
-    return (/^https?:\/\/([a-zA-Z0-9-]+\.)?friendlysalary\.(site|com)(:[0-9]+)?$/.test(origin) ||
-        /^https?:\/\/([a-zA-Z0-9-]+\.)?geetpay\.in(:[0-9]+)?$/.test(origin) ||
+    if (process.env.CORS_ORIGIN === '*')
+        return true;
+    return (exports.allowedOrigins.includes(origin) ||
+        /^https?:\/\/([a-zA-Z0-9-]+\.)?vercel\.app$/.test(origin) ||
+        /^https?:\/\/([a-zA-Z0-9-]+\.)?onrender\.com$/.test(origin) ||
+        /^https?:\/\/([a-zA-Z0-9-]+\.)?instantmudra\.net(:[0-9]+)?$/.test(origin) ||
         /^http:\/\/localhost(:[0-9]+)?$/.test(origin) ||
         /^http:\/\/127\.0\.0\.1(:[0-9]+)?$/.test(origin));
 };
@@ -28,9 +45,9 @@ const isAllowedReferer = (referer) => {
     if (!referer)
         return false;
     return (exports.allowedOrigins.some(o => referer.startsWith(o)) ||
-        referer.includes('friendlysalary.site') ||
-        referer.includes('friendlysalary.com') ||
-        referer.includes('geetpay.in') ||
+        referer.includes('vercel.app') ||
+        referer.includes('onrender.com') ||
+        referer.includes('instantmudra.net') ||
         referer.includes('localhost') ||
         referer.includes('127.0.0.1'));
 };

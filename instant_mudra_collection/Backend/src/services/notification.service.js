@@ -7,7 +7,7 @@ const NotificationService = {
   formatReminderMessage({ borrowerName, amount, dueDate, daysRemaining, loanId, sequence, totalToday }) {
     const cleanName = borrowerName || 'Valued Customer';
     const formattedAmount = `₹${Number(amount).toLocaleString('en-IN')}`;
-    const publicBase = (process.env.PUBLIC_SITE_URL || process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+    const publicBase = (process.env.PUBLIC_SITE_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
     const quickPayUrl = `${publicBase}/pay/${loanId}`;
 
     let urgencyText = `is due in ${daysRemaining} day(s) on ${dueDate}`;
@@ -18,7 +18,7 @@ const NotificationService = {
     }
 
     const title = `EMI Reminder [${sequence}/${totalToday}]: Loan ${loanId}`;
-    const text = `Dear ${cleanName}, gentle reminder (${sequence}/${totalToday}) that your Friendly Salary EMI of ${formattedAmount} for Loan Account ${loanId} ${urgencyText}. Please ensure timely payment to avoid 2% late penalty charges and maintain a healthy credit score. Pay now: ${quickPayUrl}`;
+    const text = `Dear ${cleanName}, gentle reminder (${sequence}/${totalToday}) that your Instant Mudra EMI of ${formattedAmount} for Loan Account ${loanId} ${urgencyText}. Please ensure timely payment to avoid 2% late penalty charges and maintain a healthy credit score. Pay now: ${quickPayUrl}`;
 
     return {
       title,

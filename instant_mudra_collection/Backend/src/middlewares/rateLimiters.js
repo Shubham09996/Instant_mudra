@@ -102,7 +102,7 @@ exports.globalLimiter = (0, express_rate_limit_1.default)({
             return true;
         // 4. Skip trusted origins and internal portal referrers
         const ref = req.headers['referer'] || req.headers['origin'] || '';
-        if (ref && /collectionmanager|clnmanagement|friendlysalary|localhost/i.test(ref)) {
+        if (ref && /instantmudra|vercel\.app|onrender\.com|collectionmanager|clnmanagement|localhost/i.test(ref)) {
             return true;
         }
         // 5. Skip trusted client API keys
