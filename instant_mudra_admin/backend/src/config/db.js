@@ -14,7 +14,7 @@ export const pool = mysql.createPool({
   maxIdle: 10,
   idleTimeout: 20000,
   queueLimit: 0,
-  connectTimeout: 15000,
+  connectTimeout: 25000,
   enableKeepAlive: true,
   keepAliveInitialDelay: 5000,
   timezone: '+05:30',
@@ -53,15 +53,29 @@ export async function safeQuery(sql, values = [], fallback = []) {
 }
 
 export async function testConnection() {
-  try {
-    const connection = await pool.getConnection();
-    console.log(`[DB] Connected successfully to MySQL Database: ${process.env.DB_NAME || 'instant_mudra_db'} on ${process.env.DB_HOST || '127.0.0.1'}`);
-    connection.release();
-    return true;
-  } catch (error) {
-    console.error('[DB] Connection error:', error.message);
-    return false;
+  const host = process.env.DB_HOST || '127.0.0.1';
+  const port = process.env.DB_PORT || '3306';
+  const user = process.env.DB_USER || 'root';
+  const dbName = process.env.DB_NAME || 'instant_mudra_db';
+  const isRemote = host !== '127.0.0.1' && host !== 'localhost';
+  const attempts = isRemote ? 3 : 1;
+
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      const connection = await pool.getConnection();
+      console.log(`[DB] Connected successfully to MySQL Database: ${dbName} on ${host}:${port}`);
+      connection.release();
+      return true;
+    } catch (error) {
+      const nested = Array.isArray(error?.errors) ? error.errors.map(e => `${e.code || ''}:${e.message || ''}`).join('; ') : '';
+      const detail = error?.message || error?.code || nested || String(error);
+      console.error(`[DB] Connection error (attempt ${i}/${attempts}, ${user}@${host}:${port}/${dbName}): ${detail}`);
+      if (i < attempts) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
   }
+  return false;
 }
 
 export default pool;
