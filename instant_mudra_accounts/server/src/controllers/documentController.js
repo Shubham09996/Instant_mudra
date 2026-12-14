@@ -7,6 +7,23 @@ const mime = require('mime-types');
 const { pool } = require('../config/db');
 const { isCloudinaryConfigured, fetchCloudinaryBuffer } = require('../services/cloudinaryService');
 
+function resolvePublicApiBase(req) {
+  const isLocal = (val) => /(?:^|\/\/)(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|\/|$)/i.test(String(val || '').trim());
+  if (req && typeof req.get === 'function') {
+    const rawHost = req.get('x-forwarded-host') || req.get('host') || '';
+    const host = String(rawHost).split(',')[0].trim();
+    if (host && !isLocal(host)) {
+      const rawProto = (req.headers && req.headers['x-forwarded-proto']) || req.protocol || 'https';
+      let proto = String(rawProto).split(',')[0].trim().toLowerCase() || 'https';
+      if (host.includes('onrender.com')) proto = 'https';
+      return `${proto}://${host}/api`;
+    }
+  }
+  const envUrl = String(process.env.PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl && !isLocal(envUrl)) return envUrl;
+  return 'https://instant-mudra-6.onrender.com/api';
+}
+
 /**
  * Format Date to readable Indian format
  */
@@ -463,7 +480,7 @@ async function getDocuments(req, res, next) {
     // -------------------------------------------------------------
     // TRANSFORM 1: LIVE CUSTOMER UPLOADS (from customer_documents)
     // -------------------------------------------------------------
-    const apiBase = (process.env.PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? (process.env.PUBLIC_API_URL || 'http://localhost:5005/api') : '/api')).replace(/\/+$/, '');
+    const apiBase = resolvePublicApiBase(req);
 
     customerDocs.forEach((cd) => {
       const docIdStr = `CD-${cd.id}`;
@@ -905,6 +922,20 @@ async function viewDocument(req, res, next) {
     }
 
     if (resolved.type === 'remote') {
+      if (resolved.url.includes('res.cloudinary.com') && isCloudinaryConfigured()) {
+        try {
+          const cldBuf = await fetchCloudinaryBuffer(resolved.url);
+          if (cldBuf && cldBuf.length > 0) {
+            const safeName = (docInfo?.fileName || resolved.url.split('/').pop() || 'document').split('?')[0];
+            const contentType = mime.lookup(safeName) || 'application/octet-stream';
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Content-Length', cldBuf.length);
+            res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            return res.send(cldBuf);
+          }
+        } catch (_) {}
+      }
       return res.redirect(resolved.url);
     }
 
@@ -949,6 +980,20 @@ async function downloadDocument(req, res, next) {
     }
 
     if (resolved.type === 'remote') {
+      if (resolved.url.includes('res.cloudinary.com') && isCloudinaryConfigured()) {
+        try {
+          const cldBuf = await fetchCloudinaryBuffer(resolved.url);
+          if (cldBuf && cldBuf.length > 0) {
+            const safeName = (docInfo?.fileName || resolved.url.split('/').pop() || 'document').split('?')[0];
+            const contentType = mime.lookup(safeName) || 'application/octet-stream';
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Content-Length', cldBuf.length);
+            res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            return res.send(cldBuf);
+          }
+        } catch (_) {}
+      }
       return res.redirect(resolved.url);
     }
 

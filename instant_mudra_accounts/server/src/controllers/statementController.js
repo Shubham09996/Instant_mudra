@@ -881,8 +881,8 @@ async function getStatements(req, res, next) {
       SELECT id, lead_id, action, remarks, details, created_at 
       FROM panel_logs 
       WHERE action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'JUSPAY_DISBURSAL_COMPLETED', 'DISBURSED')
-         OR details->>'$.utr' IS NOT NULL
-         OR details->>'$.bank_utr' IS NOT NULL
+         OR (JSON_VALID(details) AND JSON_EXTRACT(details, '$.utr') IS NOT NULL)
+         OR (JSON_VALID(details) AND JSON_EXTRACT(details, '$.bank_utr') IS NOT NULL)
       ORDER BY id DESC;
     `);
 
@@ -1736,8 +1736,8 @@ async function downloadStatement(req, res, next) {
       WHERE lead_id = ?
         AND (
           action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'JUSPAY_DISBURSAL_COMPLETED', 'DISBURSED')
-          OR details->>'$.utr' IS NOT NULL
-          OR details->>'$.bank_utr' IS NOT NULL
+          OR (JSON_VALID(details) AND JSON_EXTRACT(details, '$.utr') IS NOT NULL)
+          OR (JSON_VALID(details) AND JSON_EXTRACT(details, '$.bank_utr') IS NOT NULL)
         )
       ORDER BY id DESC;
     `, [loan.lead_record_id]);

@@ -16,6 +16,17 @@
 
   const API_BASE = getApiBase();
 
+  function sanitizeDocUrl(rawUrl, fallbackUrl) {
+    const val = String(rawUrl || '').trim();
+    if (!val) return fallbackUrl || '';
+    const isLocalBrowser = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    if (!isLocalBrowser && /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?/i.test(val)) {
+      const originBase = API_BASE.replace(/\/api\/?$/, '');
+      return val.replace(/^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?/i, originBase);
+    }
+    return val;
+  }
+
   async function apiFetch(endpoint, options = {}) {
     const token = (new URLSearchParams(window.location.search)).get('account_token') ||
                   localStorage.getItem('account_token') ||
@@ -662,7 +673,7 @@
                   const vUrl = (doc.viewUrl && doc.viewUrl.startsWith('http')) 
                     ? doc.viewUrl 
                     : `${API_BASE}/documents/${encName}/view`;
-                  const dUrl = doc.directUrl || `${(typeof window !== "undefined" && window.__INSTANT_MUDRA_BASE_URL__) || "https://instant-mudra-6.onrender.com"}/customer_documents/${encName}`;
+                  const dUrl = sanitizeDocUrl((doc.file_path && /^https?:\/\//i.test(doc.file_path)) ? doc.file_path : (doc.directUrl && !doc.directUrl.includes('/customer_documents/') ? doc.directUrl : `${API_BASE}/documents/${encName}/view`), `${API_BASE}/documents/${encName}/view`);
                   const dlUrl = (doc.downloadUrl && doc.downloadUrl.startsWith('http')) 
                     ? doc.downloadUrl 
                     : `${API_BASE}/documents/${encName}/download`;
@@ -683,12 +694,12 @@
                           type="button" 
                           class="cip-doc-link" 
                           title="Preview document in viewer"
-                          onclick="CustomerInfoPortal.openDocModal('${escapeHtml(doc.file_name)}', '${escapeHtml(doc.doc_type || 'KYC Document')}', '${escapeHtml(vUrl)}', '${escapeHtml(dUrl)}', '${escapeHtml(dlUrl)}')"
+                          onclick="CustomerInfoPortal.openDocModal('${escapeHtml(doc.file_name)}', '${escapeHtml(doc.doc_type || 'KYC Document')}', '${escapeHtml(sanitizeDocUrl(vUrl, `${API_BASE}/documents/${encName}/view`))}', '${escapeHtml(dUrl)}', '${escapeHtml(dlUrl)}')"
                         >
                           👁️ View
                         </button>
                         <a 
-                          href="${escapeHtml(vUrl)}" 
+                          href="${escapeHtml(sanitizeDocUrl(vUrl, `${API_BASE}/documents/${encName}/view`))}" 
                           target="_blank" 
                           rel="noopener noreferrer" 
                           class="cip-doc-link cip-doc-link-ext" 
@@ -710,6 +721,11 @@
     },
 
     openDocModal(fileName, docType, viewUrl, directUrl, downloadUrl) {
+      const encNameModal = encodeURIComponent(fileName || '');
+      const fallbackViewModal = `${API_BASE}/documents/${encNameModal}/view`;
+      viewUrl = sanitizeDocUrl(viewUrl, fallbackViewModal);
+      directUrl = sanitizeDocUrl(directUrl && !directUrl.includes('/customer_documents/') ? directUrl : viewUrl, viewUrl);
+      downloadUrl = sanitizeDocUrl(downloadUrl, `${API_BASE}/documents/${encNameModal}/download`);
       let modal = document.getElementById('cip-doc-preview-modal');
       if (!modal) {
         modal = document.createElement('div');

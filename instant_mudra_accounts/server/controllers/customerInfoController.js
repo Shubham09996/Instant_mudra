@@ -9,6 +9,23 @@
 const { pool } = require('../config/db');
 const { lookupDomainAge, extractDomain } = require('../services/domainAgeService');
 
+function resolvePublicApiBase(req) {
+  const isLocal = (val) => /(?:^|\/\/)(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|\/|$)/i.test(String(val || '').trim());
+  if (req && typeof req.get === 'function') {
+    const rawHost = req.get('x-forwarded-host') || req.get('host') || '';
+    const host = String(rawHost).split(',')[0].trim();
+    if (host && !isLocal(host)) {
+      const rawProto = (req.headers && req.headers['x-forwarded-proto']) || req.protocol || 'https';
+      let proto = String(rawProto).split(',')[0].trim().toLowerCase() || 'https';
+      if (host.includes('onrender.com')) proto = 'https';
+      return `${proto}://${host}/api`;
+    }
+  }
+  const envUrl = String(process.env.PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl && !isLocal(envUrl)) return envUrl;
+  return 'https://instant-mudra-6.onrender.com/api';
+}
+
 function safeJson(val) {
   if (!val) return null;
   if (typeof val === 'object') return val;
@@ -344,15 +361,15 @@ const customerInfoController = {
           }
         }
 
-        const apiBase = (process.env.PUBLIC_API_URL || (process.env.PUBLIC_API_URL || 'https://instant-mudra-6.onrender.com/api')).replace(/\/+$/, '');
-        const frontBase = (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app').replace(/\/+$/, '');
+        const apiBase = resolvePublicApiBase(req);
         documents = allDocs.map(d => {
           const encName = encodeURIComponent(d.file_name || '');
+          const isRemoteUrl = d.file_path && /^https?:\/\//i.test(String(d.file_path).trim());
           return {
             ...d,
             viewUrl: `${apiBase}/documents/${encName}/view`,
             downloadUrl: `${apiBase}/documents/${encName}/download`,
-            directUrl: `${frontBase}/customer_documents/${encName}`,
+            directUrl: isRemoteUrl ? String(d.file_path).trim() : `${apiBase}/documents/${encName}/view`,
           };
         });
       }
