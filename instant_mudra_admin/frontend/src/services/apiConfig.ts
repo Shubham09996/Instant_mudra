@@ -15,10 +15,10 @@ const getApiBaseUrl = (): string => {
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
       return 'http://localhost:5000';
     }
-    return window.location.origin;
+    return 'https://instant-mudra-3.onrender.com';
   }
 
-  return '';
+  return 'https://instant-mudra-3.onrender.com';
 };
 
 export const API_BASE_URL = getApiBaseUrl();
