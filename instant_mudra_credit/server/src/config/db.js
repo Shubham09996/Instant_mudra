@@ -38,7 +38,7 @@ function createRealPool(user, pass) {
     maxIdle: 10,                  // Keep up to 10 idle connections warm for fast queries
     idleTimeout: 20000,           // Close connections idle for > 20s
     queueLimit: 100,              // Safe queue limit
-    connectTimeout: 15000,        // 15s connection timeout
+    connectTimeout: 25000,        // 25s connection timeout for cross-region cloud MySQL
     enableKeepAlive: true,        // Prevent TCP connection drops on idle
     keepAliveInitialDelay: 5000,
     timezone: "+05:30",
@@ -487,10 +487,13 @@ export const pool = {
   async query(sql, params) {
     if (isRealMysqlConnected && realPool) {
       try {
-        return await realPool.query(sql, params);
+        const res = await realPool.query(sql, params);
+        dbConnectionInfo.connected = true;
+        dbConnectionInfo.error = null;
+        return res;
       } catch (err) {
         console.error(`[MySQL Query Error] ${err.message} (Code: ${err.code})\nFailed Query:`, String(sql).slice(0, 400));
-        if (["ECONNREFUSED", "PROTOCOL_CONNECTION_LOST", "ETIMEDOUT"].includes(err.code)) {
+        if (dbHost === "127.0.0.1" && ["ECONNREFUSED", "PROTOCOL_CONNECTION_LOST", "ETIMEDOUT"].includes(err.code)) {
           return executeMockQuery(sql, params);
         }
         throw err;
@@ -502,10 +505,13 @@ export const pool = {
   async execute(sql, params) {
     if (isRealMysqlConnected && realPool) {
       try {
-        return await realPool.execute(sql, params);
+        const res = await realPool.execute(sql, params);
+        dbConnectionInfo.connected = true;
+        dbConnectionInfo.error = null;
+        return res;
       } catch (err) {
         console.error(`[MySQL Execute Error] ${err.message} (Code: ${err.code})\nFailed Query:`, String(sql).slice(0, 400));
-        if (["ECONNREFUSED", "PROTOCOL_CONNECTION_LOST", "ETIMEDOUT"].includes(err.code)) {
+        if (dbHost === "127.0.0.1" && ["ECONNREFUSED", "PROTOCOL_CONNECTION_LOST", "ETIMEDOUT"].includes(err.code)) {
           return executeMockQuery(sql, params);
         }
         throw err;
@@ -551,40 +557,55 @@ export async function hasLeadsColumn(colName) {
 }
 
 export async function testConnection() {
-  const candidates = Array.from(new Set([
-    process.env.DB_USER,
-    "root",
-    dbUser
-  ].filter(Boolean)));
+  const configuredUser = process.env.DB_USER || dbUser;
+  const isRemoteHost = dbHost !== "127.0.0.1" && dbHost !== "localhost";
+  const candidates = isRemoteHost
+    ? [configuredUser]
+    : Array.from(new Set([configuredUser, "root"].filter(Boolean)));
 
   let connection = null;
   let successfulUser = null;
   let lastError = null;
 
-  for (const candidateUser of candidates) {
-    try {
-      const tempPool = createRealPool(candidateUser, dbPassword);
-      connection = await tempPool.getConnection();
-      successfulUser = candidateUser;
-      if (realPool && candidateUser !== (process.env.DB_USER || dbUser)) {
-        try { await realPool.end(); } catch {}
+  const maxAttempts = isRemoteHost ? 3 : 1;
+  for (let attempt = 1; attempt <= maxAttempts && !connection; attempt++) {
+    for (const candidateUser of candidates) {
+      try {
+        const tempPool = createRealPool(candidateUser, dbPassword);
+        connection = await tempPool.getConnection();
+        successfulUser = candidateUser;
+        if (realPool && candidateUser !== configuredUser) {
+          try { await realPool.end(); } catch {}
+        }
+        if (realPool && tempPool !== realPool) {
+          try { await realPool.end(); } catch {}
+        }
+        realPool = tempPool;
+        break;
+      } catch (err) {
+        lastError = err;
+        console.warn(`ℹ️ [DB] Connection attempt ${attempt}/${maxAttempts} with user '${candidateUser}' on ${dbHost} failed: ${err.code || err.message}`);
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 1500));
+        }
       }
-      realPool = tempPool;
-      break;
-    } catch (err) {
-      lastError = err;
-      console.warn(`ℹ️ [DB] Connection attempt with user '${candidateUser}' failed: ${err.code || err.message}`);
     }
   }
 
   if (!connection) {
-    isRealMysqlConnected = false;
     dbConnectionInfo.connected = false;
     dbConnectionInfo.error = lastError ? `${lastError.code || 'ERROR'}: ${lastError.message}` : "Failed to connect to MySQL";
-    try { if (realPool) await realPool.end(); } catch {}
-    realPool = null;
-    console.error(`❌ [Friendly Salary Credit] MySQL Connection FAILED for all candidates (${candidates.join(', ')}). Error: ${dbConnectionInfo.error}`);
-    console.log(`✓ [Friendly Salary Credit] Standalone Fallback Mode initialized.`);
+    if (!isRemoteHost) {
+      isRealMysqlConnected = false;
+      try { if (realPool) await realPool.end(); } catch {}
+      realPool = null;
+      console.error(`❌ [Instant Mudra Credit] MySQL Connection FAILED (${candidates.join(', ')}). Error: ${dbConnectionInfo.error}`);
+      console.log(`✓ [Instant Mudra Credit] Standalone Fallback Mode initialized.`);
+    } else {
+      // Keep realPool active for remote MySQL so transient boot timeouts self-heal on live requests
+      isRealMysqlConnected = true;
+      console.warn(`⚠️ [Instant Mudra Credit] Initial MySQL ping to ${dbHost} failed (${dbConnectionInfo.error}), keeping live pool active for automatic query reconnect.`);
+    }
     return true;
   }
 
@@ -800,14 +821,9 @@ export async function testConnection() {
     connection.release();
     return true;
   } catch (err) {
-    isRealMysqlConnected = false;
     dbConnectionInfo.connected = false;
     dbConnectionInfo.error = err.message;
-    try {
-      await realPool.end();
-    } catch {}
-    realPool = null;
-    console.error(`❌ [Friendly Salary Credit] MySQL Post-Connection setup error: ${err.message}`);
+    console.error(`❌ [Instant Mudra Credit] MySQL Post-Connection setup error: ${err.message}`);
     return true;
   }
 }
