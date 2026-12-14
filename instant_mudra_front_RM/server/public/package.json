@@ -1,0 +1,10 @@
+{
+  "name": "telecaller-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Friendly Salary Telecaller CRM Dashboard for cPanel",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  }
+}

@@ -1,0 +1,13 @@
+/**
+ * Friendly Salary Team Leader API - Phusion Passenger CommonJS Loader (app.cjs alias)
+ */
+(async () => {
+  try {
+    console.log('[Passenger Loader: app.cjs] Initializing Friendly Salary TL API backend...');
+    await import('./dist/index.js');
+    console.log('[Passenger Loader: app.cjs] Friendly Salary TL API backend started successfully.');
+  } catch (error) {
+    console.error('[Passenger Loader: app.cjs] FATAL STARTUP ERROR:', error);
+    process.exit(1);
+  }
+})();

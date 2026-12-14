@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment variables & secrets (Never commit secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+
+# Production builds & dist
+Frontend/dist/
+dist/
+build/
+
+# Confidential Customer Documents, PDFs & Uploads
+customer_documents/
+uploads/
+**/customer_documents/**
+**/customer_document/**
+**/uploads/**
+*.pdf
+*.zip
+*.tar.gz
+*.rar
+
+# Logs & temp files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*.swo

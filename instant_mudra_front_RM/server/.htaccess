@@ -1,0 +1,34 @@
+Options -Indexes +FollowSymLinks
+DirectoryIndex disabled
+
+# Strict MIME Type Definitions
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+  AddType image/svg+xml .svg
+  AddType image/png .png
+  AddType image/jpeg .jpg .jpeg
+  AddType image/webp .webp
+  AddType application/json .json
+  AddType font/woff2 .woff2
+  AddType font/woff .woff
+</IfModule>
+
+# Security Headers & Universal CORS (Allows both friendlysalary.com and friendlysalary.site)
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-XSS-Protection "1; mode=block"
+  SetEnvIf Origin "(.*)" ORIGIN_SUB_DOMAIN=$1
+  Header always set Access-Control-Allow-Origin "%{ORIGIN_SUB_DOMAIN}e" env=ORIGIN_SUB_DOMAIN
+  Header always set Access-Control-Allow-Credentials "true" env=ORIGIN_SUB_DOMAIN
+  Header always set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization, Cookie, x-auth-token, x-telecaller-token, x-token, friendlysalary-auth, friendly-salary-auth, friendly_salary_auth, x-user-id, X-User-Id, x-fcu-token, x-credit-token, x-account-token, *"
+  Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Redirect customer-upload links hit on friendlysalary.site directly to friendlysalary.com
+  RewriteRule ^customer-upload/(.*)$ https://friendlysalary.com/customer-upload/$1 [R=302,L]
+  # Pass Authorization header through to Node.js backend
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>

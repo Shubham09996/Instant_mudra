@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# Environment variables & secrets (keep .env.example)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Customer private documents & user uploads
+server/customer_documents/*
+!server/customer_documents/.gitkeep
+server/uploads/*
+!server/uploads/.gitkeep
+customer_documents/*
+uploads/*
+
+# Logs & debugging
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Editor & OS metadata
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+
+# Temp & Cache
+.cache/
+tmp/
+temp/
+.temp/
+*.zip
+*.xlsx
+*.xls
+

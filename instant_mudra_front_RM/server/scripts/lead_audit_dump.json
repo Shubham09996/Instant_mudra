@@ -1,0 +1,1298 @@
+[
+  {
+    "leadId": 1010,
+    "customer": "AVNEESH MAHAPATRA",
+    "mobile": "8013918326",
+    "pan": "CMFPM6681J",
+    "totalPulls": 29,
+    "logs": [
+      {
+        "id": 20720,
+        "date_time_ist": "27-Nov-2026 10:41:07 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20721,
+        "date_time_ist": "27-Nov-2026 10:41:12 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20727,
+        "date_time_ist": "27-Nov-2026 10:53:00 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20729,
+        "date_time_ist": "27-Nov-2026 10:53:24 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20736,
+        "date_time_ist": "27-Nov-2026 10:58:45 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20737,
+        "date_time_ist": "27-Nov-2026 10:58:49 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20738,
+        "date_time_ist": "27-Nov-2026 10:58:53 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20739,
+        "date_time_ist": "27-Nov-2026 10:59:25 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20744,
+        "date_time_ist": "27-Nov-2026 11:03:22 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20751,
+        "date_time_ist": "27-Nov-2026 11:09:07 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20752,
+        "date_time_ist": "27-Nov-2026 11:09:11 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20753,
+        "date_time_ist": "27-Nov-2026 11:10:12 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20756,
+        "date_time_ist": "27-Nov-2026 11:10:51 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20757,
+        "date_time_ist": "27-Nov-2026 11:10:55 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20758,
+        "date_time_ist": "27-Nov-2026 11:10:59 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20759,
+        "date_time_ist": "27-Nov-2026 11:11:29 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20761,
+        "date_time_ist": "27-Nov-2026 11:17:21 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20762,
+        "date_time_ist": "27-Nov-2026 11:17:32 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20763,
+        "date_time_ist": "27-Nov-2026 11:17:38 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20791,
+        "date_time_ist": "27-Nov-2026 11:35:43 PM",
+        "caller_name": "RAFIYA PEERZADE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22212,
+        "date_time_ist": "27-Nov-2026 10:41:07 PM",
+        "caller_name": "Telecaller Risk Bureau Pull",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22328,
+        "date_time_ist": "28-Nov-2026 07:53:42 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22336,
+        "date_time_ist": "28-Nov-2026 08:03:18 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22337,
+        "date_time_ist": "28-Nov-2026 08:03:28 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22494,
+        "date_time_ist": "28-Nov-2026 10:24:16 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22495,
+        "date_time_ist": "28-Nov-2026 10:24:24 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22498,
+        "date_time_ist": "28-Nov-2026 10:32:36 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22528,
+        "date_time_ist": "28-Nov-2026 10:59:30 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 23862,
+        "date_time_ist": "30-Nov-2026 02:31:57 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      }
+    ]
+  },
+  {
+    "leadId": 874,
+    "customer": "Shivam Suresh Sharma",
+    "mobile": "8090770225",
+    "pan": "LSGPS2585D",
+    "totalPulls": 27,
+    "logs": [
+      {
+        "id": 16498,
+        "date_time_ist": "25-Nov-2026 10:52:45 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17249,
+        "date_time_ist": "25-Nov-2026 11:33:35 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17250,
+        "date_time_ist": "25-Nov-2026 11:33:43 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17257,
+        "date_time_ist": "25-Nov-2026 11:52:17 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17258,
+        "date_time_ist": "25-Nov-2026 11:52:58 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17259,
+        "date_time_ist": "25-Nov-2026 11:53:32 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17453,
+        "date_time_ist": "26-Nov-2026 03:39:37 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17537,
+        "date_time_ist": "26-Nov-2026 04:05:13 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17696,
+        "date_time_ist": "26-Nov-2026 05:11:03 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17707,
+        "date_time_ist": "26-Nov-2026 05:18:17 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17708,
+        "date_time_ist": "26-Nov-2026 05:19:12 PM",
+        "caller_name": "Rasika Mangesh Kanerkar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17710,
+        "date_time_ist": "26-Nov-2026 05:20:08 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17713,
+        "date_time_ist": "26-Nov-2026 05:20:35 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17718,
+        "date_time_ist": "26-Nov-2026 05:22:20 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17719,
+        "date_time_ist": "26-Nov-2026 05:22:37 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18309,
+        "date_time_ist": "26-Nov-2026 08:06:01 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18327,
+        "date_time_ist": "26-Nov-2026 08:30:26 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18396,
+        "date_time_ist": "26-Nov-2026 09:36:49 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18397,
+        "date_time_ist": "26-Nov-2026 09:37:15 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18398,
+        "date_time_ist": "26-Nov-2026 09:37:43 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18444,
+        "date_time_ist": "26-Nov-2026 10:07:19 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19808,
+        "date_time_ist": "27-Nov-2026 04:10:19 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19815,
+        "date_time_ist": "27-Nov-2026 04:26:00 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19829,
+        "date_time_ist": "27-Nov-2026 04:42:26 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19926,
+        "date_time_ist": "27-Nov-2026 05:26:07 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20882,
+        "date_time_ist": "28-Nov-2026 05:33:15 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22674,
+        "date_time_ist": "29-Nov-2026 03:33:25 PM",
+        "caller_name": "Yash Shahaji Patil",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      }
+    ]
+  },
+  {
+    "leadId": 123,
+    "customer": "RAMESH MISHRA",
+    "mobile": "9845217624",
+    "pan": "BRIPM8490E",
+    "totalPulls": 22,
+    "logs": [
+      {
+        "id": 6113,
+        "date_time_ist": "22-Nov-2026 03:53:47 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6117,
+        "date_time_ist": "22-Nov-2026 03:53:52 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6118,
+        "date_time_ist": "22-Nov-2026 03:53:55 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6119,
+        "date_time_ist": "22-Nov-2026 03:53:56 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6133,
+        "date_time_ist": "22-Nov-2026 03:54:38 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6135,
+        "date_time_ist": "22-Nov-2026 03:54:44 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6640,
+        "date_time_ist": "22-Nov-2026 04:41:35 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6641,
+        "date_time_ist": "22-Nov-2026 04:41:46 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 7593,
+        "date_time_ist": "20-Nov-2026 10:32:08 AM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 7598,
+        "date_time_ist": "20-Nov-2026 10:32:45 AM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 7600,
+        "date_time_ist": "20-Nov-2026 10:32:52 AM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8630,
+        "date_time_ist": "20-Nov-2026 12:52:11 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8635,
+        "date_time_ist": "20-Nov-2026 12:52:17 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8642,
+        "date_time_ist": "20-Nov-2026 12:52:52 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8643,
+        "date_time_ist": "20-Nov-2026 12:53:12 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8646,
+        "date_time_ist": "20-Nov-2026 12:53:39 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8651,
+        "date_time_ist": "20-Nov-2026 12:54:01 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8741,
+        "date_time_ist": "20-Nov-2026 01:04:36 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8749,
+        "date_time_ist": "20-Nov-2026 01:05:10 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8752,
+        "date_time_ist": "20-Nov-2026 01:05:45 PM",
+        "caller_name": "Ruba Baug",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 9391,
+        "date_time_ist": "20-Nov-2026 03:33:33 PM",
+        "caller_name": "Shabnam Kumari",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 12649,
+        "date_time_ist": "20-Nov-2026 12:52:12 PM",
+        "caller_name": "Telecaller Risk Bureau Pull",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      }
+    ]
+  },
+  {
+    "leadId": 594,
+    "customer": "VAIBHAV HIRAWAT",
+    "mobile": "9799958888",
+    "pan": "ACRPH2365J",
+    "totalPulls": 22,
+    "logs": [
+      {
+        "id": 8534,
+        "date_time_ist": "20-Nov-2026 12:44:44 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8536,
+        "date_time_ist": "20-Nov-2026 12:44:54 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8550,
+        "date_time_ist": "20-Nov-2026 12:45:29 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8659,
+        "date_time_ist": "20-Nov-2026 12:55:25 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8668,
+        "date_time_ist": "20-Nov-2026 12:56:37 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8673,
+        "date_time_ist": "20-Nov-2026 12:57:17 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8674,
+        "date_time_ist": "20-Nov-2026 12:57:28 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 9233,
+        "date_time_ist": "20-Nov-2026 03:01:35 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 9512,
+        "date_time_ist": "20-Nov-2026 04:06:42 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 9517,
+        "date_time_ist": "20-Nov-2026 04:07:28 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 9619,
+        "date_time_ist": "20-Nov-2026 04:40:24 PM",
+        "caller_name": "Zeenat Shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 12641,
+        "date_time_ist": "20-Nov-2026 12:44:44 PM",
+        "caller_name": "Telecaller Risk Bureau Pull",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17701,
+        "date_time_ist": "26-Nov-2026 05:13:38 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17757,
+        "date_time_ist": "26-Nov-2026 06:01:15 PM",
+        "caller_name": "MUBASHIRIN DHALAYAT",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17758,
+        "date_time_ist": "26-Nov-2026 06:01:29 PM",
+        "caller_name": "MUBASHIRIN DHALAYAT",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 17759,
+        "date_time_ist": "26-Nov-2026 06:01:56 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18294,
+        "date_time_ist": "26-Nov-2026 07:56:46 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 18295,
+        "date_time_ist": "26-Nov-2026 07:58:14 PM",
+        "caller_name": "SANIYA BEPARE",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "FAILED",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19776,
+        "date_time_ist": "27-Nov-2026 03:05:19 PM",
+        "caller_name": "Shraddha Deepak battulaka",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19779,
+        "date_time_ist": "27-Nov-2026 03:09:34 PM",
+        "caller_name": "Shraddha Deepak battulaka",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19784,
+        "date_time_ist": "27-Nov-2026 03:16:36 PM",
+        "caller_name": "Shraddha Deepak battulaka",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 19793,
+        "date_time_ist": "27-Nov-2026 03:39:35 PM",
+        "caller_name": "Shraddha Deepak battulaka",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      }
+    ]
+  },
+  {
+    "leadId": 131,
+    "customer": "KARTHIK MOUDGALYA S",
+    "mobile": "8951198083",
+    "pan": "FBCPK9149A",
+    "totalPulls": 20,
+    "logs": [
+      {
+        "id": 6217,
+        "date_time_ist": "22-Nov-2026 03:59:05 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6220,
+        "date_time_ist": "22-Nov-2026 03:59:12 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6221,
+        "date_time_ist": "22-Nov-2026 03:59:14 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6222,
+        "date_time_ist": "22-Nov-2026 03:59:17 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6225,
+        "date_time_ist": "22-Nov-2026 03:59:21 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6227,
+        "date_time_ist": "22-Nov-2026 03:59:26 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6233,
+        "date_time_ist": "22-Nov-2026 03:59:41 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6262,
+        "date_time_ist": "22-Nov-2026 04:01:10 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6268,
+        "date_time_ist": "22-Nov-2026 04:01:36 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6473,
+        "date_time_ist": "22-Nov-2026 04:20:04 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6474,
+        "date_time_ist": "22-Nov-2026 04:20:10 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6553,
+        "date_time_ist": "22-Nov-2026 04:28:42 PM",
+        "caller_name": "Md Asim",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6556,
+        "date_time_ist": "22-Nov-2026 04:28:48 PM",
+        "caller_name": "Md Asim",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6655,
+        "date_time_ist": "22-Nov-2026 04:43:40 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6902,
+        "date_time_ist": "22-Nov-2026 05:45:53 PM",
+        "caller_name": "Md Asim",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 6910,
+        "date_time_ist": "22-Nov-2026 05:46:18 PM",
+        "caller_name": "Md Asim",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 8078,
+        "date_time_ist": "22-Nov-2026 07:27:18 PM",
+        "caller_name": "Husna shaikh",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 9203,
+        "date_time_ist": "20-Nov-2026 02:52:39 PM",
+        "caller_name": "Shivani Panchal",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 12571,
+        "date_time_ist": "22-Nov-2026 07:27:18 PM",
+        "caller_name": "Telecaller Risk Bureau Pull",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 12682,
+        "date_time_ist": "20-Nov-2026 02:52:39 PM",
+        "caller_name": "Telecaller Risk Bureau Pull",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      }
+    ]
+  },
+  {
+    "leadId": 520,
+    "customer": "SANDEEP ANANDRAO SHELKE",
+    "mobile": "9850094573",
+    "pan": "ADQPS9667N",
+    "totalPulls": 18,
+    "logs": [
+      {
+        "id": 20324,
+        "date_time_ist": "27-Nov-2026 06:42:24 PM",
+        "caller_name": "Parul Maisi",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20326,
+        "date_time_ist": "27-Nov-2026 06:42:33 PM",
+        "caller_name": "Parul Maisi",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20347,
+        "date_time_ist": "27-Nov-2026 06:47:40 PM",
+        "caller_name": "Tushar Kumar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20364,
+        "date_time_ist": "27-Nov-2026 06:50:20 PM",
+        "caller_name": "Tushar Kumar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20375,
+        "date_time_ist": "27-Nov-2026 06:54:41 PM",
+        "caller_name": "Tushar Kumar",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20637,
+        "date_time_ist": "27-Nov-2026 09:11:05 PM",
+        "caller_name": "Kavita",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20689,
+        "date_time_ist": "27-Nov-2026 10:07:17 PM",
+        "caller_name": "MD Salman",
+        "caller_role": "CREDIT",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20691,
+        "date_time_ist": "27-Nov-2026 10:07:31 PM",
+        "caller_name": "MD Salman",
+        "caller_role": "CREDIT",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20692,
+        "date_time_ist": "27-Nov-2026 10:07:53 PM",
+        "caller_name": "MD Salman",
+        "caller_role": "CREDIT",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20693,
+        "date_time_ist": "27-Nov-2026 10:08:16 PM",
+        "caller_name": "MD Salman",
+        "caller_role": "CREDIT",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20694,
+        "date_time_ist": "27-Nov-2026 10:09:12 PM",
+        "caller_name": "Kavita",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20696,
+        "date_time_ist": "27-Nov-2026 10:09:35 PM",
+        "caller_name": "Kavita",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20697,
+        "date_time_ist": "27-Nov-2026 10:09:40 PM",
+        "caller_name": "Kavita",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20698,
+        "date_time_ist": "27-Nov-2026 10:09:45 PM",
+        "caller_name": "Kavita",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20724,
+        "date_time_ist": "27-Nov-2026 10:45:25 PM",
+        "caller_name": "Kavita",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 20743,
+        "date_time_ist": "27-Nov-2026 11:01:40 PM",
+        "caller_name": "MD Salman",
+        "caller_role": "CREDIT",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 22175,
+        "date_time_ist": "27-Nov-2026 06:42:24 PM",
+        "caller_name": "Telecaller Risk Bureau Pull",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      },
+      {
+        "id": 23058,
+        "date_time_ist": "29-Nov-2026 08:54:02 PM",
+        "caller_name": "Kavita",
+        "caller_role": "TELECALLER",
+        "api_name": "Official CRIF CIBIL PDF + JSON",
+        "status": "SUCCESS",
+        "unit_cost": "29.50"
+      }
+    ]
+  }
+]

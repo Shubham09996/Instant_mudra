@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Friendly Salary Telecaller CRM</title>
+  <meta name="description" content="Friendly Salary Telecaller & Loan Processing CRM Dashboard" />
+  <meta name="robots" content="noindex, nofollow" />
+
+  <!-- PWA Manifest & Icons -->
+  <link rel="manifest" href="./manifest.json?v=6" />
+  <link rel="icon" type="image/svg+xml" href="/telecaller/assets/favicon.svg?v=6" />
+  <link rel="icon" type="image/x-icon" href="/telecaller/assets/favicon.ico?v=6" />
+  <link rel="icon" type="image/png" href="/telecaller/assets/favicon.png?v=6" />
+  <link rel="apple-touch-icon" href="/telecaller/assets/apple-touch-icon.png?v=6" />
+
+  <!-- PWA Meta Tags -->
+  <meta name="theme-color" content="#0052cc" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Friendly Salary CRM" />
+  <meta name="application-name" content="Friendly Salary CRM" />
+  <meta name="msapplication-TileColor" content="#0052cc" />
+  <meta name="msapplication-TileImage" content="./pwa-192x192.png" />
+
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self' http://localhost:* ws://localhost:*; connect-src 'self' http://localhost:* ws://localhost:* https://*.friendlysalary.com https://friendlysalary.com https://*.friendlysalary.site https://friendlysalary.site https://tlc.friendlysalary.site https://api.friendlysalary.site http://ip-api.com https://ip-api.com https://rdap.org https://*.openstreetmap.org http://*.openstreetmap.org https:; frame-src 'self' data: blob: http: https: http://localhost:* http://127.0.0.1:* https://*.oraclecloud.com https://objectstorage.ap-mumbai-1.oraclecloud.com https://www.openstreetmap.org https://*.openstreetmap.org; img-src 'self' data: blob: https: http://localhost:* http: https://*.friendlysalary.com https://friendlysalary.com https://*.friendlysalary.site https://friendlysalary.site; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; worker-src 'self' blob:; manifest-src 'self';" />
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    #root {
+      height: 100%;
+    }
+  </style>
+
+  <script>
+    // 1. Immediately extract any SSO token from query params synchronously before anything loads
+    try {
+      var urlParams = new URLSearchParams(window.location.search);
+      var qToken = urlParams.get('telecaller_token') ||
+        urlParams.get('fcu_auth_token') ||
+        urlParams.get('credit_token') ||
+        urlParams.get('account_token') ||
+        urlParams.get('token') ||
+        urlParams.get('auth_token') ||
+        urlParams.get('access_token');
+      var userObj = null;
+
+      var rawUser = urlParams.get('telecaller_user') ||
+        urlParams.get('fcu_auth_user') ||
+        urlParams.get('credit_user') ||
+        urlParams.get('account_user') ||
+        urlParams.get('user') ||
+        urlParams.get('data');
+      if (rawUser) {
+        try {
+          userObj = JSON.parse(rawUser);
+          if (userObj && userObj.token && !qToken) {
+            qToken = userObj.token;
+          }
+        } catch (_) {}
+      }
+
+      if (qToken) {
+        localStorage.setItem('telecaller_token', qToken);
+        sessionStorage.setItem('telecaller_token', qToken);
+        localStorage.setItem('telecaller_authenticated', 'true');
+        sessionStorage.setItem('telecaller_authenticated', 'true');
+        localStorage.setItem('friendlysalary-auth', qToken);
+        sessionStorage.setItem('friendlysalary-auth', qToken);
+
+        if (!userObj) {
+          try {
+            var p = qToken.split('.');
+            if (p.length === 3) {
+              userObj = JSON.parse(atob(p[1].replace(/-/g, '+').replace(/_/g, '/')));
+            }
+          } catch (_) {}
+        }
+
+        if (userObj) {
+          var uStr = JSON.stringify(userObj);
+          localStorage.setItem('telecaller_user', uStr);
+          sessionStorage.setItem('telecaller_user', uStr);
+        }
+      }
+    } catch (_) {}
+
+    // 2. Synchronize localStorage to sessionStorage & Instant Auto-Login (SSO Handshake)
+    // TLCPANEL
+    if (localStorage.getItem('telecaller_token') && !sessionStorage.getItem('telecaller_token')) {
+      sessionStorage.setItem('telecaller_token', localStorage.getItem('telecaller_token'));
+      sessionStorage.setItem('telecaller_user', localStorage.getItem('telecaller_user') || '');
+      sessionStorage.setItem('telecaller_authenticated', 'true');
+    }
+    // FCUPANEL
+    if (localStorage.getItem('fcu_auth_token')) {
+      localStorage.setItem('fcu_last_active', String(Date.now()));
+      if (!sessionStorage.getItem('telecaller_token')) {
+        sessionStorage.setItem('telecaller_token', localStorage.getItem('fcu_auth_token'));
+        sessionStorage.setItem('telecaller_user', localStorage.getItem('fcu_auth_user') || '');
+        sessionStorage.setItem('telecaller_authenticated', 'true');
+      }
+    }
+    // CRDPANEL
+    if (localStorage.getItem('credit_token')) {
+      localStorage.setItem('friendlysalary_last_activity_time', String(Date.now()));
+      if (!sessionStorage.getItem('telecaller_token')) {
+        sessionStorage.setItem('telecaller_token', localStorage.getItem('credit_token'));
+        sessionStorage.setItem('telecaller_user', localStorage.getItem('credit_user') || '');
+        sessionStorage.setItem('telecaller_authenticated', 'true');
+      }
+    }
+    // ACCPANEL
+    if (localStorage.getItem('account_token')) {
+      if (!sessionStorage.getItem('telecaller_token')) {
+        sessionStorage.setItem('telecaller_token', localStorage.getItem('account_token'));
+        sessionStorage.setItem('telecaller_user', localStorage.getItem('account_user') || '');
+        sessionStorage.setItem('telecaller_authenticated', 'true');
+      }
+    }
+
+    // 3. Clear old service worker caches
+    if ('caches' in window) {
+      caches.keys().then(function(names) {
+        for (var i = 0; i < names.length; i++) {
+          if (names[i] !== 'friendlysalary-pwa-v6') {
+            caches.delete(names[i]);
+          }
+        }
+      }).catch(function(){});
+    }
+  </script>
+  <script type="module" crossorigin src="/telecaller/assets/index.js"></script>
+  <link rel="stylesheet" crossorigin href="/telecaller/assets/index.css">
+</head>
+
+<body>
+
+  <div id="root"></div>
+
+</body>
+
+</html>

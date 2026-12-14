@@ -1,0 +1,59 @@
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/salary/public_html/account.friendlysalary.site"
+PassengerBaseURI "/"
+PassengerNodejs "/home/salary/nodevenv/public_html/account.friendlysalary.site/24/bin/node"
+PassengerAppType node
+PassengerStartupFile app.js
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
+
+# Disable directory index so Apache passes all requests to Node.js / Passenger
+DirectoryIndex disabled
+
+# Phusion Passenger Application Server Configuration
+<IfModule mod_passenger.c>
+  PassengerAppType node
+  PassengerStartupFile app.js
+  PassengerEnabled on
+  PassengerFriendlyErrorPages on
+</IfModule>
+
+# Deny direct browser access to sensitive credentials, source code, and config files
+<FilesMatch "(\.env|\.git|package\.json|package-lock\.json|app\.js|index\.js|\.log)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order deny,allow
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  # 1. Strip any default or upper-level wildcard CORS headers to prevent wildcard collision
+  Header always unset Access-Control-Allow-Origin
+  Header unset Access-Control-Allow-Origin
+
+  # 2. Dynamically capture ANY requesting origin (https://friendlysalary.com, http://localhost:5173, etc.)
+  SetEnvIfNoCase Origin "^(https?://.+)$" CORS_ORIGIN=$1
+
+  # 3. Echo exact origin and allow credentials mode 'include' (fallback to https://friendlysalary.com, NEVER wildcard *)
+  Header always set Access-Control-Allow-Origin "https://friendlysalary.com"
+  Header always set Access-Control-Allow-Origin "%{CORS_ORIGIN}e" env=CORS_ORIGIN
+  Header always set Access-Control-Allow-Credentials "true"
+  Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD"
+  Header always set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization, Cookie, X-API-KEY, Cache-Control, Pragma, Expires, X-Client-Version, X-Custom-Header, Accept-Language, Accept-Encoding"
+  Header always set Access-Control-Expose-Headers "Set-Cookie, Authorization, Content-Disposition, X-Suggested-Filename"
+  Header always set Vary "Origin"
+</IfModule>
+
+# Handle Preflight OPTIONS requests at Apache level if intercepted
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # If an OPTIONS request arrives, respond with 204 No Content
+  RewriteCond %{REQUEST_METHOD} OPTIONS
+  RewriteRule ^(.*)$ - [R=204,L]
+</IfModule>
+
+# Allow large file uploads through Apache / cPanel proxy (0 = unlimited)
+LimitRequestBody 0

@@ -1,0 +1,68 @@
+{
+  "id": "friendly-salary-credit-panel",
+  "name": "Friendly Salary Credit Panel",
+  "short_name": "Credit Panel",
+  "description": "Official Credit Operations, Underwriting & Risk Evaluation Panel for Friendly Salary CRM",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "background_color": "#F0FDFA",
+  "theme_color": "#0D9488",
+  "orientation": "any",
+  "dir": "ltr",
+  "lang": "en",
+  "categories": ["finance", "business", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Loan Applications",
+      "short_name": "Applications",
+      "description": "Open live loan verification applications",
+      "url": "./#applications",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Audit Trail & Logs",
+      "short_name": "Audit Logs",
+      "description": "View Credit decision history and system logs",
+      "url": "./#history",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

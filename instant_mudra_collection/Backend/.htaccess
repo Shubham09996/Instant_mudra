@@ -1,0 +1,41 @@
+# -------------------------------------------------------------------
+# cPanel Node.js Application Configuration (Phusion Passenger / LiteSpeed / Apache)
+# -------------------------------------------------------------------
+
+# Pass Authorization Header to Node.js / Express for JWT auth
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+
+# -------------------------------------------------------------------
+# Security: Block direct browser access to sensitive files
+# -------------------------------------------------------------------
+<FilesMatch "^(\.env|\.env\..*|\.git|\.htaccess|package\.json|package-lock\.json|.*\.log|.*\.sql)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# -------------------------------------------------------------------
+# Security & CORS Headers for friendlysalary.site and friendlysalary.com
+# -------------------------------------------------------------------
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-XSS-Protection "1; mode=block"
+  Header always unset X-Frame-Options
+  Header always set Content-Security-Policy "frame-ancestors 'self' https://friendlysalary.com https://*.friendlysalary.com https://collectionmanager.friendlysalary.site https://*.friendlysalary.site http://localhost:*;"
+  SetEnvIf Origin "^(https?://(.*?\.)?friendlysalary\.(site|com)(:[0-9]+)?)$" CORS_ORIGIN=$1
+  SetEnvIf Origin "^(http://localhost(:[0-9]+)?)$" CORS_ORIGIN=$1
+  SetEnvIf Origin "^(http://127\.0\.0\.1(:[0-9]+)?)$" CORS_ORIGIN=$1
+  Header always set Access-Control-Allow-Origin "%{CORS_ORIGIN}e" env=CORS_ORIGIN
+  Header always set Access-Control-Allow-Credentials "true"
+  Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, PATCH, OPTIONS"
+  Header always set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-panel-type, x-panel, x-client-id, x-client-secret, x-api-version, x-razorpay-signature, x-webhook-signature, x-webhook-timestamp"
+</IfModule>

@@ -1,0 +1,45 @@
+{
+  "id": "friendly-salary-tl-panel-v1",
+  "name": "Friendly Salary · Team Leader Operations Desk",
+  "short_name": "FS Team Leader",
+  "description": "Friendly Salary Team Leader Desk for Staff Supervision, Caseload & Attendance Governance",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "window-controls-overlay",
+    "minimal-ui",
+    "browser"
+  ],
+  "orientation": "any",
+  "background_color": "#0F172A",
+  "theme_color": "#0d9488",
+  "categories": [
+    "finance",
+    "business",
+    "productivity"
+  ],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "./favicon.png",
+      "sizes": "512x512 192x192 180x180 128x128 64x64 32x32",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "500x500",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

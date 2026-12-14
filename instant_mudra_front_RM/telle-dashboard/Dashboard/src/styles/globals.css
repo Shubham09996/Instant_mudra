@@ -1,0 +1,197 @@
+.no-scrollbar::-webkit-scrollbar,
+.nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar,
+.nav-scroll {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+* {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.font-display {
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif !important;
+}
+
+.font-num {
+  font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif !important;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', 'Space Grotesk', monospace !important;
+}
+
+/* Friendly Salary Luxury Design System Utilities (Frontend Match) */
+.btn-saffron {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 10px 25px -5px rgba(13, 148, 136, 0.35);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-saffron:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 32px -8px rgba(13, 148, 136, 0.45);
+  filter: brightness(1.05);
+}
+
+.btn-saffron:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-brand, .btn-logo {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 50%, #042f2e 100%);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 8px 20px -4px rgba(13, 148, 136, 0.35);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-brand:hover:not(:disabled), .btn-logo:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  box-shadow: 0 14px 30px -6px rgba(13, 148, 136, 0.45);
+  filter: brightness(1.08);
+}
+
+.btn-brand:active:not(:disabled), .btn-logo:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-peacock {
+  background: linear-gradient(135deg, #042f2e 0%, #0f172a 100%);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 8px 20px -5px rgba(15, 23, 42, 0.25);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-peacock:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.35);
+  filter: brightness(1.1);
+}
+
+/* Ultra-smooth Creamy Luxury Design System */
+.creamy-canvas {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(100% 80% at 85% 0%, rgba(13, 148, 136, 0.04) 0%, transparent 50%),
+    radial-gradient(120% 90% at 10% 10%, rgba(15, 118, 110, 0.03) 0%, transparent 45%),
+    linear-gradient(180deg, #ffffff 0%, #f0fdfa 100%);
+}
+
+.creamy-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: 1.125rem;
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.03), 0 1px 3px -1px rgba(15, 23, 42, 0.02);
+  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.creamy-card:hover {
+  box-shadow: 0 12px 30px -10px rgba(13, 148, 136, 0.08), 0 4px 10px -3px rgba(15, 23, 42, 0.03);
+  border-color: rgba(13, 148, 136, 0.25);
+}
+
+.smooth-card {
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 1rem;
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.03);
+}
+
+.smooth-card-interactive {
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  border-radius: 1rem;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.smooth-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(13, 148, 136, 0.3);
+  box-shadow: 0 10px 25px -8px rgba(13, 148, 136, 0.1);
+}
+
+.gold-badge {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  box-shadow: 0 1px 2px rgba(245, 158, 11, 0.1);
+}
+
+.saffron-badge {
+  background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
+  color: #0f766e;
+  border: 1px solid rgba(13, 148, 136, 0.3);
+  box-shadow: 0 1px 2px rgba(13, 148, 136, 0.1);
+}
+
+.peacock-badge {
+  background: linear-gradient(135deg, #042f2e 0%, #0f172a 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.2);
+}
+
+.emerald-badge {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.crimson-badge {
+  background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+  color: #b91c1c;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.telecaller-input {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  color: #0f172a;
+  transition: all 0.2s ease;
+}
+
+.telecaller-input:focus {
+  outline: none;
+  border-color: #0d9488;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15);
+}
+
+.telecaller-select {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  padding: 0.625rem 2rem 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  color: #0f172a;
+  transition: all 0.2s ease;
+}
+
+.telecaller-select:focus {
+  outline: none;
+  border-color: #0d9488;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.15);
+}
+
+.glass-toolbar {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}

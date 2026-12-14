@@ -1,0 +1,14 @@
+{
+  "buildCommand": "node inject-env.js",
+  "outputDirectory": ".",
+  "rewrites": [
+    {
+      "source": "/document-preview",
+      "destination": "/document-preview.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "cln-tl",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Collection Team Leader Panel",
+  "scripts": {
+    "build": "node inject-env.js",
+    "dev": "node inject-env.js && npx serve -s . -l 5175",
+    "start": "node inject-env.js && npx serve -s . -l 5175",
+    "serve": "npx serve -s . -l 5175"
+  },
+  "dependencies": {
+    "serve": "^14.2.4"
+  }
+}

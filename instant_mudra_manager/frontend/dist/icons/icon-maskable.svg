@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="500" height="500">
+  <defs>
+    <linearGradient id="favRing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0043C0" />
+      <stop offset="40%" stop-color="#0066D6" />
+      <stop offset="75%" stop-color="#00A86B" />
+      <stop offset="100%" stop-color="#22B138" />
+    </linearGradient>
+    <linearGradient id="favP" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#008375" />
+      <stop offset="100%" stop-color="#009E74" />
+    </linearGradient>
+  </defs>
+
+  <rect width="500" height="500" rx="100" fill="#FFFFFF" />
+
+  <g transform="translate(250, 250)">
+    <path d="M 172 -100 A 200 200 0 1 0 195 45 A 200 200 0 0 0 145 -135" 
+          fill="none" stroke="url(#favRing)" stroke-width="32" stroke-linecap="round" />
+    <path d="M 140 -125 L 205 -165 L 218 -95 Z" fill="#1FAA38" />
+  </g>
+
+  <g transform="translate(45, 30)">
+    <path d="M 230 115 C 140 115 80 175 80 260 C 80 345 135 405 225 405 C 275 405 315 385 345 350 L 305 315 C 285 340 255 355 225 355 C 165 355 132 312 132 260 C 132 208 165 165 225 165 C 275 165 305 195 315 230 L 220 230 L 220 278 L 365 278 C 368 185 310 115 230 115 Z" fill="#002D88" />
+    <path d="M 268 185 L 380 185 C 415 185 435 205 435 240 C 435 275 415 295 380 295 L 318 295 L 300 375 L 255 375 L 282 250 L 375 250 C 388 250 394 246 394 240 C 394 234 388 230 375 230 L 295 230 L 285 275 L 242 275 Z" fill="url(#favP)" />
+  </g>
+</svg>

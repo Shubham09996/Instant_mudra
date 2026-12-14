@@ -1,0 +1,79 @@
+# ==============================================================================
+# Friendly Salary Master Admin API - .htaccess for cPanel Node.js / Apache
+# Target: https://friendlysalary.site/admin
+# ==============================================================================
+
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/salary/public_html/admin"
+PassengerBaseURI "/admin"
+PassengerNodejs "/home/salary/nodevenv/public_html/admin/24/bin/node"
+PassengerAppType node
+PassengerStartupFile server.js
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
+
+<IfModule mod_passenger.c>
+  PassengerEnabled on
+  PassengerAppType node
+  PassengerStartupFile server.js
+  PassengerNodejs "/home/salary/nodevenv/public_html/admin/24/bin/node"
+  PassengerFriendlyErrorPages on
+</IfModule>
+
+Options -Indexes -MultiViews
+
+# ==============================================================================
+# BLOCK DIRECT ACCESS TO SENSITIVE FILES (.env, package.json, etc.)
+# ==============================================================================
+<FilesMatch "^(\.env|\.git|package\.json|package-lock\.json|server\.js|app\.js)$">
+  Order allow,deny
+  Deny from all
+  Require all denied
+</FilesMatch>
+
+<Files ~ "^\.">
+  Order allow,deny
+  Deny from all
+  Require all denied
+</Files>
+
+<IfModule mod_headers.c>
+  # 1. Force unset any inherited wildcard CORS headers
+  Header always unset Access-Control-Allow-Origin
+  Header unset Access-Control-Allow-Origin
+  Header always unset Access-Control-Allow-Credentials
+  Header unset Access-Control-Allow-Credentials
+  Header always unset Access-Control-Allow-Methods
+  Header unset Access-Control-Allow-Methods
+  Header always unset Access-Control-Allow-Headers
+  Header unset Access-Control-Allow-Headers
+
+  # 2. Capture incoming Origin dynamically
+  SetEnvIfNoCase Origin "^(https?://.+)$" CORS_ORIGIN=$1
+
+  Header always set Access-Control-Allow-Origin "%{CORS_ORIGIN}e" env=CORS_ORIGIN
+  Header always set Access-Control-Allow-Credentials "true" env=CORS_ORIGIN
+  Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD"
+  Header always set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization, Cache-Control, Pragma, x-client-signature, x-friendlysalary-client-key, x-client-security-key, x-csrf-token, x-auth-token, x-telecaller-token, x-token, x-user-id, X-User-Id, x-fcu-token, x-credit-token, x-account-token, friendlysalary-auth, friendlysalary_auth, Access-Control-Request-Method, Access-Control-Request-Headers, *"
+  Header always set Access-Control-Max-Age "86400"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Pass Authorization header through to Node.js backend
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # Protect sensitive environment and source files from direct download
+  RewriteRule ^(\.env|package(-lock)?\.json|\.git) - [F,L]
+
+  # Zero-Trust Hotlinking & Address Bar Bypass Prevention for Customer Documents
+  RewriteCond %{REQUEST_URI} ^/?(customer_documents|uploads|fi_documents)/ [NC]
+  RewriteCond %{HTTP_REFERER} !friendlysalary\.com [NC]
+  RewriteCond %{HTTP_REFERER} !friendlysalary\.site [NC]
+  RewriteCond %{HTTP:Origin} !friendlysalary\.com [NC]
+  RewriteCond %{HTTP:Origin} !friendlysalary\.site [NC]
+  RewriteCond %{HTTP_REFERER} !localhost [NC]
+  RewriteCond %{HTTP_REFERER} !127\.0\.0\.1 [NC]
+  RewriteCond %{HTTP:Authorization} ^$
+  RewriteRule ^ - [F,L]
+</IfModule>

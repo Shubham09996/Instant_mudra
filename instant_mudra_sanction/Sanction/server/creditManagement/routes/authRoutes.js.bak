@@ -1,0 +1,180 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const authController_1 = require("../controllers/authController");
+const syncController_1 = require("../controllers/syncController");
+const leadsController_1 = require("../controllers/leadsController");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const extractedLeads_1 = require("../controllers/extractedLeads");
+const enachController_1 = require("../controllers/enachController");
+const bankController_1 = require("../controllers/bankController");
+const lockController_1 = require("../controllers/lockController");
+const documentController_1 = require("../../controllers/documentController");
+const videoKycController_1 = require("../../controllers/videoKycController");
+const multer_1 = __importDefault(require("multer"));
+const db_1 = __importDefault(require("../../config/db"));
+const fileUtils_1 = require("../../utils/fileUtils");
+const documentStorage = multer_1.default.diskStorage({
+    destination: async (req, file, cb) => {
+        cb(null, (0, fileUtils_1.getUploadsBaseDir)());
+    },
+    filename: async (req, file, cb) => {
+        try {
+            const rawLeadId = String(req.params.leadId || req.params.userId || req.body.leadId || '').trim();
+            let userId = null;
+            if (rawLeadId) {
+                const cleanId = rawLeadId.replace(/^GP-LEAD-|^FL-LEAD-|^USR-|^user-/i, '');
+                const isCleanDigits = /^\d+$/.test(cleanId);
+                const cleanNum = isCleanDigits ? parseInt(cleanId, 10) : 0;
+
+                const [leadRows] = await db_1.default.query(
+                    'SELECT user_id, id FROM leads WHERE lead_number = ? OR (id = ? AND ? > 0) LIMIT 1',
+                    [rawLeadId, cleanNum, cleanNum]
+                );
+                if (Array.isArray(leadRows) && leadRows.length > 0) {
+                    userId = leadRows[0].user_id || leadRows[0].id;
+                } else if (cleanNum > 0) {
+                    const [rows] = await db_1.default.query('SELECT id FROM users WHERE id = ? LIMIT 1', [cleanNum]);
+                    if (Array.isArray(rows) && rows.length > 0) {
+                        userId = rows[0].id;
+                    }
+                }
+            }
+            if (!userId) {
+                return cb(new Error('Invalid or unresolvable lead/user ID for document upload'));
+            }
+            req.resolvedUserId = userId;
+            const rawDocType = String(req.body.docType || req.body.type || 'doc').trim();
+            const uniqueFileName = (0, fileUtils_1.generateUnifiedFilename)(userId, rawDocType, file.originalname);
+            cb(null, uniqueFileName);
+        }
+        catch (err) {
+            cb(err);
+        }
+    },
+});
+const uploadDocumentMulter = (0, multer_1.default)({
+    storage: documentStorage,
+    limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit
+});
+const router = (0, express_1.Router)();
+router.post('/register', authController_1.register);
+router.post('/login', authController_1.login);
+router.get('/session', authMiddleware_1.optionalCreditManagerAuth, authController_1.getSession);
+router.post('/logout', authMiddleware_1.requireCreditManagerAuth, authController_1.logout);
+router.post(['/heartbeat', '/public/heartbeat'], authMiddleware_1.optionalCreditManagerAuth, authController_1.heartbeat);
+router.get('/admins', authController_1.getAdmins);
+router.get('/leads', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.getCreditManagerLeads);
+router.get('/public/leads', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.getCreditManagerLeads);
+
+// Multi-User Lead Assignment & Stage Handoff
+router.post('/leads/claim-next', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.claimNextCreditLead);
+router.post('/public/leads/claim-next', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.claimNextCreditLead);
+router.post('/leads/reassign', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.reassignCreditLead);
+router.post('/public/leads/reassign', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.reassignCreditLead);
+router.post('/leads/reassign-bulk', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.bulkReassignCreditLeads);
+router.post('/public/leads/reassign-bulk', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.bulkReassignCreditLeads);
+router.get('/underwriters', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.listCreditUnderwriters);
+router.get('/officers', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.listCreditUnderwriters);
+router.get('/public/underwriters', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.listCreditUnderwriters);
+router.get('/leads/:leadId/assignment-history', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.getCreditAssignmentHistory);
+router.get('/public/leads/:leadId/assignment-history', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.getCreditAssignmentHistory);
+
+// Real-time Concurrency Lead Locks
+router.post('/leads/:leadId/lock', authMiddleware_1.optionalCreditManagerAuth, lockController_1.acquireLock);
+router.post('/leads/:leadId/unlock', authMiddleware_1.optionalCreditManagerAuth, lockController_1.releaseLock);
+router.post('/leads/:leadId/lock-heartbeat', authMiddleware_1.optionalCreditManagerAuth, lockController_1.lockHeartbeat);
+router.get('/leads/:leadId/locks', authMiddleware_1.optionalCreditManagerAuth, lockController_1.getActiveLocks);
+router.get('/leads/locks', authMiddleware_1.optionalCreditManagerAuth, lockController_1.getActiveLocks);
+
+// Customer Location Reverse Geocoding
+router.get('/reverse-geocode', leadsController_1.getReverseGeocode);
+router.get('/public/reverse-geocode', leadsController_1.getReverseGeocode);
+router.get('/leads/:leadId/reverse-geocode', leadsController_1.getReverseGeocode);
+router.get('/public/leads/:leadId/reverse-geocode', leadsController_1.getReverseGeocode);
+
+// Live Database Credit Bureau Endpoint
+router.get('/leads/:leadId/credit-bureau', authMiddleware_1.optionalCreditManagerAuth, extractedLeads_1.getLeadCreditBureau);
+router.get('/public/leads/:leadId/credit-bureau', extractedLeads_1.getLeadCreditBureau);
+router.put('/leads/:leadId/status', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.updateCreditManagerLeadStatus);
+router.post('/leads/:leadId/status', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.updateCreditManagerLeadStatus);
+router.post(['/leads/:leadId/forward-fcu', '/leads/:leadId/send-to-fcu'], authMiddleware_1.optionalCreditManagerAuth, leadsController_1.forwardToFcu);
+router.post(['/public/leads/:leadId/forward-fcu', '/public/leads/:leadId/send-to-fcu'], authMiddleware_1.optionalCreditManagerAuth, leadsController_1.forwardToFcu);
+router.put('/public/leads/:leadId/status', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.updateCreditManagerLeadStatus);
+router.post('/public/leads/:leadId/status', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.updateCreditManagerLeadStatus);
+router.put('/leads/:leadId/cam-save', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.saveCreditManagerCam);
+router.post('/leads/:leadId/cam-save', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.saveCreditManagerCam);
+router.put('/public/leads/:leadId/cam-save', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.saveCreditManagerCam);
+router.post('/public/leads/:leadId/cam-save', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.saveCreditManagerCam);
+router.post('/sync-lead', syncController_1.syncLeadData);
+// Customer Banking Multi-Bank Accounts Routes
+router.get('/leads/:leadId/bank-accounts', authMiddleware_1.optionalCreditManagerAuth, enachController_1.getLeadBankAccounts);
+router.get('/public/leads/:leadId/bank-accounts', authMiddleware_1.optionalCreditManagerAuth, enachController_1.getLeadBankAccounts);
+router.post('/leads/:leadId/bank-accounts', authMiddleware_1.optionalCreditManagerAuth, enachController_1.addLeadBankAccount);
+router.post('/public/leads/:leadId/bank-accounts', authMiddleware_1.optionalCreditManagerAuth, enachController_1.addLeadBankAccount);
+router.delete('/leads/:leadId/bank-accounts/:accountId', authMiddleware_1.optionalCreditManagerAuth, enachController_1.deleteLeadBankAccount);
+router.delete('/public/leads/:leadId/bank-accounts/:accountId', authMiddleware_1.optionalCreditManagerAuth, enachController_1.deleteLeadBankAccount);
+router.post('/leads/:leadId/bank-accounts/:accountId/delete', authMiddleware_1.optionalCreditManagerAuth, enachController_1.deleteLeadBankAccount);
+router.post('/public/leads/:leadId/bank-accounts/:accountId/delete', authMiddleware_1.optionalCreditManagerAuth, enachController_1.deleteLeadBankAccount);
+// eNACH Mandate Routes (Razorpay & Hosted Portal)
+router.get('/leads/:leadId/enach', authMiddleware_1.optionalCreditManagerAuth, enachController_1.getEnachDetails);
+router.get('/public/leads/:leadId/enach', authMiddleware_1.optionalCreditManagerAuth, enachController_1.getEnachDetails);
+router.post('/leads/:leadId/enach/create', authMiddleware_1.optionalCreditManagerAuth, enachController_1.createEnachMandate);
+router.post('/public/leads/:leadId/enach/create', authMiddleware_1.optionalCreditManagerAuth, enachController_1.createEnachMandate);
+router.post('/leads/:leadId/enach/simulate-auth', authMiddleware_1.optionalCreditManagerAuth, enachController_1.simulateEnachAuth);
+router.post('/public/leads/:leadId/enach/simulate-auth', authMiddleware_1.optionalCreditManagerAuth, enachController_1.simulateEnachAuth);
+router.post('/leads/:leadId/enach/resend', authMiddleware_1.optionalCreditManagerAuth, enachController_1.resendEnachNotification);
+router.post('/public/leads/:leadId/enach/resend', authMiddleware_1.optionalCreditManagerAuth, enachController_1.resendEnachNotification);
+router.post('/leads/:leadId/enach/sync', authMiddleware_1.optionalCreditManagerAuth, enachController_1.syncEnachStatus);
+router.post('/public/leads/:leadId/enach/sync', authMiddleware_1.optionalCreditManagerAuth, enachController_1.syncEnachStatus);
+router.post('/leads/:leadId/enach/reset', authMiddleware_1.optionalCreditManagerAuth, enachController_1.resetEnachMandate);
+router.post('/public/leads/:leadId/enach/reset', authMiddleware_1.optionalCreditManagerAuth, enachController_1.resetEnachMandate);
+router.post('/leads/:leadId/enach/cancel-subscription', authMiddleware_1.optionalCreditManagerAuth, enachController_1.cancelSpecificEnachSubscription);
+router.post('/public/leads/:leadId/enach/cancel-subscription', authMiddleware_1.optionalCreditManagerAuth, enachController_1.cancelSpecificEnachSubscription);
+router.post('/leads/:leadId/enach/activate', authMiddleware_1.optionalCreditManagerAuth, enachController_1.simulateEnachAuth);
+router.post('/public/leads/:leadId/enach/activate', authMiddleware_1.optionalCreditManagerAuth, enachController_1.simulateEnachAuth);
+router.get('/leads/:leadId/previous-loans', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.getCustomerReloanHistory);
+router.get('/public/leads/:leadId/previous-loans', authMiddleware_1.optionalCreditManagerAuth, leadsController_1.getCustomerReloanHistory);
+router.get('/leads/:leadId/customer-contacts', authMiddleware_1.optionalCreditManagerAuth, enachController_1.getLeadCustomerContacts);
+router.get('/public/leads/:leadId/customer-contacts', authMiddleware_1.optionalCreditManagerAuth, enachController_1.getLeadCustomerContacts);
+// Customer-Facing Public eNACH Endpoints
+router.get('/public/enach/auth-details/:subscriptionId', enachController_1.getPublicEnachAuthDetails);
+router.post('/public/enach/authorize/:subscriptionId', enachController_1.publicAuthorizeEnachMandate);
+// Razorpay Webhook Endpoints
+router.post('/razorpay/webhook', enachController_1.razorpayWebhookHandler);
+router.post('/public/razorpay/webhook', enachController_1.razorpayWebhookHandler);
+// Document Upload Routes
+router.post('/leads/:leadId/documents/upload', authMiddleware_1.optionalCreditManagerAuth, documentController_1.uploadMulter.single('file'), documentController_1.uploadDocument);
+router.post('/public/leads/:leadId/documents/upload', authMiddleware_1.optionalCreditManagerAuth, documentController_1.uploadMulter.single('file'), documentController_1.uploadDocument);
+router.post('/customer-documents/upload', authMiddleware_1.optionalCreditManagerAuth, documentController_1.uploadMulter.single('file'), documentController_1.uploadDocument);
+// Manual Video KYC Upload Routes for Credit Manager
+router.post('/leads/:leadId/video-kyc/manual-upload', authMiddleware_1.optionalCreditManagerAuth, documentController_1.uploadMulter.single('file'), videoKycController_1.uploadManualVideoKyc);
+router.post('/public/leads/:leadId/video-kyc/manual-upload', authMiddleware_1.optionalCreditManagerAuth, documentController_1.uploadMulter.single('file'), videoKycController_1.uploadManualVideoKyc);
+// Document Verification Routes (supports both PUT and POST, public and authenticated)
+router.put('/leads/:userId/documents/:documentId/verify', authMiddleware_1.optionalCreditManagerAuth, documentController_1.verifyLeadDocument);
+router.post('/leads/:userId/documents/:documentId/verify', authMiddleware_1.optionalCreditManagerAuth, documentController_1.verifyLeadDocument);
+router.put('/public/leads/:userId/documents/:documentId/verify', authMiddleware_1.optionalCreditManagerAuth, documentController_1.verifyLeadDocument);
+router.post('/public/leads/:userId/documents/:documentId/verify', authMiddleware_1.optionalCreditManagerAuth, documentController_1.verifyLeadDocument);
+// Lead Details, Logs, Documents
+router.get('/leads/:userId', extractedLeads_1.getLeadById);
+router.get('/public/leads/:userId', extractedLeads_1.getLeadById);
+router.get('/leads/:userId/logs', extractedLeads_1.getLeadLogs);
+router.get('/public/leads/:userId/logs', extractedLeads_1.getLeadLogs);
+router.get('/leads/:userId/documents', documentController_1.getDocumentsForLeadOrUser);
+router.get('/public/leads/:userId/documents', documentController_1.getDocumentsForLeadOrUser);
+router.get('/logs', extractedLeads_1.getAllLogs);
+router.get('/public/logs', extractedLeads_1.getAllLogs);
+// Video KYC Endpoints
+router.post('/video-kyc/send-link', authMiddleware_1.optionalCreditManagerAuth, videoKycController_1.sendVideoKycLink);
+router.post('/public/video-kyc/send-link', authMiddleware_1.optionalCreditManagerAuth, videoKycController_1.sendVideoKycLink);
+router.get('/video-kyc/token/:token', videoKycController_1.getVideoKycDetailsByToken);
+router.get('/public/video-kyc/token/:token', videoKycController_1.getVideoKycDetailsByToken);
+// Video KYC Upload is handled centrally in server/src/index.ts to properly parse tokens
+router.get('/video-kyc/status/:leadId', authMiddleware_1.optionalCreditManagerAuth, videoKycController_1.getVideoKycStatusByLead);
+router.get('/public/video-kyc/status/:leadId', authMiddleware_1.optionalCreditManagerAuth, videoKycController_1.getVideoKycStatusByLead);
+router.post('/video-kyc/review', authMiddleware_1.optionalCreditManagerAuth, videoKycController_1.reviewVideoKyc);
+router.post('/public/video-kyc/review', authMiddleware_1.optionalCreditManagerAuth, videoKycController_1.reviewVideoKyc);
+exports.default = router;

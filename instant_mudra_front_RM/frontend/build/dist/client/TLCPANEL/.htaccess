@@ -1,0 +1,51 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Pass Authorization header through Apache
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # If requested file or directory exists, serve it directly
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # If asset missing locally (e.g. partial deploy), check synced build/dist/client first
+  RewriteCond %{DOCUMENT_ROOT}/build/dist/client%{REQUEST_URI} -f
+  RewriteRule ^ /build/dist/client%{REQUEST_URI} [L]
+
+  # Never rewrite missing static assets, /assets/*, or /api/* endpoints to index.html
+  RewriteCond %{REQUEST_URI} \.(js|mjs|css|map|json|webmanifest|png|jpg|jpeg|gif|svg|webp|ico|woff|woff2|ttf|eot|lottie|pdf)$ [NC,OR]
+  RewriteCond %{REQUEST_URI} /assets/ [NC,OR]
+  RewriteCond %{REQUEST_URI} /api/ [NC]
+  RewriteRule ^ - [R=404,L]
+
+  # Fallback to local index.html for Single Page Application routing in /TLCPANEL/
+  RewriteRule ^ index.html [L,QSA]
+</IfModule>
+
+# MIME Types for JavaScript Modules & Web Assets
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+  AddType application/json .json
+  AddType application/manifest+json .webmanifest
+  AddType image/svg+xml .svg
+  AddType image/webp .webp
+  AddType font/woff2 .woff2
+</IfModule>
+
+# Security, Cache & CORS Headers
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|htm)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-XSS-Protection "1; mode=block"
+  Header always set Access-Control-Allow-Origin "*"
+  Header always set Access-Control-Allow-Methods "GET, POST, OPTIONS, PUT, DELETE"
+  Header always set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+</IfModule>

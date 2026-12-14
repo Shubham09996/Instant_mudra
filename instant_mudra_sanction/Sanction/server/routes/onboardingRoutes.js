@@ -1,0 +1,22 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const onboardingController_1 = require("../controllers/onboardingController");
+const authMiddleware_1 = require("../middleware/authMiddleware");
+const idorMiddleware_1 = require("../middleware/idorMiddleware");
+const rateLimiters_1 = require("../middleware/rateLimiters");
+const router = (0, express_1.Router)();
+// Apply rate limiter and auth middleware to all onboarding routes
+router.use(rateLimiters_1.customerOnboardingLimiter);
+router.use(authMiddleware_1.authMiddleware);
+router.post('/basic-details', onboardingController_1.saveBasicDetails);
+router.post('/personal-details', onboardingController_1.savePersonalDetails);
+router.post('/employment-details', onboardingController_1.saveEmploymentDetails);
+router.post('/bank-details', onboardingController_1.saveBankDetails);
+router.post('/reference-details', onboardingController_1.saveReferenceDetails);
+router.post('/aadhaar-details', onboardingController_1.saveAadhaarDetails);
+router.post('/upload-selfie', onboardingController_1.uploadSelfie);
+router.post('/metadata', onboardingController_1.saveMetadata);
+router.get('/user-data/:userId', idorMiddleware_1.enforceUserIdOwnership, onboardingController_1.getUserData);
+router.get('/dashboard/:userId', idorMiddleware_1.enforceUserIdOwnership, onboardingController_1.getDashboardData);
+exports.default = router;

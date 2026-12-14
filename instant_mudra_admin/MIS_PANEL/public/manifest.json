@@ -1,0 +1,35 @@
+{
+  "id": "friendlysalary-mis-panel",
+  "name": "Friendly Salary · Management Information System (MIS) Portal",
+  "short_name": "FS MIS Portal",
+  "description": "Friendly Salary Executive MIS & Portfolio Reporting Command Center",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#022C22",
+  "theme_color": "#0D9488",
+  "categories": ["finance", "business", "productivity"],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "./favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

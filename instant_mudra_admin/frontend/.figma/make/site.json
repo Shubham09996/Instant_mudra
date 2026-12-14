@@ -1,0 +1,14 @@
+{
+  "title": "Friendly Salary - Master Admin Portal",
+  "description": "Friendly Salary Master Admin Operations & Loan Management Portal",
+  "icons": {
+    "icon": "/favicon.png"
+  },
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

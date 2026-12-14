@@ -1,0 +1,2 @@
+Restart triggered at: 2026-11-26T15:26:00Z
+Auto-restart signal for Phusion Passenger Node.js app on cPanel.

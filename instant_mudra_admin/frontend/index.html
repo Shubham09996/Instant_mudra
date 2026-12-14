@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Friendly Salary - Master Admin Portal</title>
+
+  <!-- No-Cache Directives for Shell -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+
+  <!-- PWA & Mobile Web App Meta -->
+  <meta name="application-name" content="Friendly Salary - Master Admin Portal" />
+  <meta name="theme-color" content="#0d9488" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Friendly Salary - Admin" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- Favicon & PWA Icons (Friendly Salary Official) -->
+  <link rel="icon" type="image/x-icon" href="./favicon.ico?v=2026" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=2026" />
+  <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=2026" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192x192.png?v=2026" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2026" />
+  <link rel="shortcut icon" type="image/x-icon" href="./favicon.ico?v=2026" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2026" />
+  <link rel="manifest" href="./manifest.json?v=2026" />
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="./src/main.tsx"></script>
+
+  <!-- PWA Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('./sw.js?v=20261120-4', { scope: './' })
+          .then(function(reg) {
+            if (reg.waiting) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            }
+            reg.update();
+          })
+          .catch(function(err) {
+            console.warn('[PWA] Admin SW registration note:', err);
+          });
+      });
+    }
+  </script>
+</body>
+
+</html>

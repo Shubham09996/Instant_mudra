@@ -1,0 +1,67 @@
+# ====================================================================
+# cPanel CloudLinux Passenger Configuration
+# (Managed by cPanel "Setup Node.js App")
+# ====================================================================
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/friendlysalary/public_html"
+PassengerBaseURI "/"
+PassengerNodejs "/home/friendlysalary/nodevenv/public_html/20/bin/node"
+PassengerAppType node
+PassengerStartupFile app.js
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
+
+Options -Indexes +FollowSymLinks
+DirectoryIndex disabled
+
+# Strict MIME Type Definitions
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+  AddType image/svg+xml .svg
+  AddType image/png .png
+  AddType image/jpeg .jpg .jpeg
+  AddType image/webp .webp
+  AddType application/json .json
+  AddType application/manifest+json .webmanifest
+  AddType font/woff2 .woff2
+  AddType font/woff .woff
+</IfModule>
+
+# Security & CORS Headers
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-XSS-Protection "1; mode=block"
+  Header always set Access-Control-Allow-Credentials "true"
+</IfModule>
+
+# Routing & Reverse Proxy
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # 1. Pass Authorization header through to Node.js
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # 2. Customer documents redirect directly to Sanction Portal storage
+  RewriteRule ^customer_documents/(.*)$ https://sanction.friendlysalary.site/customer_documents/$1 [R=301,L]
+  RewriteRule ^api/customer_documents/(.*)$ https://sanction.friendlysalary.site/customer_documents/$1 [R=301,L]
+
+  # 3. Allow Let's Encrypt / ACME SSL certificate renewals
+  RewriteRule ^\.well-known/ - [L]
+
+  # 3. Direct static assets lookup if present in build/dist/client
+  RewriteCond %{DOCUMENT_ROOT}/build/dist/client/$1 -f
+  RewriteRule ^(.*)$ build/dist/client/$1 [L]
+
+  # 4. Direct static assets lookup if present in TLCPANEL
+  RewriteCond %{DOCUMENT_ROOT}/TLCPANEL/$1 -f
+  RewriteRule ^TLCPANEL/(.*)$ TLCPANEL/$1 [L]
+
+  # 5. If target is a real physical file in public_html, serve it directly
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^ - [L]
+
+  # 6. Reverse Proxy all other requests (including root / and /customer-upload) to Node.js on port 3000
+  <IfModule mod_proxy.c>
+    RewriteRule ^(.*)$ http://127.0.0.1:3000/$1 [P,L]
+  </IfModule>
+</IfModule>

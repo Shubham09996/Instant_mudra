@@ -1,0 +1,6 @@
+{
+  "watch": ["server.mjs", "build/dist"],
+  "ext": "mjs,js,json",
+  "ignore": ["node_modules", ".git"],
+  "exec": "node server.mjs"
+}

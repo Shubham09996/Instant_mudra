@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Friendly Salary · Team Leader Portal</title>
+    <meta name="description" content="Friendly Salary Team Leader Operations Desk for Staff Supervision and Reassignments" />
+
+    <!-- PWA Manifest & App Metas -->
+    <link rel="manifest" href="./manifest.json?v=2026" />
+    <link rel="icon" type="image/x-icon" href="./favicon.ico?v=2026" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=2026" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=2026" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192x192.png?v=2026" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2026" />
+    <link rel="shortcut icon" type="image/x-icon" href="./favicon.ico?v=2026" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=2026" />
+    <meta name="theme-color" content="#0d9488" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="FS Team Leader" />
+    <meta name="application-name" content="FS Team Leader" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  </head>
+  <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-teal-500/20 selection:text-teal-700 h-screen overflow-hidden font-sans">
+    <div id="root" class="h-full w-full overflow-hidden"></div>
+    <script type="module" src="./src/main.tsx"></script>
+
+    <!-- PWA Service Worker Registration -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+          var swUrl = './sw.js?v=20261116-2';
+          navigator.serviceWorker.register(swUrl, { scope: './' })
+            .then(function(reg) {
+              if (reg.waiting) {
+                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+              reg.update();
+            })
+            .catch(function(err) {
+              console.warn('[PWA] TL SW registration note:', err);
+            });
+        });
+      }
+    </script>
+  </body>
+</html>

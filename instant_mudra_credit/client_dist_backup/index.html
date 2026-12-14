@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Friendly Salary Credit Panel — Risk &amp; Underwriting Panel</title>
+    <meta name="description" content="Official Credit Operations, Underwriting and Risk Evaluation Panel for Friendly Salary CRM" />
+    
+    <!-- PWA Web App Manifest & Icons -->
+    <link rel="manifest" href="./manifest.json" />
+    <meta name="theme-color" content="#0D9488" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./friendly-salary-icon.png" />
+    <link rel="apple-touch-icon" href="./friendly-salary-icon.png" />
+    
+    <!-- Apple iOS / iPadOS PWA Support -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Friendly Salary Credit Panel" />
+    
+    <!-- Android / Chrome PWA Support -->
+    <meta name="mobile-web-app-capable" content="yes" />
+
+    
+    <!-- Auto-purge stale SW caches for active development -->
+    <script id="purge-old-pwa-cache">
+      (function() {
+        try {
+          if ('caches' in window) {
+            caches.keys().then(function(names) {
+              names.forEach(function(name) {
+                caches.delete(name);
+              });
+            });
+          }
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              regs.forEach(function(r) { r.unregister(); });
+            });
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <!-- Friendly Salary SSO Handshake / Instant Auto-Login from Central Auth Portal -->
+    <script>
+      (function() {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var hashStr = window.location.hash || '';
+          var hashParams = new URLSearchParams(hashStr.indexOf('?') !== -1 ? hashStr.split('?')[1] : '');
+          
+          var qToken = params.get('fcu_auth_token') || params.get('token') || params.get('sso_token') || hashParams.get('fcu_auth_token') || hashParams.get('token');
+          var qUser = params.get('fcu_auth_user') || params.get('user') || params.get('sso_user') || hashParams.get('fcu_auth_user') || hashParams.get('user');
+
+          if (qToken) {
+            localStorage.setItem('fcu_auth_token', qToken);
+            sessionStorage.setItem('fcu_auth_token', qToken);
+            localStorage.setItem('fcu_last_active', String(Date.now()));
+            if (qUser) {
+              try {
+                var decodedUser = decodeURIComponent(qUser);
+                localStorage.setItem('fcu_auth_user', decodedUser);
+                sessionStorage.setItem('fcu_auth_user', decodedUser);
+              } catch (e) {
+                localStorage.setItem('fcu_auth_user', qUser);
+                sessionStorage.setItem('fcu_auth_user', qUser);
+              }
+            }
+          } else if (localStorage.getItem('fcu_auth_token')) {
+            localStorage.setItem('fcu_last_active', String(Date.now()));
+          }
+        } catch (err) {
+          console.warn('SSO preloader error:', err);
+        }
+      })();
+    </script>
+    
+    <meta name="description" content="Enables payday loan companies to monitor, underwrite, and manage credit risks with real-time alerts and detailed analytics for secure lending decisions.">
+    <meta name="robots" content="noindex, nofollow">
+    <meta property="og:title" content="Friendly Salary Credit Panel — Risk &amp; Underwriting Panel">
+    <meta property="og:description" content="Official Credit Operations, Underwriting and Risk Evaluation Panel for Friendly Salary CRM">
+    <script type="module" crossorigin src="./assets/index.js?v=friendlysalary-v35"></script>
+    <link rel="stylesheet" crossorigin href="./assets/style.css?v=friendlysalary-v35">
+  </head>
+  <body>
+    
+    <div id="root">
+      <style>
+        body { margin: 0; padding: 0; background-color: #F0FDFA; }
+        .fcu-preloader-bg {
+          min-height: 100vh;
+          background: #F0FDFA;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Plus Jakarta Sans', Roboto, Helvetica, Arial, sans-serif;
+          color: #042F2E;
+          padding: 20px;
+          box-sizing: border-box;
+        }
+        .fcu-preloader-card {
+          background: #FFFFFF;
+          border: 1px solid #CCFBF1;
+          border-radius: 28px;
+          padding: 40px 36px;
+          max-width: 420px;
+          width: 100%;
+          text-align: center;
+          box-shadow: 0 10px 30px -5px rgba(4, 47, 46, 0.08), 0 20px 25px -5px rgba(13, 148, 136, 0.06);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+        }
+        .fcu-preloader-logo-img {
+          width: 64px;
+          height: 64px;
+          border-radius: 20px;
+          object-fit: contain;
+          box-shadow: 0 8px 24px -2px rgba(13, 148, 136, 0.28);
+          margin-bottom: 20px;
+        }
+        .fcu-preloader-spinner {
+          width: 34px;
+          height: 34px;
+          border: 3.5px solid #CCFBF1;
+          border-top-color: #0D9488;
+          border-radius: 50%;
+          animation: fcu-spin 0.75s linear infinite;
+          margin: 22px 0 12px;
+        }
+        .fcu-preloader-bar-bg {
+          width: 200px;
+          height: 4px;
+          background: #CCFBF1;
+          border-radius: 9999px;
+          overflow: hidden;
+          position: relative;
+          margin-top: 14px;
+        }
+        .fcu-preloader-bar-fill {
+          width: 45%;
+          height: 100%;
+          background: linear-gradient(90deg, #0D9488, #047857, #10B981);
+          border-radius: 9999px;
+          position: absolute;
+          animation: fcu-slide 1.4s ease-in-out infinite;
+        }
+        @keyframes fcu-spin {
+          to { transform: rotate(360deg); }
+        }
+        @keyframes fcu-slide {
+          0% { left: -45%; }
+          50% { left: 40%; }
+          100% { left: 100%; }
+        }
+      </style>
+      <div class="fcu-preloader-bg">
+        <div class="fcu-preloader-card">
+          <img src="./friendly-salary-icon.png" alt="Friendly Salary Credit Panel" class="fcu-preloader-logo-img" />
+          <div style="font-size: 20px; font-weight: 900; color: #042F2E; letter-spacing: -0.02em;">
+            Friendly Salary <span style="font-size: 11px; font-weight: 900; padding: 3px 7px; background: linear-gradient(135deg, #0D9488, #042F2E); color: #FFFFFF; border-radius: 6px; vertical-align: middle; margin-left: 4px;">CREDIT</span>
+          </div>
+          <div style="font-size: 12px; font-weight: 600; color: #0F766E; margin-top: 5px;">
+            Credit Underwriting &bull; Appraisal Operations
+          </div>
+          <div class="fcu-preloader-spinner"></div>
+          <div style="font-size: 12px; font-weight: 800; color: #042F2E; margin-top: 2px;">
+            Initializing Credit Workspace...
+          </div>
+          <div class="fcu-preloader-bar-bg">
+            <div class="fcu-preloader-bar-fill"></div>
+          </div>
+          <div style="font-size: 10px; font-weight: 700; color: #64748B; margin-top: 12px;">
+            Encrypted connection via SSL &bull; Please wait
+          </div>
+        </div>
+      </div>
+    </div>
+    
+  </body>
+</html>

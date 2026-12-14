@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Friendly Salary · Branch Manager Desk</title>
+    <meta name="description" content="Dedicated Friendly Salary Branch Manager Portal for Portfolio Supervision, Lead Allocation & Branch Desk" />
+
+    <!-- No-Cache Directives for Shell -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+
+    <!-- PWA Manifest & App Metas -->
+    <link rel="manifest" href="./manifest.json?v=2026" />
+    <link rel="icon" type="image/x-icon" href="./favicon.ico?v=2026" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=2026" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png?v=2026" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192x192.png?v=2026" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2026" />
+    <link rel="shortcut icon" type="image/x-icon" href="./favicon.ico?v=2026" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=2026" />
+    <meta name="theme-color" content="#0d9488" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Friendly Salary Manager" />
+    <meta name="application-name" content="Friendly Salary Manager" />
+    <meta name="msapplication-TileColor" content="#0d9488" />
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+    <script type="module" crossorigin src="/branchmanager/assets/index-l6HxE5eX.js"></script>
+    <link rel="modulepreload" crossorigin href="/branchmanager/assets/apiConfig-lwTicFnT.js">
+    <link rel="stylesheet" crossorigin href="/branchmanager/assets/index-35tfz7Ct.css">
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- PWA Service Worker Registration -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+          var swUrl = './sw.js?v=20261120-3';
+          navigator.serviceWorker.register(swUrl, { scope: './' })
+            .then(function(reg) {
+              if (reg.waiting) {
+                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+              reg.update();
+            })
+            .catch(function(err) {
+              console.warn('[PWA] Manager SW registration note:', err);
+            });
+        });
+      }
+    </script>
+  </body>
+</html>

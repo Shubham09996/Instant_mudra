@@ -1,0 +1,43 @@
+# ==============================================================================
+# Friendly Salary Backend Server - cPanel Apache CORS & Passenger Configuration
+# ==============================================================================
+
+# Disable directory browsing
+Options -Indexes
+
+# 1. Block direct web access to sensitive environment, sql, and configuration files
+<FilesMatch "(^\.env|\.sql$|\.log$|\.git|package\.json|package-lock\.json)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# 2. Enable Phusion Passenger for cPanel Node.js Selector
+<IfModule mod_passenger.c>
+  PassengerAppType node
+  PassengerStartupFile app.js
+  PassengerEnabled on
+  PassengerFriendlyErrorPages on
+</IfModule>
+
+# 3. Dynamic CORS & Preflight Handling for Apache
+<IfModule mod_headers.c>
+  # Strip any conflicting server-wide wildcard '*' headers
+  Header always unset Access-Control-Allow-Origin
+  Header unset Access-Control-Allow-Origin
+
+  # Capture requesting origin dynamically
+  SetEnvIfNoCase Origin "^(https?://.*)$" CORS_ORIGIN=$1
+
+  Header always set Access-Control-Allow-Origin "%{CORS_ORIGIN}e" env=CORS_ORIGIN
+  Header always set Access-Control-Allow-Credentials "true"
+  Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD"
+  Header always set Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization, Cookie, X-API-KEY, Cache-Control, Pragma, Expires, X-Client-Version, X-Custom-Header, Accept-Language, Accept-Encoding, X-User-Name, x-user-name, x-client-signature, x-csrf-token, x-geetpay-client-key, x-client-key, friendlysalary-auth, friendlysalary_auth, x-auth-token, x-token, x-refresh, X-Refresh"
+  Header always set Access-Control-Expose-Headers "Set-Cookie, Authorization, Content-Disposition, X-Suggested-Filename"
+  Header always set Access-Control-Max-Age "86400"
+  Header always set Cross-Origin-Resource-Policy "cross-origin"
+</IfModule>

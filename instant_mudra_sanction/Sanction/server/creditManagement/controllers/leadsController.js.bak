@@ -1,0 +1,2945 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.logSiteActivity = exports.saveCreditManagerCam = exports.updateCreditManagerLeadStatus = exports.resolveLeadContext = exports.getCreditManagerLeads = exports.formatCreditManagerLeadRows = void 0;
+const db_1 = __importDefault(require("../../config/db"));
+const rejectionService_1 = require("../../services/rejectionService");
+const sanctionPdfGenerator_1 = require("../../utils/sanctionPdfGenerator");
+const {
+  claimNextLead,
+  autoAssignLeadToCredit,
+  autoAssignUnassignedCreditLeads,
+  reassignLead,
+  bulkReassignLeads,
+  transitionStage,
+  getAssignmentHistory,
+  getOfficersWithWorkload
+} = require("../../services/leadAssignmentService");
+/**
+ * Normalize Express query/body parameters.
+ */
+const normalizeParam = (param) => {
+    if (Array.isArray(param)) {
+        return param[0] || '';
+    }
+    return param || '';
+};
+/**
+ * Build possible lead/user ID formats.
+ *
+ * Examples:
+ * 123
+ * GP-LEAD-123
+ * USR-123
+ */
+const buildLeadIdCandidates = (userId) => {
+    const normalized = normalizeParam(userId).trim();
+    const candidates = [normalized];
+    if (normalized && !normalized.startsWith('FL-LEAD-')) {
+        candidates.push(`FL-LEAD-${normalized}`);
+    }
+    if (normalized && !normalized.startsWith('GP-LEAD-')) {
+        candidates.push(`GP-LEAD-${normalized}`);
+    }
+    if (normalized && !normalized.startsWith('USR-')) {
+        candidates.push(`USR-${normalized}`);
+    }
+    while (candidates.length < 4) {
+        candidates.push('');
+    }
+    return candidates.slice(0, 4);
+};
+/**
+ * Safely parse JSON references.
+ */
+const parseReferences = (referencesJson) => {
+    if (!referencesJson) {
+        return null;
+    }
+    if (typeof referencesJson === 'string') {
+        try {
+            return JSON.parse(referencesJson);
+        }
+        catch {
+            return null;
+        }
+    }
+    return referencesJson;
+};
+/**
+ * Normalize workflow statuses into:
+ *
+ * SENT_TO_CREDIT
+ * APPROVED
+ * REJECTED
+ * etc.
+ */
+const normalizeWorkflowStatus = (status) => String(status || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+/**
+ * Format database rows into the structure expected by
+ * the Credit Manager frontend.
+ */
+const formatCreditManagerLeadRows = (rows, source = 'leads') => {
+    const filteredRows = (rows || []).filter((row) => {
+        if (source === 'fcu_workflow') {
+            return Boolean(normalizeWorkflowStatus(row.fcu_case_status));
+        }
+        const leadStatus = normalizeWorkflowStatus(row.lead_status || row.status);
+        const cwStatus = normalizeWorkflowStatus(row.credit_workflow_status);
+        const appStatus = normalizeWorkflowStatus(row.application_status);
+        const fcuStatus = normalizeWorkflowStatus(row.fcu_case_status);
+        const currentStage = String(row.current_stage || '').toUpperCase();
+        const rejectedByRole = String(row.rejected_by_role || '').toUpperCase();
+        const rejectedBy = String(row.rejected_by || '').toLowerCase();
+        const reviewedBy = String(row.reviewed_by || row.credit_manager_name || '').toLowerCase();
+        const creditStatus = normalizeWorkflowStatus(row.credit_status);
+        const rejectionRemarks = String(row.rejection_remarks || row.rejectionRemarks || row.rejection_reason || '').toLowerCase();
+
+        const isStatusRejected = leadStatus.includes('reject') ||
+            leadStatus.includes('decline') ||
+            fcuStatus.includes('reject') ||
+            cwStatus.includes('reject') ||
+            creditStatus === 'rejected';
+
+        const isTelecallerRejection = isStatusRejected && (
+            Boolean(row.is_telecaller_rejected) ||
+            currentStage === 'TELECALLER' ||
+            rejectedByRole === 'TELECALLER' ||
+            leadStatus.includes('telecaller') ||
+            leadStatus === 'forwarded_reject' ||
+            leadStatus === 'loan_reject' ||
+            reviewedBy.includes('telecaller') ||
+            rejectedBy.includes('telecaller') ||
+            rejectedBy.includes('shubham') ||
+            rejectionRemarks.includes('telecaller') ||
+            rejectionRemarks.includes('fraud report')
+        );
+
+        const isFcuRejection = isStatusRejected && (
+            Boolean(row.is_fcu_rejected) ||
+            currentStage === 'FCU' ||
+            rejectedByRole === 'FCU' ||
+            leadStatus.includes('fcu') ||
+            fcuStatus.includes('reject') ||
+            reviewedBy.includes('fcu') ||
+            rejectedBy.includes('fcu') ||
+            rejectionRemarks.includes('fcu')
+        );
+
+        const isCreditManagerRejection = isStatusRejected &&
+            !isFcuRejection &&
+            !isTelecallerRejection &&
+            (
+                Boolean(row.is_credit_rejected) ||
+                creditStatus === 'rejected' ||
+                leadStatus.startsWith('rejected_by_credit') ||
+                leadStatus.includes('credit_reject') ||
+                rejectedBy.includes('credit') ||
+                (Boolean(cwStatus) && cwStatus.startsWith('rejected')) ||
+                (
+                    (leadStatus.startsWith('rejected') || leadStatus === 'rejected') &&
+                    (
+                        rejectedByRole === 'CREDIT' ||
+                        rejectedByRole === 'ADMIN' ||
+                        (currentStage === 'CREDIT' && (Boolean(row.credit_manager_id) || Boolean(row.credit_manager_name) || rejectedBy.includes('credit')))
+                    )
+                )
+            );
+        const isCreditHold = leadStatus === 'credit_hold';
+        const vagueStatuses = [
+            'hold',
+            'on_hold',
+            'on hold',
+            'fcu',
+            'sent_to_fcu',
+            'sent to fcu',
+            'sent_to_fcu_by_credit',
+            'sent to fcu by credit',
+            'fcu_approved',
+            'fcu_field_verification',
+            'fcu_field_waive',
+            'under_fcu_review',
+            'telecaller_pending',
+            'telecaller_in_progress',
+            'new_lead',
+            'draft'
+        ];
+        if (!isCreditHold && (vagueStatuses.includes(leadStatus) || vagueStatuses.includes(appStatus))) {
+            return false;
+        }
+        const isCreditEligible = leadStatus === 'sent_to_credit' ||
+            leadStatus === 'pending' ||
+            leadStatus === 'sent_to_credit_by_fcu' ||
+            isCreditHold ||
+            (leadStatus.includes('sent_to_credit') && !leadStatus.includes('sent_to_fcu')) ||
+            leadStatus.includes('enach') ||
+            leadStatus.includes('sanction') ||
+            leadStatus.includes('agreement') ||
+            leadStatus.includes('video_kyc') ||
+            leadStatus.includes('cam') ||
+            isCreditManagerRejection ||
+            [
+                'proceed_to_cam',
+                'cam_saved',
+                'cam_pending',
+                'cam_completed',
+                'sanction_pending',
+                'sanction_sent',
+                'sanction_accepted',
+                'agreement_pending',
+                'agreement_sent',
+                'agreement_accepted',
+                'agreement_signed',
+                'video_kyc_pending',
+                'video_kyc_sent',
+                'video_kyc_accepted',
+                'video_kyc_approved',
+                'enach_pending',
+                'enach_initiated',
+                'enach_active',
+                'approved',
+                'sent_to_accounts',
+                'disbursed',
+                'closed'
+            ].includes(leadStatus) ||
+            (cwStatus && !['draft', 'new_lead', 'hold', 'on_hold', 'pending', 'fcu'].includes(cwStatus)) ||
+            fcuStatus === 'sent_to_credit' ||
+            appStatus === 'sent_to_credit';
+        return isCreditEligible;
+    });
+    const mapped = filteredRows.map((row) => {
+        /**
+         * Stage.
+         */
+        const stage = row.fcu_case_stage
+            ? String(row.fcu_case_stage)
+                .trim()
+                .replace(/_/g, ' ')
+            : row.application_status === 'pending'
+                ? 'Call Back'
+                : row.application_status === 'loan reject' || String(row.status || '').toUpperCase().startsWith('REJECTED')
+                    ? 'Reject'
+                    : 'Follow Up';
+        /**
+         * Normalize workflow statuses.
+         */
+        const leadStatus = normalizeWorkflowStatus(row.lead_status || row.status);
+        const cwStatus = normalizeWorkflowStatus(row.credit_workflow_status);
+        const appStatus = normalizeWorkflowStatus(row.application_status);
+        const fcuStatus = normalizeWorkflowStatus(row.fcu_case_status);
+        const currentStage = String(row.current_stage || '').toUpperCase();
+        const rejectedByRole = String(row.rejected_by_role || '').toUpperCase();
+        const rejectedBy = String(row.rejected_by || '').toLowerCase();
+        const reviewedBy = String(row.reviewed_by || row.credit_manager_name || '').toLowerCase();
+        const creditStatus = normalizeWorkflowStatus(row.credit_status);
+        const rejectionRemarks = String(row.rejection_remarks || row.rejectionRemarks || row.rejection_reason || '').toLowerCase();
+
+        const isStatusRejected = leadStatus.includes('reject') ||
+            leadStatus.includes('decline') ||
+            fcuStatus.includes('reject') ||
+            cwStatus.includes('reject') ||
+            creditStatus === 'rejected';
+
+        const isTelecallerRejection = isStatusRejected && (
+            Boolean(row.is_telecaller_rejected) ||
+            currentStage === 'TELECALLER' ||
+            rejectedByRole === 'TELECALLER' ||
+            leadStatus.includes('telecaller') ||
+            leadStatus === 'forwarded_reject' ||
+            leadStatus === 'loan_reject' ||
+            reviewedBy.includes('telecaller') ||
+            rejectedBy.includes('telecaller') ||
+            rejectedBy.includes('shubham') ||
+            rejectionRemarks.includes('telecaller') ||
+            rejectionRemarks.includes('fraud report')
+        );
+
+        const isFcuRejection = isStatusRejected && (
+            Boolean(row.is_fcu_rejected) ||
+            currentStage === 'FCU' ||
+            rejectedByRole === 'FCU' ||
+            leadStatus.includes('fcu') ||
+            fcuStatus.includes('reject') ||
+            reviewedBy.includes('fcu') ||
+            rejectedBy.includes('fcu') ||
+            rejectionRemarks.includes('fcu')
+        );
+
+        const isCreditManagerRejection = isStatusRejected &&
+            !isFcuRejection &&
+            !isTelecallerRejection &&
+            (
+                Boolean(row.is_credit_rejected) ||
+                creditStatus === 'rejected' ||
+                leadStatus.startsWith('rejected_by_credit') ||
+                leadStatus.includes('credit_reject') ||
+                rejectedBy.includes('credit') ||
+                (Boolean(cwStatus) && cwStatus.startsWith('rejected')) ||
+                (
+                    (leadStatus.startsWith('rejected') || leadStatus === 'rejected') &&
+                    (
+                        rejectedByRole === 'CREDIT' ||
+                        rejectedByRole === 'ADMIN' ||
+                        (currentStage === 'CREDIT' && (Boolean(row.credit_manager_id) || Boolean(row.credit_manager_name) || rejectedBy.includes('credit')))
+                    )
+                )
+            );
+
+        const isCreditHold = leadStatus === 'credit_hold';
+        let sourceStatus = 'pending';
+        if (isCreditManagerRejection) {
+            sourceStatus = leadStatus.startsWith('rejected') ? leadStatus : 'rejected';
+        }
+        else if (isTelecallerRejection) {
+            sourceStatus = 'telecaller_rejected';
+        }
+        else if (isFcuRejection) {
+            sourceStatus = 'fcu_rejected';
+        }
+        else if (isCreditHold) {
+            sourceStatus = 'credit_hold';
+        }
+        else if (leadStatus && !['draft', 'sent_to_fcu'].includes(leadStatus) && !isFcuRejection && !isTelecallerRejection) {
+            sourceStatus = leadStatus;
+        }
+        else if (cwStatus && !['sent_to_credit', 'sent_to_fcu', 'draft', 'new_lead'].includes(cwStatus)) {
+            sourceStatus = cwStatus;
+        }
+        else if (appStatus && !['sent_to_credit', 'sent_to_fcu', 'draft', 'new_lead', 'pending'].includes(appStatus)) {
+            sourceStatus = appStatus;
+        }
+        else if (fcuStatus && !['sent_to_credit', 'sent_to_fcu', 'pending'].includes(fcuStatus)) {
+            sourceStatus = fcuStatus;
+        }
+        // Auto-promote status if latest eNACH mandate is ACTIVE
+        const enachStatus = String(row.latest_enach_status || '').toUpperCase();
+        if (enachStatus === 'ACTIVE' &&
+            !isCreditManagerRejection &&
+            !['approved', 'disbursed', 'closed', 'sent_to_accounts', 'sent_to_account', 'rejected', 'loan_reject'].includes(sourceStatus.toLowerCase())) {
+            sourceStatus = 'enach_active';
+        }
+        else if (enachStatus === 'PENDING_AUTH' &&
+            ['pending', 'sent_to_credit', 'cam_saved', 'sanction_accepted', 'agreement_signed', 'video_kyc_approved'].includes(sourceStatus.toLowerCase())) {
+            sourceStatus = 'enach_initiated';
+        }
+        /**
+         * Convert database workflow status to frontend status.
+         */
+        let calculatedStatus = 'PENDING';
+        if (sourceStatus.startsWith('rejected') ||
+            sourceStatus === 'loan_reject' ||
+            sourceStatus === 'loan reject' ||
+            sourceStatus === 'forwarded_reject') {
+            calculatedStatus = sourceStatus.toUpperCase();
+        }
+        else if (sourceStatus === 'closed') {
+            calculatedStatus = 'CLOSED';
+        }
+        else if (currentStage === 'ACCOUNTS' || currentStage === 'ACCOUNT' || currentStage === 'DISBURSAL' || sourceStatus === 'sent_to_accounts' || sourceStatus === 'sent_to_account' || sourceStatus === 'sent to accounts' || sourceStatus === 'sent to account') {
+            calculatedStatus = 'SENT_TO_ACCOUNTS';
+        }
+        else if (sourceStatus === 'approved') {
+            calculatedStatus = 'APPROVED';
+        }
+        else if (sourceStatus === 'disbursed') {
+            calculatedStatus = 'DISBURSED';
+        }
+        else if (sourceStatus === 'cam_saved') {
+            calculatedStatus = 'CAM_SAVED';
+        }
+        else if (sourceStatus === 'sanction_sent') {
+            calculatedStatus = 'SANCTION_SENT';
+        }
+        else if (sourceStatus === 'sanction_accepted') {
+            calculatedStatus = 'SANCTION_ACCEPTED';
+        }
+        else if (sourceStatus === 'agreement_sent') {
+            calculatedStatus = 'AGREEMENT_SENT';
+        }
+        else if (sourceStatus === 'agreement_signed') {
+            calculatedStatus = 'AGREEMENT_SIGNED';
+        }
+        else if (sourceStatus === 'video_kyc_sent') {
+            calculatedStatus = 'VIDEO_KYC_SENT';
+        }
+        else if (sourceStatus === 'video_kyc_approved') {
+            calculatedStatus = 'VIDEO_KYC_APPROVED';
+        }
+        else if (sourceStatus === 'enach_pending') {
+            calculatedStatus = 'ENACH_PENDING';
+        }
+        else if (sourceStatus === 'enach_initiated') {
+            calculatedStatus = 'ENACH_INITIATED';
+        }
+        else if (sourceStatus === 'enach_active') {
+            calculatedStatus = 'ENACH_ACTIVE';
+        }
+        else if (sourceStatus === 'sent_to_credit_by_fcu' || sourceStatus === 'sent to credit by fcu') {
+            calculatedStatus = 'SENT_TO_CREDIT_BY_FCU';
+        }
+        else if (sourceStatus === 'sent_to_credit' || sourceStatus === 'sent to credit') {
+            calculatedStatus = 'SENT_TO_CREDIT';
+        }
+        else if (sourceStatus === 'proceed_to_cam' || sourceStatus === 'proceed to cam') {
+            calculatedStatus = 'PROCEED_TO_CAM';
+        }
+        else if (sourceStatus === 'sent_to_fcu_by_credit' || sourceStatus === 'sent to fcu by credit') {
+            calculatedStatus = 'SENT_TO_FCU_BY_CREDIT';
+        }
+        else if (['pending', 'new_lead', 'new lead', 'completed'].includes(sourceStatus)) {
+            calculatedStatus = 'PENDING';
+        }
+        else if (sourceStatus) {
+            calculatedStatus = sourceStatus.toUpperCase();
+        }
+        /**
+         * Officer name.
+         */
+        const officerName = row.fcu_user_name ||
+            row.field_verifier_name ||
+            row.credit_manager_name ||
+            'FCU Field Verifier';
+        return {
+            /**
+             * Basic identity.
+             */
+            id: row.leadId ||
+                `USR-${row.user_id}`,
+            leadId: row.leadId ||
+                `USR-${row.user_id}`,
+            lead_id: row.leadId ||
+                `USR-${row.user_id}`,
+            leadDbId: row.id,
+            userId: row.user_id,
+            user_id: row.user_id,
+            name: row.name ||
+                'Unknown',
+            mobile: row.mobile ||
+                'N/A',
+            email: row.email ||
+                'N/A',
+            official_email: row.official_email ||
+                null,
+            /**
+             * Address.
+             */
+            city: row.city ||
+                'Unknown',
+            state: row.state ||
+                'Unknown',
+            pincode: row.pincode ||
+                null,
+            address: row.address ||
+                null,
+            address_type: row.address_type ||
+                null,
+            /**
+             * Workflow / stage.
+             */
+            stage,
+            receivedOn: row.receivedOn ||
+                'Unknown',
+            source: row.lead_source ||
+                'FCU Verified',
+            priority: 'High',
+            /**
+             * Loan/application data.
+             *
+             * These come from applications table.
+             */
+            loanAmount: row.loanAmount !== null &&
+                row.loanAmount !== undefined
+                ? Number(row.loanAmount)
+                : 0,
+            disbursed: row.disbursed !== null &&
+                row.disbursed !== undefined
+                ? Number(row.disbursed)
+                : 0,
+            cif: 'N/A',
+            branch: 'N/A',
+            appliedOn: row.appliedOn ||
+                'N/A',
+            purpose: row.purpose ||
+                'Personal',
+            tenure: row.tenure !== undefined
+                ? Number(row.tenure)
+                : 30,
+            roi: row.roi !== undefined
+                ? Number(row.roi)
+                : 0,
+            /**
+             * Officer / assignment.
+             */
+            rm: officerName,
+            officer: officerName,
+            assignedOfficer: officerName,
+            credit_assigned_to: row.credit_assigned_to || row.credit_manager_id || null,
+            creditAssignedTo: row.credit_assigned_to || row.credit_manager_id || null,
+            telecallerId: row.telecaller_id ||
+                null,
+            creditManagerId: row.credit_manager_id ||
+                null,
+            /**
+             * FCU data.
+             */
+            fcuOutcome: row.fcu_outcome || null,
+            fieldVerifierName: row.field_verifier_name || row.fcu_user_name || null,
+            fcuCaseStatus: row.fcu_case_status || null,
+            fcuCaseStage: row.fcu_case_stage || null,
+            /**
+             * Frontend flags & Reloan indicators.
+             */
+            isNew: true,
+            ...(() => {
+                const isDisbursedOrClosedLoan = calculatedStatus === 'CLOSED' || calculatedStatus === 'DISBURSED' || sourceStatus.toLowerCase() === 'closed' || sourceStatus.toLowerCase() === 'disbursed';
+                const loanDisbursedAsReloan = Boolean(row.loan_is_reloan || (row.loan_account_number && String(row.loan_account_number).toUpperCase().includes('RLN')) || (row.disbursed_cycle && String(row.disbursed_cycle).toUpperCase().startsWith('R')));
+                
+                // If this is a disbursed or closed historical loan, only show reloan if that specific loan was actually disbursed as a reloan.
+                // Do NOT attach the badge of a newly pending re-loan (e.g. R1) to the previous closed loan.
+                const isRel = isDisbursedOrClosedLoan 
+                    ? loanDisbursedAsReloan 
+                    : (Boolean(
+                        row.is_reloan === 1 || row.is_reloan === true ||
+                        (row.reloan_cycle && Number(row.reloan_cycle) >= 1) ||
+                        (row.reloan_cycle && String(row.reloan_cycle).toUpperCase().startsWith('R')) ||
+                        String(row.purpose || row.loan_purpose || '').toLowerCase().includes('re-loan') ||
+                        String(row.purpose || row.loan_purpose || '').toLowerCase().includes('reloan') ||
+                        String(row.campaign || '').toLowerCase().includes('reloan')
+                    ));
+
+                const cand = isRel ? String(row.reloan_cycle || (String(row.purpose || '').match(/R(\d+)/i) ? `R${String(row.purpose).match(/R(\d+)/i)[1]}` : 'R1')).trim() : null;
+                const reloanCycleVal = isRel && cand ? (cand.toUpperCase().startsWith('R') ? cand.toUpperCase() : `R${cand}`) : null;
+                const reloanBadgeVal = isRel && reloanCycleVal ? `${reloanCycleVal} Re-Loan` : null;
+
+                return {
+                    isReloan: isRel,
+                    is_reloan: isRel,
+                    reloanCycle: reloanCycleVal,
+                    reloanBadge: reloanBadgeVal,
+                    reloan_badge: reloanBadgeVal
+                };
+            })(),
+            serviceLine: row.purpose || 'Personal Loan',
+            enach_status: row.latest_enach_status || null,
+            latest_enach_status: row.latest_enach_status || null,
+            is_enach_active: (String(row.latest_enach_status || '').toUpperCase() === 'ACTIVE'),
+            isEnachActive: (String(row.latest_enach_status || '').toUpperCase() === 'ACTIVE'),
+            status: calculatedStatus,
+            rawStatus: sourceStatus.toUpperCase(),
+            /**
+             * Perimeter / parameter.
+             */
+            parameter: row.parameter !== undefined &&
+                row.parameter !== null
+                ? Number(row.parameter)
+                : null,
+            /**
+             * Credit workflow information.
+             *
+             * NOTE:
+             * These fields are informational only.
+             * They do NOT decide whether the lead appears.
+             */
+            creditWorkflowStatus: row.credit_workflow_status ||
+                null,
+            creditWorkflowCaseStatus: row.credit_workflow_case_status ||
+                null,
+            creditWorkflowDecisionLocked: Boolean(row.credit_decision_locked),
+            creditWorkflowCamLocked: Boolean(row.credit_cam_locked),
+            rejectionRemarks: row.rejection_remarks || row.rejectionRemarks || null,
+            rejection_remarks: row.rejection_remarks || row.rejectionRemarks || null,
+            rejectionReasons: row.rejection_reasons || row.rejectionReasons || null,
+            rejection_reasons: row.rejection_reasons || row.rejectionReasons || null,
+            rejected_by: row.rejected_by || null,
+            rejectedBy: row.rejected_by || null,
+            rejected_by_role: row.rejected_by_role || null,
+            rejectedByRole: row.rejected_by_role || null,
+            current_stage: row.current_stage || null,
+            currentStage: row.current_stage || null,
+            credit_status: row.credit_status || null,
+            creditStatus: row.credit_status || null,
+            is_credit_rejected: Boolean(isCreditManagerRejection),
+            isCreditRejected: Boolean(isCreditManagerRejection),
+            is_telecaller_rejected: Boolean(isTelecallerRejection),
+            isTelecallerRejected: Boolean(isTelecallerRejection),
+            is_fcu_rejected: Boolean(isFcuRejection),
+            isFcuRejected: Boolean(isFcuRejection),
+            /**
+             * CIBIL.
+             */
+            cibil_score: row.ai_cibil_score || row.cibil_score ||
+                null,
+            cibilScore: row.ai_cibil_score || row.cibil_score ||
+                null,
+            score: row.ai_cibil_score || row.cibil_score ||
+                null,
+            ai_cibil_score: row.ai_cibil_score ||
+                null,
+            total_accounts: row.total_accounts ||
+                null,
+            active_accounts: row.active_accounts ||
+                null,
+            cibil_api_response: row.cibil_api_response ||
+                null,
+            /**
+             * Personal information.
+             */
+            gender: row.gender ||
+                'N/A',
+            father_name: row.father_name ||
+                'N/A',
+            fatherName: row.father_name ||
+                'N/A',
+            mother_name: row.mother_name ||
+                'N/A',
+            motherName: row.mother_name ||
+                'N/A',
+            religion: row.religion ||
+                'N/A',
+            marital_status: row.marital_status ||
+                'N/A',
+            maritalStatus: row.marital_status ||
+                'N/A',
+            education: row.education ||
+                'N/A',
+            rent_amount: row.rent_amount ||
+                null,
+            dob: row.dob ||
+                'N/A',
+            /**
+             * Employment.
+             */
+            employment_type: row.employment_type ||
+                'N/A',
+            incomeType: row.employment_type ||
+                'N/A',
+            company_name: row.company_name ||
+                null,
+            company_type: row.company_type ||
+                null,
+            industry: row.industry ||
+                null,
+            role: row.role ||
+                null,
+            work_address: row.work_address ||
+                null,
+            work_city: row.work_city ||
+                null,
+            work_state: row.work_state ||
+                null,
+            work_pincode: row.work_pincode ||
+                null,
+            experience_years: row.experience_years ||
+                null,
+            salary_date: row.salary_date ||
+                null,
+            salary: row.monthly_income !== null &&
+                row.monthly_income !== undefined
+                ? Number(row.monthly_income)
+                : 0,
+            monthly_income: row.monthly_income ||
+                null,
+            /**
+             * Bank.
+             */
+            bank_account_holder: row.bank_account_holder ||
+                row.name ||
+                null,
+            bank_name: row.bank_name ||
+                null,
+            bank_account_number: row.bank_account_number ||
+                null,
+            bank_ifsc_code: row.bank_ifsc_code ||
+                null,
+            bank_branch: row.bank_branch ||
+                null,
+            bank_account_type: row.bank_account_type ||
+                null,
+            bank_is_salary_account: row.bank_is_salary_account
+                ? 1
+                : 0,
+            bank_is_verified: row.bank_is_verified
+                ? 1
+                : 0,
+            /**
+             * Device.
+             */
+            deviceModel: row.device_model ||
+                'N/A',
+            deviceType: row.device_type ||
+                'N/A',
+            browser: row.browser ||
+                'N/A',
+            ipAddress: row.ip_address ||
+                null,
+            latitude: row.latitude !== null &&
+                row.latitude !== undefined
+                ? Number(row.latitude)
+                : null,
+            longitude: row.longitude !== null &&
+                row.longitude !== undefined
+                ? Number(row.longitude)
+                : null,
+            /**
+             * Application number.
+             */
+            applicationNo: row.leadId ||
+                (row.user_id
+                    ? `FL-LEAD-${row.user_id}`
+                    : 'N/A'),
+            /**
+             * KYC.
+             */
+            pan_number: row.pan_number ||
+                null,
+            pan: row.pan_number ||
+                null,
+            aadhaar_number: row.aadhaar_number ||
+                null,
+            uan_number: row.uan_number ||
+                null,
+            address1: row.address ||
+                row.aadhaar_address ||
+                null,
+            pincode1: row.pincode ||
+                null,
+            residence1Type: row.address_type ||
+                null,
+            /**
+             * Employer aliases used by frontend.
+             */
+            employerName: row.company_name ||
+                null,
+            employerType: row.company_type ||
+                null,
+            employerAddress: row.work_address ||
+                null,
+            employerPincode: row.work_pincode ||
+                null,
+            designation: row.role ||
+                null,
+            employedSince: row.experience_years !== null &&
+                row.experience_years !== undefined
+                ? `${row.experience_years} Years`
+                : null,
+            /**
+             * References.
+             */
+            references: parseReferences(row.references_json),
+            /**
+             * eKYC.
+             */
+            ekyc: {
+                aadhaar: {
+                    number: row.aadhaar_number ||
+                        null,
+                    name: row.aadhaar_name ||
+                        null,
+                    dob: row.aadhaar_dob ||
+                        null,
+                    gender: row.aadhaar_gender ||
+                        null,
+                    verified: Boolean(row.aadhaar_verified),
+                    verifiedOn: row.aadhaar_verified_on ||
+                        null,
+                    photo: row.aadhaar_profile_image ||
+                        row.profile_image ||
+                        null,
+                    profileImage: row.aadhaar_profile_image ||
+                        row.profile_image ||
+                        null
+                },
+                pan: {
+                    name: row.pan_name ||
+                        null,
+                    verified: Boolean(row.pan_verified),
+                    verifiedOn: row.pan_verified_on ||
+                        null
+                },
+                uan: {
+                    number: row.uan_number ||
+                        null,
+                    employer: row.uan_employer ||
+                        null,
+                    claimStatus: row.uan_claim_status ||
+                        null,
+                    kycStatus: row.uan_kyc_status ||
+                        null,
+                    employmentType: row.uan_employment_type ||
+                        null,
+                    designation: row.uan_designation ||
+                        null,
+                    joinedOn: row.uan_joined_on ||
+                        null,
+                    officeLocation: row.uan_office_location ||
+                        null,
+                    employeeStatus: row.uan_employee_status ||
+                        null,
+                    previousEmployer: row.uan_previous_employer ||
+                        null,
+                    verified: Boolean(row.uan_verified),
+                    verifiedOn: row.uan_verified_on ||
+                        null
+                },
+                selfie: row.selfie_path ||
+                    null,
+                selfie_path: row.selfie_path ||
+                    null,
+                faceMatch: {
+                    percentage: row.face_match_percentage ||
+                        null,
+                    status: row.face_match_status ||
+                        null,
+                    confidence: row.face_match_confidence ||
+                        null,
+                    details: row.face_match_details ||
+                        null
+                }
+            }
+        };
+    });
+    const seenLeadIds = new Set();
+    const uniqueLeads = [];
+    for (const lead of mapped) {
+        const leadKey = String(lead.id || lead.leadId || '').trim();
+        if (!leadKey || seenLeadIds.has(leadKey)) {
+            continue;
+        }
+        seenLeadIds.add(leadKey);
+        uniqueLeads.push(lead);
+    }
+    return uniqueLeads;
+};
+exports.formatCreditManagerLeadRows = formatCreditManagerLeadRows;
+/**
+ * GET Credit Manager Leads
+ *
+ * IMPORTANT:
+ *
+ * FCU workflow is the SOURCE OF TRUTH.
+ *
+ * Default:
+ *     SENT_TO_CREDIT
+ *
+ * Therefore:
+ *
+ * fcu_case_workflows
+ *        ↓
+ * case_status = SENT_TO_CREDIT
+ *        ↓
+ * Credit Manager Leads
+ *
+ * applications is only joined to retrieve application details.
+ */
+const getCreditManagerLeads = async (req, res) => {
+    try {
+        /**
+         * ---------------------------------------------------------
+         * 1. Authenticate current Credit Manager
+         * ---------------------------------------------------------
+         */
+        let user = req.user;
+        /**
+         * Optional cookie fallback.
+         *
+         * Do not use a hardcoded JWT secret.
+         */
+        if (!user && req.cookies?.credit_token) {
+            try {
+                const jwtSecret = process.env.JWT_SECRET;
+                if (jwtSecret) {
+                    const jwt = require('jsonwebtoken');
+                    user = jwt.verify(req.cookies.credit_token, jwtSecret);
+                }
+            }
+            catch (error) {
+                console.warn('Unable to verify credit_token:', error);
+            }
+        }
+        /**
+         * ---------------------------------------------------------
+         * 2. Update Credit Manager activity
+         * ---------------------------------------------------------
+         */
+        const managerId = Number(user?.managerId || user?.id);
+        if (managerId > 0) {
+            try {
+                await db_1.default.query(`UPDATE panel_users SET last_seen_at = NOW(), last_login_at = NOW() WHERE id = ?`, [managerId]);
+            } catch {
+                try {
+                    await db_1.default.query(`UPDATE credit_managers SET last_active_at = CURRENT_TIMESTAMP WHERE id = ?`, [managerId]);
+                } catch { }
+            }
+        }
+
+        // Auto-assign any pending unassigned leads to online credit manager
+        try {
+            await autoAssignUnassignedCreditLeads();
+        } catch (assignErr) {
+            console.error('[getCreditManagerLeads auto-assign error]:', assignErr.message);
+        }
+
+        // Auto-sync active reloan applications into credit pipeline so pending re-loans appear in Leads/Applications
+        try {
+            await db_1.default.query(`
+                UPDATE leads l
+                JOIN reloans rel ON (rel.id = l.current_reloan_id OR rel.lead_id = l.id)
+                SET l.status = CASE 
+                        WHEN UPPER(rel.status) = 'AGREEMENT_SIGNED' THEN 'AGREEMENT_ACCEPTED'
+                        WHEN UPPER(rel.status) = 'APPROVED' THEN 'SENT_TO_ACCOUNTS'
+                        WHEN UPPER(rel.status) = 'SENT_TO_ACCOUNT' THEN 'SENT_TO_ACCOUNTS'
+                        ELSE rel.status 
+                    END,
+                    l.requested_amount = COALESCE(rel.requested_amount, l.requested_amount),
+                    l.approved_amount = CASE WHEN rel.approved_amount IS NOT NULL AND rel.approved_amount > 0 AND UPPER(rel.status) NOT IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'PENDING') THEN rel.approved_amount ELSE NULL END,
+                    l.is_reloan = 1,
+                    l.reloan_cycle = COALESCE(rel.reloan_cycle, l.reloan_cycle, 'R1'),
+                    l.current_reloan_id = rel.id
+                WHERE UPPER(rel.status) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'PROCEED_TO_CAM', 'CAM_SAVED', 'CAM_PENDING', 'SANCTION_PENDING', 'SANCTION_SENT', 'SANCTION_ACCEPTED', 'AGREEMENT_PENDING', 'AGREEMENT_SENT', 'AGREEMENT_ACCEPTED', 'AGREEMENT_SIGNED', 'VIDEO_KYC_PENDING', 'VIDEO_KYC_SENT', 'VIDEO_KYC_ACCEPTED', 'VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_ACTIVE', 'APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT')
+                  AND (UPPER(COALESCE(l.status, '')) IN ('CLOSED', 'DISBURSED', 'REPAID', 'AGREEMENT_ACCEPTED', 'AGREEMENT_SIGNED', 'SANCTION_ACCEPTED')
+                       OR UPPER(COALESCE(l.status, '')) != CASE 
+                            WHEN UPPER(rel.status) = 'AGREEMENT_SIGNED' THEN 'AGREEMENT_ACCEPTED'
+                            WHEN UPPER(rel.status) = 'APPROVED' THEN 'SENT_TO_ACCOUNTS'
+                            WHEN UPPER(rel.status) = 'SENT_TO_ACCOUNT' THEN 'SENT_TO_ACCOUNTS'
+                            ELSE rel.status 
+                          END)
+            `);
+        } catch (syncRelErr) {
+            console.warn('[getCreditManagerLeads sync reloans]:', syncRelErr.message);
+        }
+
+        // Auto-sync accepted sanction letters into leads and reloans tables (collation-safe, strictly scoped to current reloan cycle)
+        try {
+            await db_1.default.query(`
+                UPDATE leads l
+                JOIN sanction_letters sl ON (
+                    sl.lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci 
+                    OR sl.lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci 
+                    OR sl.lead_id COLLATE utf8mb4_unicode_ci = CAST(l.user_id AS CHAR) COLLATE utf8mb4_unicode_ci
+                )
+                SET l.status = 'SANCTION_ACCEPTED',
+                    l.credit_status = 'SANCTION_ACCEPTED',
+                    l.updated_at = NOW()
+                WHERE UPPER(sl.status) = 'ACCEPTED'
+                  AND UPPER(COALESCE(l.status, '')) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'CAM_SAVED', 'SANCTION_SENT')
+                  AND UPPER(COALESCE(l.current_stage, '')) NOT IN ('ACCOUNTS', 'ACCOUNT', 'DISBURSAL')
+                  AND (l.is_reloan != 1 OR COALESCE(sl.accepted_at, sl.updated_at, sl.created_at) >= COALESCE((SELECT created_at FROM reloans WHERE id = l.current_reloan_id OR lead_id = l.id ORDER BY id DESC LIMIT 1), l.created_at))
+            `);
+            await db_1.default.query(`
+                UPDATE reloans rel
+                JOIN leads l ON l.id = rel.lead_id
+                JOIN sanction_letters sl ON (
+                    sl.lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci 
+                    OR sl.lead_id COLLATE utf8mb4_unicode_ci = rel.reloan_number COLLATE utf8mb4_unicode_ci
+                    OR sl.lead_id COLLATE utf8mb4_unicode_ci = CAST(rel.lead_id AS CHAR) COLLATE utf8mb4_unicode_ci 
+                    OR sl.lead_id COLLATE utf8mb4_unicode_ci = CAST(rel.user_id AS CHAR) COLLATE utf8mb4_unicode_ci
+                )
+                SET rel.status = 'SANCTION_ACCEPTED',
+                    rel.current_stage = 'SANCTION_ACCEPTED',
+                    rel.updated_at = NOW()
+                WHERE UPPER(sl.status) = 'ACCEPTED'
+                  AND UPPER(COALESCE(rel.status, '')) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'CAM_SAVED', 'SANCTION_SENT')
+                  AND COALESCE(sl.accepted_at, sl.updated_at, sl.created_at) >= rel.created_at
+            `);
+        } catch (syncSanctErr) {
+            console.warn('[getCreditManagerLeads sync sanction letters]:', syncSanctErr.message);
+        }
+
+        // Auto-sync signed loan agreements into leads and reloans tables (collation-safe, strictly scoped to current reloan cycle)
+        try {
+            await db_1.default.query(`
+                UPDATE leads l
+                JOIN loan_agreements la ON (
+                    la.lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci 
+                    OR la.lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci 
+                    OR la.lead_id COLLATE utf8mb4_unicode_ci = CAST(l.user_id AS CHAR) COLLATE utf8mb4_unicode_ci
+                )
+                SET l.status = 'AGREEMENT_ACCEPTED',
+                    l.credit_status = 'AGREEMENT_SIGNED',
+                    l.updated_at = NOW()
+                WHERE UPPER(la.status) = 'SIGNED'
+                  AND UPPER(COALESCE(l.status, '')) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'CAM_SAVED', 'SANCTION_SENT', 'SANCTION_ACCEPTED', 'AGREEMENT_SENT')
+                  AND UPPER(COALESCE(l.current_stage, '')) NOT IN ('ACCOUNTS', 'ACCOUNT', 'DISBURSAL')
+                  AND (l.is_reloan != 1 OR COALESCE(la.signed_at, la.sent_at, la.updated_at, la.created_at) >= COALESCE((SELECT created_at FROM reloans WHERE id = l.current_reloan_id OR lead_id = l.id ORDER BY id DESC LIMIT 1), l.created_at))
+            `);
+            await db_1.default.query(`
+                UPDATE reloans rel
+                JOIN leads l ON l.id = rel.lead_id
+                JOIN loan_agreements la ON (
+                    la.lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci 
+                    OR la.lead_id COLLATE utf8mb4_unicode_ci = rel.reloan_number COLLATE utf8mb4_unicode_ci
+                    OR la.lead_id COLLATE utf8mb4_unicode_ci = CAST(rel.lead_id AS CHAR) COLLATE utf8mb4_unicode_ci 
+                    OR la.lead_id COLLATE utf8mb4_unicode_ci = CAST(rel.user_id AS CHAR) COLLATE utf8mb4_unicode_ci
+                )
+                SET rel.status = 'AGREEMENT_SIGNED',
+                    rel.current_stage = 'AGREEMENT_SIGNED',
+                    rel.updated_at = NOW()
+                WHERE UPPER(la.status) = 'SIGNED'
+                  AND UPPER(COALESCE(rel.status, '')) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'CAM_SAVED', 'SANCTION_SENT', 'SANCTION_ACCEPTED', 'AGREEMENT_SENT')
+                  AND COALESCE(la.signed_at, la.sent_at, la.updated_at, la.created_at) >= rel.created_at
+            `);
+        } catch (syncAgErr) {
+            console.warn('[getCreditManagerLeads sync loan agreements]:', syncAgErr.message);
+        }
+
+        // Auto-sync leads in ACCOUNTS stage to have status SENT_TO_ACCOUNTS
+        try {
+            await db_1.default.query(`
+                UPDATE leads
+                SET status = 'SENT_TO_ACCOUNTS',
+                    credit_status = 'APPROVED',
+                    updated_at = NOW()
+                WHERE UPPER(COALESCE(current_stage, '')) IN ('ACCOUNTS', 'ACCOUNT', 'DISBURSAL')
+                  AND UPPER(COALESCE(status, '')) NOT IN ('SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'DISBURSED', 'CLOSED', 'REJECTED')
+            `);
+            await db_1.default.query(`
+                UPDATE leads
+                SET current_stage = 'CREDIT',
+                    updated_at = NOW()
+                WHERE UPPER(COALESCE(status, '')) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'CAM_SAVED', 'SANCTION_SENT', 'SANCTION_ACCEPTED', 'AGREEMENT_SENT')
+                  AND UPPER(COALESCE(current_stage, '')) IN ('TELECALLER', '')
+            `);
+        } catch (syncStageErr) {
+            console.warn('[getCreditManagerLeads sync stage]:', syncStageErr.message);
+        }
+        /**
+         * ---------------------------------------------------------
+         * 3. Read query parameters
+         * ---------------------------------------------------------
+         */
+        const type = String(req.query.type || '')
+            .trim()
+            .toLowerCase();
+        const perimeterRaw = req.query.perimeter ??
+            req.query.parameter;
+        let targetPerimeter = null;
+        if (perimeterRaw !== undefined &&
+            perimeterRaw !== null &&
+            perimeterRaw !== '') {
+            const parsed = Number(perimeterRaw);
+            if (!Number.isNaN(parsed)) {
+                targetPerimeter = parsed;
+            }
+        }
+        /**
+         * ---------------------------------------------------------
+         * 4. Select fields
+         * ---------------------------------------------------------
+         */
+        const selectFields = `
+      l.id AS id,
+      l.user_id AS user_id,
+      COALESCE(l.lead_number, CONCAT('FL-LEAD-', l.id)) AS leadId,
+      COALESCE(l.lead_number, CONCAT('FL-LEAD-', l.id)) AS lead_number,
+      CONCAT('LN-', l.id) AS loan_id,
+      CONCAT('APP-', l.id) AS application_number,
+      CONCAT('APP-', l.id) AS applicationId,
+      COALESCE(l.lead_number, CONCAT('BLP1MP', LPAD(l.user_id, 2, '0'))) AS lead_reference_number,
+      COALESCE(u.mobile_number, l.mobile, 'N/A') AS mobile,
+      NULL AS telecaller_id,
+      COALESCE(l.credit_assigned_to, l.credit_manager_id) AS credit_manager_id,
+      COALESCE(l.credit_assigned_to, l.credit_manager_id) AS credit_assigned_to,
+      COALESCE(l.source, 'Website') AS lead_source,
+
+      DATE_FORMAT(
+        COALESCE(l.created_at, u.created_at),
+        '%d-%m-%Y'
+      ) AS receivedOn,
+
+      COALESCE(l.created_at, u.created_at) AS raw_created_at,
+
+      COALESCE(l.name, u.name, 'Unknown') AS name,
+      COALESCE(l.email, u.email, u.official_email, 'N/A') AS email,
+      COALESCE(u.current_address, '') AS address,
+      COALESCE(u.city, '') AS city,
+      COALESCE(u.state, '') AS state,
+      COALESCE(u.pincode, '') AS pincode,
+      u.residence_type AS address_type,
+      u.gender,
+      u.father_name,
+      u.mother_name,
+      NULL AS religion,
+      u.marital_status,
+      u.education,
+      0 AS rent_amount,
+
+      DATE_FORMAT(
+        u.date_of_birth,
+        '%d-%m-%Y'
+      ) AS dob,
+
+      TIMESTAMPDIFF(YEAR, u.date_of_birth, CURDATE()) AS age,
+
+      u.employment_type,
+      u.employer_name AS company_name,
+      u.company_type,
+      u.industry,
+      u.designation AS role,
+      u.current_address AS work_address,
+      u.pincode AS work_pincode,
+      u.city AS work_city,
+      u.state AS work_state,
+      NULL AS experience_years,
+      COALESCE(l.monthly_income, u.monthly_income, 0) AS monthly_income,
+      u.official_email,
+      u.salary_date,
+
+      u.account_holder_name AS bank_account_holder,
+      u.bank_name,
+      u.account_number AS bank_account_number,
+      u.ifsc_code AS bank_ifsc_code,
+      u.branch_name AS bank_branch,
+      'SAVINGS' AS bank_account_type,
+      1 AS bank_is_salary_account,
+      1 AS bank_is_verified,
+
+      u.device_model,
+      u.device_type,
+      u.browser,
+      u.ip_address,
+      u.latitude,
+      u.longitude,
+
+      COALESCE(l.pan_number, u.pan_number) AS pan_number,
+
+      l.id AS application_id,
+      l.status AS lead_status,
+      l.status AS status,
+      CASE 
+        WHEN l.is_reloan = 1 AND l.requested_amount > 0 THEN l.requested_amount
+        ELSE COALESCE(l.approved_amount, l.requested_amount, 0)
+      END AS loanAmount,
+      CASE 
+        WHEN l.is_reloan = 1 AND l.requested_amount > 0 THEN l.requested_amount
+        ELSE COALESCE(l.approved_amount, l.requested_amount, 0)
+      END AS loan_amount,
+      COALESCE(l.loan_purpose, 'Personal Loan') AS purpose,
+      l.is_reloan,
+      l.reloan_cycle,
+      l.previous_loan_id,
+      l.reloan_amount,
+      l.campaign,
+      l.source_reference,
+
+      DATE_FORMAT(
+        l.created_at,
+        '%d-%m-%Y'
+      ) AS appliedOn,
+
+      1 AS parameter,
+
+      u.current_address AS aadhaar_address,
+      u.aadhaar_number,
+      u.aadhaar_name,
+      NULL AS aadhaar_dob,
+      u.gender AS aadhaar_gender,
+      u.selfie_url AS aadhaar_profile_image,
+      u.selfie_url AS aadhaar_photo,
+      u.selfie_url AS profile_image,
+      u.selfie_url AS selfie_path,
+      CASE WHEN u.aadhaar_number IS NOT NULL THEN 1 ELSE 0 END AS aadhaar_verified,
+
+      DATE_FORMAT(
+        u.updated_at,
+        '%d-%m-%Y'
+      ) AS aadhaar_verified_on,
+
+      COALESCE(u.name, l.name) AS pan_name,
+      CASE WHEN (l.pan_number IS NOT NULL OR u.pan_number IS NOT NULL) THEN 1 ELSE 0 END AS pan_verified,
+
+      DATE_FORMAT(
+        u.updated_at,
+        '%d-%m-%Y'
+      ) AS pan_verified_on,
+
+      u.uan AS uan_number,
+      COALESCE(crd.score, crd.cibil_score, l.cibil_score) AS cibil_score,
+      COALESCE(crd.score, crd.cibil_score, l.cibil_score) AS ai_cibil_score,
+      crd.total_accounts AS total_accounts,
+      crd.active_accounts AS active_accounts,
+      crd.report_data AS cibil_api_response,
+
+      CONCAT(
+        '[',
+        IF(u.reference1_name IS NOT NULL OR u.reference1_phone IS NOT NULL, 
+           JSON_OBJECT('name', COALESCE(u.reference1_name, ''), 'mobile', COALESCE(u.reference1_phone, ''), 'relationship', COALESCE(u.reference1_relation, 'Reference 1')), 
+           ''),
+        IF((u.reference1_name IS NOT NULL OR u.reference1_phone IS NOT NULL) AND (u.reference2_name IS NOT NULL OR u.reference2_phone IS NOT NULL), ',', ''),
+        IF(u.reference2_name IS NOT NULL OR u.reference2_phone IS NOT NULL, 
+           JSON_OBJECT('name', COALESCE(u.reference2_name, ''), 'mobile', COALESCE(u.reference2_phone, ''), 'relationship', COALESCE(u.reference2_relation, 'Reference 2')), 
+           ''),
+        ']'
+      ) AS references_json,
+
+      COALESCE(CASE WHEN pu.role = 'TELECALLER' THEN pu.name ELSE NULL END, (SELECT user_name FROM telecaller_panel_logs WHERE lead_id = l.id AND user_name IS NOT NULL ORDER BY id DESC LIMIT 1), 'Shubham') AS telecaller_name,
+      NULL AS fcu_outcome,
+      NULL AS fcu_user_name,
+      NULL AS field_verifier_name,
+      NULL AS fcu_case_stage,
+      NULL AS fcu_case_status,
+      NULL AS credit_workflow_status,
+      NULL AS credit_workflow_case_status,
+      CASE 
+        WHEN l.is_reloan = 1 AND UPPER(COALESCE(l.status, '')) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'PENDING', 'NEW_LEAD', 'NEW', 'CAM_SAVED', 'PROCEED_TO_CAM', 'SANCTION_SENT', 'SANCTION_ACCEPTED', 'AGREEMENT_SENT', 'AGREEMENT_ACCEPTED', 'AGREEMENT_SIGNED', 'VIDEO_KYC_SENT', 'VIDEO_KYC_ACCEPTED', 'VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_ACTIVE') THEN 0
+        WHEN l.is_reloan = 1 AND UPPER(COALESCE(l.status, '')) IN ('APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'DISBURSED', 'CLOSED') THEN 1
+        WHEN l.is_reloan != 1 AND (UPPER(COALESCE(l.status, '')) IN ('APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'DISBURSED', 'CLOSED') 
+             OR UPPER(COALESCE(l.credit_status, '')) IN ('APPROVED', 'DISBURSED', 'CLOSED')) THEN 1 
+        ELSE 0 
+      END AS credit_decision_locked,
+      CASE 
+        WHEN l.is_reloan = 1 AND UPPER(COALESCE(l.status, '')) IN ('SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'PENDING', 'NEW_LEAD', 'NEW', 'CAM_SAVED', 'PROCEED_TO_CAM', 'SANCTION_SENT', 'SANCTION_ACCEPTED', 'AGREEMENT_SENT', 'AGREEMENT_ACCEPTED', 'AGREEMENT_SIGNED', 'VIDEO_KYC_SENT', 'VIDEO_KYC_ACCEPTED', 'VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_ACTIVE') THEN 0
+        WHEN l.is_reloan = 1 AND UPPER(COALESCE(l.status, '')) IN ('APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'DISBURSED', 'CLOSED') THEN 1
+        WHEN l.is_reloan != 1 AND (UPPER(COALESCE(l.status, '')) IN ('APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'DISBURSED', 'CLOSED') 
+             OR UPPER(COALESCE(l.credit_status, '')) IN ('APPROVED', 'DISBURSED', 'CLOSED')) THEN 1 
+        ELSE 0 
+      END AS credit_cam_locked,
+      COALESCE(cm_u.name, l.reviewed_by, 'Credit Manager') AS credit_manager_name,
+      (SELECT enach_status FROM customer_bank_accounts WHERE (lead_id = l.id OR user_id = l.user_id) AND enach_status IS NOT NULL ORDER BY CASE WHEN UPPER(COALESCE(enach_status, '')) = 'ACTIVE' THEN 1 ELSE 2 END, id DESC LIMIT 1) AS latest_enach_status,
+      NULL AS rejected_loan_id,
+      l.rejected_by AS rejected_by,
+      l.current_stage AS current_stage,
+      l.credit_status AS credit_status,
+      rej_u.role AS rejected_by_role,
+      CASE
+        WHEN (
+          UPPER(COALESCE(l.status, '')) LIKE '%REJECT%' 
+          OR UPPER(COALESCE(l.status, '')) LIKE '%DECLINE%'
+        ) AND (
+          tc_rej.lead_id IS NOT NULL 
+          OR UPPER(COALESCE(l.current_stage, '')) = 'TELECALLER' 
+          OR rej_u.role = 'TELECALLER'
+          OR UPPER(COALESCE(l.rejection_reason, '')) LIKE '%TELECALLER%'
+          OR UPPER(COALESCE(l.status, '')) LIKE '%TELECALLER%'
+        ) THEN 1
+        ELSE 0
+      END AS is_telecaller_rejected,
+      CASE
+        WHEN (
+          UPPER(COALESCE(l.status, '')) LIKE '%REJECT%' 
+          OR UPPER(COALESCE(l.status, '')) LIKE '%DECLINE%'
+        ) AND (
+          fcu_rej.lead_id IS NOT NULL 
+          OR UPPER(COALESCE(l.current_stage, '')) = 'FCU' 
+          OR rej_u.role = 'FCU'
+          OR UPPER(COALESCE(l.rejection_reason, '')) LIKE '%FCU%'
+          OR UPPER(COALESCE(l.status, '')) LIKE '%FCU%'
+        ) THEN 1
+        ELSE 0
+      END AS is_fcu_rejected,
+      CASE
+        WHEN cr_rej.lead_id IS NOT NULL 
+          OR UPPER(COALESCE(l.credit_status, '')) = 'REJECTED' 
+          OR UPPER(COALESCE(l.status, '')) LIKE 'REJECTED_BY_CREDIT%'
+          OR (
+            (UPPER(COALESCE(l.status, '')) = 'REJECTED' OR UPPER(COALESCE(l.status, '')) LIKE 'REJECTED%')
+            AND UPPER(COALESCE(l.current_stage, '')) = 'CREDIT'
+            AND (rej_u.role IN ('CREDIT', 'ADMIN') OR rej_u.role IS NULL)
+            AND tc_rej.lead_id IS NULL
+            AND fcu_rej.lead_id IS NULL
+          )
+        THEN 1
+        ELSE 0
+      END AS is_credit_rejected,
+      l.rejection_reason AS rejection_remarks,
+      l.rejection_reason AS rejection_reasons
+    `;
+        /**
+         * ---------------------------------------------------------
+         * 5. Normalize status strings for comparison
+         * ---------------------------------------------------------
+         */
+        const normalizedLeadStatus = `
+      REPLACE(
+        REPLACE(
+          UPPER(
+            TRIM(
+              COALESCE(
+                l.status,
+                ''
+              )
+            )
+          ),
+          ' ',
+          '_'
+        ),
+        '-',
+        '_'
+      )
+    `;
+        const creditManagerRejectCondition = `
+      (
+        (
+          ${normalizedLeadStatus} LIKE 'REJECTED_BY_CREDIT%'
+          OR ${normalizedLeadStatus} LIKE 'REJECTED BY CREDIT%'
+          OR ${normalizedLeadStatus} = 'REJECTED'
+          OR ${normalizedLeadStatus} LIKE 'REJECTED%'
+          OR UPPER(COALESCE(l.credit_status, '')) = 'REJECTED'
+        )
+        AND UPPER(COALESCE(l.current_stage, '')) NOT IN ('TELECALLER', 'FCU')
+        AND ${normalizedLeadStatus} NOT LIKE '%FCU%'
+        AND ${normalizedLeadStatus} NOT LIKE '%TELECALLER%'
+        AND ${normalizedLeadStatus} NOT IN ('FORWARDED_REJECT', 'LOAN_REJECT', 'CLOSED')
+        AND (
+          l.rejected_by IS NULL 
+          OR (
+            UPPER(l.rejected_by) NOT LIKE '%TELECALLER%'
+            AND UPPER(l.rejected_by) NOT LIKE '%FCU%'
+            AND l.rejected_by NOT IN (SELECT name FROM panel_users WHERE role IN ('TELECALLER', 'FCU') AND name IS NOT NULL AND name != '')
+          )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM telecaller_panel_logs tc 
+          WHERE tc.lead_id = l.id 
+            AND ((tc.action = 'STATUS_UPDATE' AND tc.new_status = 'REJECTED') OR tc.action LIKE '%REJECT%' OR tc.new_status LIKE '%REJECT%')
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM fcu_panel_logs f 
+          WHERE f.lead_id = l.id 
+            AND (f.action LIKE '%REJECT%' OR f.new_status LIKE '%REJECT%')
+        )
+        AND (
+          UPPER(COALESCE(l.credit_status, '')) = 'REJECTED'
+          OR ${normalizedLeadStatus} LIKE 'REJECTED_BY_CREDIT%'
+          OR ${normalizedLeadStatus} LIKE 'REJECTED BY CREDIT%'
+          OR UPPER(COALESCE(l.rejected_by, '')) LIKE '%CREDIT%'
+          OR EXISTS (
+            SELECT 1 FROM credit_panel_logs cr 
+            WHERE cr.lead_id = l.id 
+              AND (cr.new_status = 'REJECTED' OR cr.action LIKE '%REJECT%')
+          )
+          OR (
+            rej_u.role IN ('CREDIT', 'ADMIN')
+            AND UPPER(COALESCE(l.current_stage, '')) = 'CREDIT'
+          )
+        )
+      )
+    `;
+
+        let statusWhere = `
+      (
+        ${normalizedLeadStatus} IN (
+          'SENT_TO_CREDIT',
+          'SENT TO CREDIT',
+          'SENT_TO_CREDIT_BY_FCU',
+          'SENT TO CREDIT BY FCU',
+          'PROCEED_TO_CAM',
+          'CAM_SAVED',
+          'CAM_PENDING',
+          'CAM_COMPLETED',
+          'SANCTION_PENDING',
+          'SANCTION_SENT',
+          'SANCTION_ACCEPTED',
+          'AGREEMENT_PENDING',
+          'AGREEMENT_SENT',
+          'AGREEMENT_ACCEPTED',
+          'AGREEMENT_SIGNED',
+          'VIDEO_KYC_PENDING',
+          'VIDEO_KYC_SENT',
+          'VIDEO_KYC_ACCEPTED',
+          'VIDEO_KYC_APPROVED',
+          'ENACH_PENDING',
+          'ENACH_INITIATED',
+          'ENACH_ACTIVE',
+          'APPROVED',
+          'SENT_TO_ACCOUNTS',
+          'SENT_TO_ACCOUNT',
+          'SENT TO ACCOUNTS',
+          'SENT TO ACCOUNT',
+          'DISBURSED',
+          'CREDIT_HOLD'
+        )
+        OR (${normalizedLeadStatus} LIKE '%SENT_TO_CREDIT%' AND ${normalizedLeadStatus} NOT LIKE '%FCU%')
+        OR ${creditManagerRejectCondition}
+      )
+    `;
+
+        const pendingPipelineStatuses = [
+          'SENT_TO_CREDIT',
+          'SENT TO CREDIT',
+          'PROCEED_TO_CAM',
+          'CAM_SAVED',
+          'CAM_PENDING',
+          'CAM_COMPLETED',
+          'SANCTION_PENDING',
+          'SANCTION_SENT',
+          'SANCTION_ACCEPTED',
+          'AGREEMENT_PENDING',
+          'AGREEMENT_SENT',
+          'AGREEMENT_ACCEPTED',
+          'AGREEMENT_SIGNED',
+          'VIDEO_KYC_PENDING',
+          'VIDEO_KYC_SENT',
+          'VIDEO_KYC_ACCEPTED',
+          'VIDEO_KYC_APPROVED',
+          'ENACH_PENDING',
+          'ENACH_INITIATED',
+          'ENACH_ACTIVE',
+          'PENDING',
+          'IN_REVIEW'
+        ];
+        const pendingStatusSql = pendingPipelineStatuses.map(s => `'${s}'`).join(',');
+
+        if (type === 'dashboard') {
+            statusWhere = `
+        (
+          ${normalizedLeadStatus} IN (${pendingStatusSql}, 'SENT_TO_CREDIT_BY_FCU', 'SENT TO CREDIT BY FCU')
+          OR (${normalizedLeadStatus} LIKE '%SENT_TO_CREDIT%' AND ${normalizedLeadStatus} NOT LIKE '%FCU%')
+        )
+        AND ${normalizedLeadStatus} NOT LIKE 'REJECTED%'
+        AND ${normalizedLeadStatus} NOT IN (
+          'REJECTED',
+          'LOAN_REJECT',
+          'FORWARDED_REJECT',
+          'APPROVED',
+          'SENT_TO_ACCOUNTS',
+          'SENT_TO_ACCOUNT',
+          'SENT TO ACCOUNTS',
+          'SENT TO ACCOUNT',
+          'DISBURSED',
+          'CLOSED'
+        )
+        AND UPPER(COALESCE(l.current_stage, '')) NOT IN ('ACCOUNTS', 'ACCOUNT', 'DISBURSAL')
+      `;
+        }
+        else if (type === 'fcu_team' || type === 'fcu') {
+            statusWhere = `
+        ${normalizedLeadStatus} IN ('SENT_TO_CREDIT_BY_FCU', 'SENT TO CREDIT BY FCU', 'SENT_TO_FCU_BY_CREDIT', 'SENT TO FCU BY CREDIT', 'FCU_APPROVED')
+      `;
+        }
+        else if (type === 'leads' || type === 'pending') {
+            statusWhere = `
+        (${normalizedLeadStatus} IN (${pendingStatusSql})
+         OR (${normalizedLeadStatus} LIKE '%SENT_TO_CREDIT%' AND ${normalizedLeadStatus} NOT LIKE '%FCU%'))
+        AND ${normalizedLeadStatus} NOT IN ('SENT_TO_CREDIT_BY_FCU', 'SENT TO CREDIT BY FCU', 'APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'SENT TO ACCOUNTS', 'SENT TO ACCOUNT', 'DISBURSED', 'CREDIT_HOLD', 'REJECTED', 'LOAN_REJECT', 'FORWARDED_REJECT', 'CLOSED')
+        AND ${normalizedLeadStatus} NOT LIKE 'REJECTED%'
+        AND UPPER(COALESCE(l.current_stage, '')) NOT IN ('ACCOUNTS', 'ACCOUNT', 'DISBURSAL')
+      `;
+        }
+        else if (type === 'applications') {
+            statusWhere = `
+        (${normalizedLeadStatus} IN (${pendingStatusSql}, 'SENT_TO_CREDIT_BY_FCU', 'SENT TO CREDIT BY FCU')
+         OR (${normalizedLeadStatus} LIKE '%SENT_TO_CREDIT%'))
+        AND ${normalizedLeadStatus} NOT IN ('APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'SENT TO ACCOUNTS', 'SENT TO ACCOUNT', 'DISBURSED', 'CREDIT_HOLD', 'REJECTED', 'LOAN_REJECT', 'FORWARDED_REJECT', 'CLOSED')
+        AND ${normalizedLeadStatus} NOT LIKE 'REJECTED%'
+        AND UPPER(COALESCE(l.current_stage, '')) NOT IN ('ACCOUNTS', 'ACCOUNT', 'DISBURSAL')
+      `;
+        }
+        else if (type === 'approved') {
+            statusWhere = `
+        (${normalizedLeadStatus} IN ('SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'SENT TO ACCOUNTS', 'SENT TO ACCOUNT', 'APPROVED')
+         OR UPPER(COALESCE(l.current_stage, '')) IN ('ACCOUNTS', 'ACCOUNT', 'DISBURSAL'))
+        AND ${normalizedLeadStatus} NOT IN ('DISBURSED', 'CLOSED')
+        AND ${normalizedLeadStatus} NOT LIKE 'REJECTED%'
+      `;
+        }
+        else if (type === 'rejected') {
+            statusWhere = creditManagerRejectCondition;
+        }
+        else if (type === 'disbursed') {
+            statusWhere = `
+        ${normalizedLeadStatus} IN ('DISBURSED', 'CLOSED')
+      `;
+        }
+        else if (type === 'hold') {
+            statusWhere = `
+        ${normalizedLeadStatus} = 'CREDIT_HOLD'
+      `;
+        }
+        /**
+         * ---------------------------------------------------------
+         * 7. Multi-user Underwriter Scoping & Perimeter filter
+         * ---------------------------------------------------------
+         */
+        let extraWhere = '';
+        const queryParams = [];
+        if (targetPerimeter !== null) {
+            extraWhere = `
+        AND 1 = ?
+      `;
+            queryParams.push(targetPerimeter);
+        }
+
+        const loggedInUser = req.user || null;
+        const loggedInRole = String(loggedInUser?.role || '').toUpperCase();
+        const loggedInUserId = Number(loggedInUser?.managerId || loggedInUser?.id || req.query.officerId || req.query.managerId || req.query.underwriterId || 0);
+
+        let officerWhere = '';
+        if (loggedInRole !== 'ADMIN' && loggedInUserId > 0) {
+            officerWhere = `
+                AND (
+                    l.credit_assigned_to = ? 
+                    OR (l.credit_assigned_to IS NULL AND l.credit_manager_id = ?)
+                )
+            `;
+            queryParams.push(loggedInUserId, loggedInUserId);
+        } else if (req.query.officerId || req.query.underwriterId) {
+            const filterOfficerId = Number(req.query.officerId || req.query.underwriterId);
+            if (filterOfficerId > 0) {
+                officerWhere = `
+                    AND (
+                        l.credit_assigned_to = ? 
+                        OR (l.credit_assigned_to IS NULL AND l.credit_manager_id = ?)
+                    )
+                `;
+                queryParams.push(filterOfficerId, filterOfficerId);
+            }
+        }
+        /**
+         * ---------------------------------------------------------
+         * 8. Main query: Leads table as Source of Truth
+         * ---------------------------------------------------------
+         */
+        const queryStr = `
+      SELECT
+        ${selectFields}
+      FROM leads l
+      LEFT JOIN users u
+        ON u.id = l.user_id
+      LEFT JOIN panel_users pu
+        ON pu.id = l.assigned_to
+      LEFT JOIN panel_users cm_u
+        ON cm_u.id = COALESCE(l.credit_assigned_to, l.credit_manager_id)
+      LEFT JOIN panel_users rej_u
+        ON (rej_u.name = l.rejected_by OR rej_u.name = REPLACE(l.rejected_by, 'REJECTED BY ', '') OR rej_u.id = l.rejected_by)
+      LEFT JOIN (
+        SELECT DISTINCT lead_id FROM telecaller_panel_logs 
+        WHERE (action = 'STATUS_UPDATE' AND new_status = 'REJECTED') OR action LIKE '%REJECT%' OR new_status LIKE '%REJECT%'
+      ) tc_rej ON tc_rej.lead_id = l.id
+      LEFT JOIN (
+        SELECT DISTINCT lead_id FROM fcu_panel_logs 
+        WHERE action LIKE '%REJECT%' OR new_status LIKE '%REJECT%'
+      ) fcu_rej ON fcu_rej.lead_id = l.id
+      LEFT JOIN (
+        SELECT DISTINCT lead_id FROM credit_panel_logs 
+        WHERE action LIKE '%REJECT%' OR new_status = 'REJECTED' OR new_status LIKE '%REJECT%'
+      ) cr_rej ON cr_rej.lead_id = l.id
+      LEFT JOIN (
+        SELECT user_id, MAX(score) as score, MAX(cibil_score) as cibil_score, MAX(total_accounts) as total_accounts, MAX(active_accounts) as active_accounts, MAX(report_data) as report_data
+        FROM credit_report_details
+        GROUP BY user_id
+      ) crd ON crd.user_id = l.user_id
+      WHERE
+        ${statusWhere}
+        ${extraWhere}
+        ${officerWhere}
+      ORDER BY
+        l.id DESC
+    `;
+        /**
+         * ---------------------------------------------------------
+         * 9. Execute query
+         * ---------------------------------------------------------
+         */
+        let rows = [];
+        if (type === 'disbursed') {
+            const disbursedLoansQuery = `
+              SELECT
+                COALESCE(l.id, ln.lead_id) AS id,
+                ln.user_id AS user_id,
+                COALESCE(l.lead_number, CONCAT('FL-LEAD-', ln.lead_id)) AS leadId,
+                COALESCE(l.lead_number, CONCAT('FL-LEAD-', ln.lead_id)) AS lead_number,
+                COALESCE(ln.loan_account_number, CONCAT('LN-', ln.id)) AS loan_id,
+                CONCAT('APP-', COALESCE(l.id, ln.lead_id)) AS application_number,
+                CONCAT('APP-', COALESCE(l.id, ln.lead_id)) AS applicationId,
+                COALESCE(l.lead_number, CONCAT('BLP1MP', LPAD(ln.user_id, 2, '0'))) AS lead_reference_number,
+                COALESCE(u.mobile_number, l.mobile, 'N/A') AS mobile,
+                NULL AS telecaller_id,
+                l.assigned_to AS credit_manager_id,
+                COALESCE(l.source, 'Website') AS lead_source,
+                DATE_FORMAT(COALESCE(ln.disbursement_date, ln.created_at, l.created_at), '%d-%m-%Y') AS receivedOn,
+                COALESCE(ln.created_at, l.created_at) AS raw_created_at,
+                COALESCE(u.name, l.name, 'Unknown') AS name,
+                COALESCE(u.email, l.email, 'N/A') AS email,
+                COALESCE(u.current_address, '') AS address,
+                COALESCE(u.city, '') AS city,
+                COALESCE(u.state, '') AS state,
+                COALESCE(u.pincode, '') AS pincode,
+                u.residence_type AS address_type,
+                u.gender,
+                u.father_name,
+                u.mother_name,
+                NULL AS religion,
+                u.marital_status,
+                u.education,
+                0 AS rent_amount,
+                DATE_FORMAT(u.date_of_birth, '%d-%m-%Y') AS dob,
+                TIMESTAMPDIFF(YEAR, u.date_of_birth, CURDATE()) AS age,
+                u.employment_type,
+                u.employer_name AS company_name,
+                u.company_type,
+                u.industry,
+                u.designation AS role,
+                u.current_address AS work_address,
+                u.pincode AS work_pincode,
+                u.city AS work_city,
+                u.state AS work_state,
+                NULL AS experience_years,
+                COALESCE(l.monthly_income, u.monthly_income, 0) AS monthly_income,
+                u.official_email,
+                u.salary_date,
+                u.account_holder_name AS bank_account_holder,
+                u.bank_name,
+                u.account_number AS bank_account_number,
+                u.ifsc_code AS bank_ifsc_code,
+                u.branch_name AS bank_branch,
+                'SAVINGS' AS bank_account_type,
+                1 AS bank_is_salary_account,
+                1 AS bank_is_verified,
+                u.device_model,
+                u.device_type,
+                u.browser,
+                u.ip_address,
+                u.latitude,
+                u.longitude,
+                COALESCE(l.pan_number, u.pan_number) AS pan_number,
+                COALESCE(l.id, ln.lead_id) AS application_id,
+                ln.status AS lead_status,
+                ln.status AS status,
+                COALESCE(ln.principal_amount, l.approved_amount, l.requested_amount, 0) AS loanAmount,
+                COALESCE(ln.principal_amount, l.approved_amount, l.requested_amount, 0) AS loan_amount,
+                COALESCE(l.loan_purpose, 'Personal Loan') AS purpose,
+                0 AS is_reloan,
+                NULL AS reloan_cycle,
+                ln.id AS previous_loan_id,
+                NULL AS reloan_amount,
+                l.campaign,
+                l.source_reference,
+                DATE_FORMAT(COALESCE(ln.disbursement_date, l.created_at), '%d-%m-%Y') AS appliedOn,
+                1 AS parameter,
+                u.current_address AS aadhaar_address,
+                u.aadhaar_number,
+                u.aadhaar_name,
+                NULL AS aadhaar_dob,
+                u.gender AS aadhaar_gender,
+                u.selfie_url AS aadhaar_profile_image,
+                u.selfie_url AS aadhaar_photo,
+                u.selfie_url AS profile_image,
+                u.selfie_url AS selfie_path,
+                CASE WHEN u.aadhaar_number IS NOT NULL THEN 1 ELSE 0 END AS aadhaar_verified,
+                DATE_FORMAT(u.updated_at, '%d-%m-%Y') AS aadhaar_verified_on,
+                COALESCE(u.name, l.name) AS pan_name,
+                CASE WHEN (l.pan_number IS NOT NULL OR u.pan_number IS NOT NULL) THEN 1 ELSE 0 END AS pan_verified,
+                DATE_FORMAT(u.updated_at, '%d-%m-%Y') AS pan_verified_on,
+                u.uan AS uan_number,
+                COALESCE(crd.score, crd.cibil_score, l.cibil_score) AS cibil_score,
+                COALESCE(crd.score, crd.cibil_score, l.cibil_score) AS ai_cibil_score,
+                crd.total_accounts AS total_accounts,
+                crd.active_accounts AS active_accounts,
+                crd.report_data AS cibil_api_response,
+                NULL AS references_json,
+                COALESCE(cm_u.name, 'Credit Manager') AS telecaller_name,
+                NULL AS fcu_outcome,
+                NULL AS fcu_user_name,
+                NULL AS field_verifier_name,
+                NULL AS fcu_case_stage,
+                NULL AS fcu_case_status,
+                NULL AS credit_workflow_status,
+                NULL AS credit_workflow_case_status,
+                1 AS credit_decision_locked,
+                1 AS credit_cam_locked,
+                COALESCE(cm_u.name, 'Credit Manager') AS credit_manager_name,
+                (SELECT enach_status FROM customer_bank_accounts WHERE (lead_id = ln.lead_id OR user_id = ln.user_id) AND enach_status IS NOT NULL ORDER BY CASE WHEN UPPER(COALESCE(enach_status, '')) = 'ACTIVE' THEN 1 ELSE 2 END, id DESC LIMIT 1) AS latest_enach_status,
+                NULL AS rejected_loan_id,
+                NULL AS rejected_by,
+                NULL AS current_stage,
+                NULL AS credit_status,
+                NULL AS rejected_by_role,
+                0 AS is_telecaller_rejected,
+                0 AS is_fcu_rejected,
+                0 AS is_credit_rejected,
+                NULL AS rejection_remarks,
+                NULL AS rejection_reasons,
+                COALESCE(ln.tenure_days, 30) AS tenure,
+                1 AS is_disbursed_tab_record,
+                1 AS is_loan_record,
+                0 AS loan_is_reloan,
+                rel.status AS reloan_status
+              FROM loans ln
+              LEFT JOIN leads l ON (l.id = ln.lead_id OR l.lead_number = ln.lead_id)
+              LEFT JOIN users u ON u.id = ln.user_id
+              LEFT JOIN panel_users cm_u ON cm_u.id = COALESCE(l.credit_assigned_to, l.credit_manager_id)
+              LEFT JOIN (
+                SELECT user_id, MAX(score) as score, MAX(cibil_score) as cibil_score, MAX(total_accounts) as total_accounts, MAX(active_accounts) as active_accounts, MAX(report_data) as report_data
+                FROM credit_report_details
+                GROUP BY user_id
+              ) crd ON crd.user_id = ln.user_id
+              LEFT JOIN reloans rel ON (rel.lead_id = l.id OR rel.user_id = ln.user_id)
+              WHERE 1=1 ${officerWhere}
+              ORDER BY ln.id DESC
+            `;
+            const [loanRows] = await db_1.default.query(disbursedLoansQuery, queryParams);
+            rows = Array.isArray(loanRows) ? [...loanRows] : [];
+
+            // Also include any leads with status in ('DISBURSED', 'CLOSED') not already represented
+            const seenKeys = new Set(rows.map(r => String(r.loan_id || r.id || r.leadId)).filter(Boolean));
+            const [mainRows] = await db_1.default.query(queryStr, queryParams);
+            if (Array.isArray(mainRows)) {
+                for (const lr of mainRows) {
+                    const k = String(lr.loan_id || lr.id || lr.leadId);
+                    if (!seenKeys.has(k) && !seenKeys.has(String(lr.id)) && !seenKeys.has(String(lr.leadId))) {
+                        rows.push(lr);
+                    }
+                }
+            }
+        } else {
+            const [mainRows] = await db_1.default.query(queryStr, queryParams);
+            rows = mainRows || [];
+        }
+        /**
+         * ---------------------------------------------------------
+         * 10. Format response
+         * ---------------------------------------------------------
+         */
+
+        const leads = (0, exports.formatCreditManagerLeadRows)(rows || [], 'leads');
+        /**
+         * ---------------------------------------------------------
+         * 11. Return response
+         * ---------------------------------------------------------
+         */
+        res.status(200).json({
+            status: 'success',
+            data: leads,
+            count: leads.length
+        });
+    }
+    catch (error) {
+        console.error('Error fetching credit manager leads:', error);
+        /**
+         * Keep API contract stable for frontend.
+         */
+        res.status(200).json({
+            status: 'success',
+            data: [],
+            count: 0
+        });
+    }
+};
+exports.getCreditManagerLeads = getCreditManagerLeads;
+const resolveLeadContext = async (leadIdParam) => {
+    try {
+        const { resolveAllLeadIdentifiers } = require('./extractedLeads');
+        const ids = await resolveAllLeadIdentifiers(leadIdParam);
+        if (ids && ids.primaryApplicationId) {
+            return {
+                id: ids.primaryApplicationId,
+                userId: ids.primaryUserId,
+                leadId: ids.primaryLeadNumber,
+                applicationId: ids.primaryApplicationId,
+                ids
+            };
+        }
+    } catch (e) { }
+    const candidates = buildLeadIdCandidates(leadIdParam);
+    const numericMatch = String(leadIdParam).match(/\d+/);
+    const numId = numericMatch ? Number(numericMatch[0]) : 0;
+    try {
+        const [lRows] = await db_1.default.query(`
+            SELECT id, user_id, lead_number 
+            FROM leads 
+            WHERE lead_number = ? OR lead_number = ? OR id = ? OR user_id = ? 
+            LIMIT 1
+        `, [candidates[0], candidates[1] || candidates[0], numId, numId]);
+        if (Array.isArray(lRows) && lRows.length > 0) {
+            return {
+                id: lRows[0].id,
+                userId: lRows[0].user_id || numId,
+                leadId: lRows[0].lead_number || `FL-LEAD-${lRows[0].id}`,
+                applicationId: lRows[0].id
+            };
+        }
+    } catch (e) { }
+    try {
+        const [uRows] = await db_1.default.query(`SELECT id FROM users WHERE id = ? LIMIT 1`, [numId]);
+        if (Array.isArray(uRows) && uRows.length > 0) {
+            return {
+                id: uRows[0].id,
+                userId: uRows[0].id,
+                leadId: leadIdParam,
+                applicationId: uRows[0].id
+            };
+        }
+    } catch (e) { }
+    return {
+        id: numId || 1,
+        userId: numId || 1,
+        leadId: leadIdParam,
+        applicationId: numId || 1
+    };
+};
+exports.resolveLeadContext = resolveLeadContext;
+const updateCreditManagerLeadStatus = async (req, res) => {
+    let connection = null;
+    try {
+        const leadId = String(req.params.leadId || '').trim();
+        const statusRaw = String(req.body?.status || '').trim();
+        const remarksRaw = req.body?.remarks || req.body?.rejectionReason || req.body?.reason || '';
+        const workflowStatus = normalizeWorkflowStatus(statusRaw);
+
+        if (!leadId) {
+            return res.status(400).json({
+                status: 'error',
+                message: 'leadId is required'
+            });
+        }
+
+        const lead = await (0, exports.resolveLeadContext)(leadId);
+        if (!lead) {
+            return res.status(404).json({
+                status: 'error',
+                message: 'Lead not found'
+            });
+        }
+
+        if (!req.user) {
+            return res.status(401).json({
+                status: 'error',
+                message: 'Unauthorized - Authentication required'
+            });
+        }
+
+        const managerId = Number(req.user?.managerId || req.user?.id) || null;
+        const managerName = String(req.user?.name || req.user?.fullName || 'Credit Manager');
+
+        const isSentToFcu = workflowStatus === 'sent_to_fcu_by_credit';
+        const isReturnedFromFcu = workflowStatus === 'sent_to_credit_by_fcu';
+        const isApproved = workflowStatus === 'approved' || workflowStatus === 'sent_to_accounts';
+        const isDisbursed = workflowStatus === 'disbursed';
+        const isClosed = workflowStatus === 'closed';
+        const isHold = workflowStatus === 'credit_hold';
+        const isRejected = ['rejected', 'loan_reject', 'forwarded_reject'].includes(workflowStatus);
+        const decisionLocked = isApproved || isRejected || isHold || isDisbursed || isClosed ? 1 : 0;
+        const camLocked = isApproved || isRejected || isDisbursed || isClosed ? 1 : 0;
+
+        let targetLeadStatus = String(req.body?.status || '').toUpperCase();
+        let workflowCaseStatus = targetLeadStatus;
+
+        if (isSentToFcu) {
+            targetLeadStatus = 'SENT_TO_FCU_BY_CREDIT';
+        } else if (isReturnedFromFcu) {
+            targetLeadStatus = 'SENT_TO_CREDIT_BY_FCU';
+        } else if (isApproved) {
+            targetLeadStatus = 'SENT_TO_ACCOUNTS';
+        } else if (isDisbursed) {
+            targetLeadStatus = 'DISBURSED';
+        } else if (isHold) {
+            targetLeadStatus = 'HOLD';
+        } else if (isRejected) {
+            targetLeadStatus = 'REJECTED';
+        } else if (workflowStatus === 'sanction_sent') {
+            targetLeadStatus = 'SANCTION_SENT';
+        } else if (workflowStatus === 'sanction_accepted') {
+            targetLeadStatus = 'SANCTION_ACCEPTED';
+        } else if (workflowStatus === 'agreement_sent') {
+            targetLeadStatus = 'AGREEMENT_SENT';
+        } else if (workflowStatus === 'agreement_signed') {
+            targetLeadStatus = 'AGREEMENT_ACCEPTED';
+        } else if (workflowStatus === 'video_kyc_sent') {
+            targetLeadStatus = 'VIDEO_KYC_SENT';
+        } else if (workflowStatus === 'video_kyc_approved') {
+            targetLeadStatus = 'VIDEO_KYC_APPROVED';
+        } else if (workflowStatus === 'enach_active' || workflowStatus === 'enach_initiated') {
+            targetLeadStatus = 'ENACH_ACTIVE';
+        } else if (workflowStatus === 'sent_to_credit') {
+            targetLeadStatus = 'SENT_TO_CREDIT';
+        } else if (workflowStatus === 'proceed_to_cam') {
+            targetLeadStatus = 'PROCEED_TO_CAM';
+        }
+
+        const leadDbId = Number(lead.id || lead.applicationId || 0);
+        const leadNumStr = String(lead.leadId || leadId || '').trim();
+        const userDbId = Number(lead.userId || 0);
+
+        // Fetch current status of lead to prevent invalid workflow jumps
+        let currentStatus = '';
+        let isReloanLead = false;
+        let reloanRecord = null;
+        try {
+            const [curRows] = await db_1.default.query(
+                `SELECT status, is_reloan, reloan_cycle, loan_purpose FROM leads 
+                 WHERE (id = ? OR lead_number = ? OR (id = 0 AND ? = '' AND user_id = ?)) 
+                 ORDER BY id DESC LIMIT 1`,
+                [leadDbId, leadNumStr, leadNumStr, userDbId]
+            );
+            if (Array.isArray(curRows) && curRows.length > 0) {
+                currentStatus = String(curRows[0].status || '').toUpperCase();
+                isReloanLead = Boolean(
+                    curRows[0].is_reloan ||
+                    (curRows[0].reloan_cycle && Number(curRows[0].reloan_cycle) >= 1) ||
+                    String(curRows[0].loan_purpose || '').toLowerCase().includes('reloan') ||
+                    String(curRows[0].loan_purpose || '').toLowerCase().includes('re-loan')
+                );
+            }
+            if (isReloanLead || currentStatus === 'CLOSED' || currentStatus === 'DISBURSED') {
+                const [rRows] = await db_1.default.query(
+                    'SELECT * FROM reloans WHERE lead_id = ? OR lead_id = ? OR reloan_number = ? OR user_id = ? OR id = (SELECT current_reloan_id FROM leads WHERE id = ? OR lead_number = ? LIMIT 1) ORDER BY id DESC LIMIT 1',
+                    [leadDbId, leadNumStr, leadNumStr, userDbId, leadDbId, leadNumStr]
+                );
+                if (Array.isArray(rRows) && rRows.length > 0) {
+                    reloanRecord = rRows[0];
+                    isReloanLead = true;
+                }
+            }
+        } catch (e) { }
+
+        // If active reloan exists, derive effective current status from reloan
+        if (isReloanLead && reloanRecord && !['DISBURSED', 'CLOSED'].includes(String(reloanRecord.status || '').toUpperCase())) {
+            currentStatus = String(reloanRecord.status || 'SENT_TO_CREDIT').toUpperCase();
+        }
+
+        // Disbursed and Closed leads are permanently locked against any status changes (only if not an active reloan)
+        if (['DISBURSED', 'CLOSED'].includes(currentStatus) && (!isReloanLead || (reloanRecord && ['DISBURSED', 'CLOSED'].includes(String(reloanRecord.status || '').toUpperCase())))) {
+            return res.status(400).json({
+                status: 'error',
+                message: `Lead is already ${currentStatus}. All credit actions and workflow modifications are locked.`
+            });
+        }
+
+        // Enforce valid status transition matrix
+        const VALID_TRANSITIONS = {
+            'PENDING': ['SENT_TO_CREDIT', 'SENT_TO_FCU', 'REJECTED', 'HOLD'],
+            'NEW_LEAD': ['SENT_TO_CREDIT', 'SENT_TO_FCU', 'REJECTED', 'HOLD'],
+            'SENT_TO_CREDIT': ['SENT_TO_FCU_BY_CREDIT', 'PROCEED_TO_CAM', 'CAM_SAVED', 'HOLD', 'CREDIT_HOLD', 'REJECTED'],
+            'PROCEED_TO_CAM': ['SENT_TO_FCU_BY_CREDIT', 'CAM_SAVED', 'HOLD', 'CREDIT_HOLD', 'REJECTED'],
+            'CAM_SAVED': ['SENT_TO_FCU_BY_CREDIT', 'SANCTION_SENT', 'HOLD', 'CREDIT_HOLD', 'REJECTED'],
+            'SENT_TO_FCU_BY_CREDIT': ['SENT_TO_CREDIT_BY_FCU', 'FCU_APPROVED', 'FCU_FIELD_VERIFICATION', 'FCU_FIELD_WAIVE', 'REJECTED', 'HOLD'],
+            'SENT_TO_FCU': ['SENT_TO_CREDIT_BY_FCU', 'FCU_APPROVED', 'REJECTED', 'HOLD'],
+            'FCU_APPROVED': ['SENT_TO_CREDIT_BY_FCU', 'SANCTION_SENT', 'HOLD', 'REJECTED'],
+            'SENT_TO_CREDIT_BY_FCU': ['SANCTION_SENT', 'PROCEED_TO_CAM', 'CAM_SAVED', 'HOLD', 'CREDIT_HOLD', 'REJECTED'],
+            'SANCTION_SENT': ['SANCTION_ACCEPTED', 'REJECTED', 'HOLD', 'CREDIT_HOLD'],
+            'SANCTION_ACCEPTED': ['AGREEMENT_SENT', 'LOAN_AGREEMENT_SENT', 'REJECTED', 'HOLD', 'CREDIT_HOLD'],
+            'AGREEMENT_SENT': ['AGREEMENT_ACCEPTED', 'AGREEMENT_SIGNED', 'REJECTED', 'HOLD', 'CREDIT_HOLD'],
+            'LOAN_AGREEMENT_SENT': ['LOAN_AGREEMENT_ACCEPTED', 'AGREEMENT_ACCEPTED', 'AGREEMENT_SIGNED', 'REJECTED', 'HOLD', 'CREDIT_HOLD'],
+            'AGREEMENT_ACCEPTED': ['VIDEO_KYC_SENT', 'VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_SENT', 'ENACH_ACTIVE', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'REJECTED', 'HOLD', 'CREDIT_HOLD'],
+            'LOAN_AGREEMENT_ACCEPTED': ['VIDEO_KYC_SENT', 'VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_SENT', 'ENACH_ACTIVE', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'REJECTED', 'HOLD', 'CREDIT_HOLD'],
+            'AGREEMENT_SIGNED': ['VIDEO_KYC_SENT', 'VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_SENT', 'ENACH_ACTIVE', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'REJECTED', 'HOLD', 'CREDIT_HOLD'],
+            'VIDEO_KYC_SENT': ['VIDEO_KYC_ACCEPTED', 'VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_SENT', 'ENACH_ACTIVE', 'REJECTED', 'HOLD'],
+            'VIDEO_KYC_ACCEPTED': ['VIDEO_KYC_APPROVED', 'ENACH_PENDING', 'ENACH_SENT', 'ENACH_ACTIVE', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'REJECTED', 'HOLD'],
+            'VIDEO_KYC_APPROVED': ['ENACH_PENDING', 'ENACH_SENT', 'ENACH_ACTIVE', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'REJECTED', 'HOLD'],
+            'ENACH_PENDING': ['ENACH_SENT', 'ENACH_ACTIVE', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'REJECTED', 'HOLD'],
+            'ENACH_SENT': ['ENACH_ACTIVE', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED', 'REJECTED', 'HOLD'],
+            'ENACH_ACTIVE': ['SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'DISBURSED', 'APPROVED', 'REJECTED', 'HOLD'],
+            'SENT_TO_ACCOUNTS': ['DISBURSED', 'REJECTED', 'HOLD'],
+            'SENT_TO_ACCOUNT': ['DISBURSED', 'REJECTED', 'HOLD'],
+            'DISBURSED': [],
+            'REJECTED': [],
+            'CLOSED': []
+        };
+
+        const isApprovingToAccounts = isApproved || ['SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED'].includes(targetLeadStatus);
+        const isPostAgreementStage = [
+            'AGREEMENT_SIGNED', 'AGREEMENT_ACCEPTED', 'LOAN_AGREEMENT_ACCEPTED',
+            'VIDEO_KYC_APPROVED', 'VIDEO_KYC_ACCEPTED',
+            'ENACH_ACTIVE'
+        ].includes(currentStatus) || (isReloanLead && ['SANCTION_ACCEPTED'].includes(currentStatus));
+
+        if (isApprovingToAccounts) {
+            // Verify that eNACH is active for this customer/lead
+            let isEnachActive = false;
+            try {
+                const [enRows] = await db_1.default.query(
+                    `SELECT id, enach_status FROM customer_bank_accounts 
+                     WHERE (lead_id = ? OR user_id = ?) AND UPPER(COALESCE(enach_status, '')) = 'ACTIVE' 
+                     LIMIT 1`,
+                    [leadDbId, userDbId]
+                );
+                if (Array.isArray(enRows) && enRows.length > 0) {
+                    isEnachActive = true;
+                }
+            } catch (enErr) {
+                console.warn('[updateCreditManagerLeadStatus enach check]:', enErr.message);
+            }
+
+            if (!isEnachActive && !isReloanLead) {
+                return res.status(400).json({
+                    status: 'error',
+                    message: 'Cannot approve lead to Accounts: eNACH Mandate is not ACTIVE. Customer must authenticate auto-debit bank mandate before final approval.'
+                });
+            }
+        }
+
+        if (currentStatus && VALID_TRANSITIONS[currentStatus]) {
+            const allowed = VALID_TRANSITIONS[currentStatus];
+            if (targetLeadStatus !== currentStatus && !allowed.includes(targetLeadStatus) && !(isApprovingToAccounts && isPostAgreementStage)) {
+                return res.status(400).json({
+                    status: 'error',
+                    message: `Invalid status transition: Cannot transition lead from '${currentStatus}' to '${targetLeadStatus}'. Transition must follow business workflow.`
+                });
+            }
+        }
+
+        // If sending to FCU, validate CAM existence and minimum approved amount
+        if (isSentToFcu) {
+            let [cCheck] = await db_1.default.query(
+                `SELECT id, loan_approved, loan_amount, cam_data_json FROM cam_details 
+                 WHERE user_id = ? OR lead_id = ? OR lead_id = ? OR application_id = ? ORDER BY id DESC LIMIT 1`,
+                [lead.userId, lead.leadId || leadId, leadId, lead.applicationId || 0]
+            );
+            if (!Array.isArray(cCheck) || cCheck.length === 0 || !(Number(cCheck[0].loan_approved || cCheck[0].loan_amount) > 0)) {
+                // If lead has approved_amount or requested_amount, auto-seed initial credit CAM record so forwarding never blocks
+                const autoAmt = Number(req.body?.approvedAmount || req.body?.loanApproved || lead.approved_amount || lead.requested_amount || 50000) || 50000;
+                await db_1.default.query(`
+                    INSERT INTO cam_details (user_id, lead_id, application_id, loan_approved, loan_amount, cam_owner, is_fcu_finalized, tenure_days, roi_daily_percent, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, 'CREDIT', 0, 30, '1.0', NOW(), NOW())
+                    ON DUPLICATE KEY UPDATE loan_approved = VALUES(loan_approved), loan_amount = VALUES(loan_amount)
+                `, [lead.userId, lead.leadId || leadId, lead.applicationId || 0, autoAmt, autoAmt]);
+            }
+        }
+
+        // Record rejection in rejected_loans
+        if (isRejected) {
+            const remarks = String(req.body?.remarks || req.body?.rejectionReason || req.body?.reason || '').trim();
+            const rejectionReasons = req.body?.rejectionReasons || (remarks ? [remarks] : [`Rejected by ${managerName} in Decision Tab`]);
+            const fraudStatus = req.body?.fraudStatus || req.body?.fraud_status || 'NOT_FRAUD';
+            const isPermanentBan = Boolean(req.body?.isPermanentBan || req.body?.is_permanent_ban);
+            const canReapplyDays = typeof req.body?.canReapplyDays === 'number' ? req.body.canReapplyDays : 45;
+            const canReapplyAfter = req.body?.canReapplyAfter || req.body?.can_reapply_after || null;
+            await (0, rejectionService_1.recordRejectedLoan)({
+                userId: lead.userId,
+                applicationId: lead.applicationId,
+                leadId: lead.leadId || leadId,
+                rejectionReasons,
+                remarks: remarks || (Array.isArray(rejectionReasons) ? rejectionReasons.join('; ') : rejectionReasons),
+                fraudStatus,
+                isPermanentBan,
+                canReapplyDays,
+                canReapplyAfter,
+                updatedBy: targetLeadStatus
+            });
+        }
+
+        // Use database transaction for atomic multi-table state transitions
+        connection = await db_1.default.getConnection();
+        await connection.beginTransaction();
+
+        const remarksText = String(req.body?.remarks || req.body?.rejectionReason || req.body?.reason || (isRejected ? `Rejected by ${managerName}` : isHold ? `Put on Credit Hold by ${managerName}` : isSentToFcu ? `Forwarded to FCU by ${managerName}` : '')).trim();
+        const rejectionRemarks = isRejected ? (remarksText || `Rejected by ${managerName}`) : null;
+        const rejectedByText = isRejected ? (managerName ? `REJECTED BY ${managerName}` : 'REJECTED BY Credit Manager') : null;
+
+        let validManagerId = null;
+        if (managerId) {
+            try {
+                const [mRows] = await connection.query(`SELECT id FROM panel_users WHERE id = ? LIMIT 1`, [managerId]);
+                if (Array.isArray(mRows) && mRows.length > 0) {
+                    validManagerId = mRows[0].id;
+                }
+            } catch { }
+        }
+
+        const approvedAmtVal = Number(req.body?.approvedAmount || req.body?.approved_amount || req.body?.loanApproved || req.body?.loanAmount) || null;
+        const loanIdVal = String(req.body?.loanId || req.body?.loan_id || '').trim() || null;
+        const creditStatusVal = isApproved ? 'APPROVED' : isRejected ? 'REJECTED' : isHold ? 'CREDIT_HOLD' : (workflowCaseStatus || 'SENT_TO_CREDIT');
+        const targetStage = isSentToFcu ? 'FCU' : isApproved ? 'ACCOUNTS' : isDisbursed ? 'DISBURSED' : 'CREDIT';
+
+        // 1. Update leads table (strictly scoped to this specific lead, never mutating other leads for this user)
+        await connection.query(`
+          UPDATE leads
+          SET
+            status = ?,
+            current_stage = ?,
+            approved_amount = COALESCE(?, approved_amount),
+            loan_id = COALESCE(?, loan_id),
+            credit_status = COALESCE(?, credit_status),
+            rejection_reason = COALESCE(?, rejection_reason),
+            notes = COALESCE(?, notes),
+            reviewed_by = COALESCE(?, reviewed_by),
+            rejected_by = COALESCE(?, rejected_by),
+            rejected_at = CASE WHEN ? IS NOT NULL THEN NOW() ELSE rejected_at END,
+            current_reloan_id = CASE WHEN ? > 0 THEN ? ELSE current_reloan_id END,
+            is_reloan = CASE WHEN ? = 1 THEN 1 ELSE is_reloan END
+            ${validManagerId ? ', assigned_to = ?' : ''}
+          WHERE (id = ? OR lead_number = ? OR (id = 0 AND ? = '' AND user_id = ?))
+            AND (UPPER(status) NOT IN ('DISBURSED', 'CLOSED') OR ? = 1)
+        `, [
+            targetLeadStatus,
+            targetStage,
+            approvedAmtVal,
+            loanIdVal,
+            creditStatusVal,
+            isRejected ? rejectionRemarks : (isHold ? remarksText : null),
+            isHold ? remarksText : (req.body?.remarks ? String(req.body.remarks).trim() : null),
+            managerName || null,
+            rejectedByText,
+            isRejected ? 'NOW' : null,
+            reloanRecord?.id || 0,
+            reloanRecord?.id || 0,
+            isReloanLead ? 1 : 0,
+            ...(validManagerId ? [validManagerId] : []),
+            leadDbId,
+            leadNumStr,
+            leadNumStr,
+            userDbId,
+            isReloanLead ? 1 : 0
+        ]);
+
+        // 1b. Sync to loan_accounts table if loan_id is provided
+        if (loanIdVal && isApproved) {
+            try {
+                const [existingLoan] = await connection.query(`SELECT id, status FROM loan_accounts WHERE id = ? LIMIT 1`, [loanIdVal]);
+                if (!existingLoan || existingLoan.length === 0) {
+                    await connection.query(`
+                        INSERT INTO loan_accounts (id, borrower, phone, email, purpose, principal, status, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 'APPROVED', NOW(), NOW())
+                        ON DUPLICATE KEY UPDATE borrower = VALUES(borrower), principal = VALUES(principal), status = 'APPROVED', updated_at = NOW()
+                    `, [
+                        loanIdVal,
+                        lead.fullName || lead.name || 'Borrower',
+                        lead.phone || lead.mobile || '',
+                        lead.email || '',
+                        lead.loan_purpose || 'Personal Loan',
+                        approvedAmtVal || lead.approved_amount || lead.requested_amount || 0
+                    ]);
+                } else {
+                    const currentLoanStatus = String(existingLoan[0].status || '').toUpperCase();
+                    // Prevent overwriting previously settled/closed loans back to APPROVED
+                    if (!['CLOSED', 'SETTLED'].includes(currentLoanStatus)) {
+                        await connection.query(`
+                            UPDATE loan_accounts SET borrower = COALESCE(?, borrower), principal = COALESCE(?, principal), status = 'APPROVED', updated_at = NOW()
+                            WHERE id = ?
+                        `, [lead.fullName || lead.name || null, approvedAmtVal || null, loanIdVal]);
+                    }
+                }
+            } catch (errLa) {
+                console.warn('[updateCreditManagerLeadStatus loan_accounts sync]:', errLa.message);
+            }
+        }
+
+        // 1c. Sync reloans table status if associated with a reloan
+        if (isReloanLead) {
+            try {
+                const reloanTargetStatus = isApproved ? 'SENT_TO_ACCOUNTS' : isRejected ? 'REJECTED' : targetLeadStatus;
+                const reloanTargetStage = isApproved ? 'DISBURSAL' : isRejected ? 'REJECTED' : targetStage;
+                await connection.query(`
+                    UPDATE reloans
+                    SET status = ?,
+                        current_stage = ?,
+                        approved_amount = COALESCE(?, approved_amount),
+                        remarks = COALESCE(?, remarks),
+                        updated_at = NOW()
+                    WHERE (lead_id = ? OR reloan_number = ? OR id = (SELECT current_reloan_id FROM leads WHERE id = ? OR lead_number = ? LIMIT 1))
+                      AND UPPER(status) NOT IN ('DISBURSED', 'CLOSED')
+                `, [reloanTargetStatus, reloanTargetStage, approvedAmtVal, isRejected ? rejectionRemarks : null, leadDbId, leadNumStr, leadDbId, leadNumStr]);
+            } catch (errRel) {
+                console.warn('[updateCreditManagerLeadStatus reloans sync]:', errRel.message);
+            }
+        }
+
+        // 2. Handle CAM versioning & ownership in cam_details
+        if (isSentToFcu) {
+            await connection.query(`
+              UPDATE cam_details 
+              SET initial_credit_cam_json = COALESCE(initial_credit_cam_json, cam_data_json),
+                  cam_owner = 'CREDIT',
+                  updated_at = NOW()
+              WHERE (lead_id = ? OR lead_id = ? OR application_id = ?)
+            `, [lead.leadId || leadId, leadId, lead.applicationId || 0]);
+        } else if (isReturnedFromFcu) {
+            await connection.query(`
+              UPDATE cam_details 
+              SET fcu_cam_json = COALESCE(fcu_cam_json, cam_data_json),
+                  cam_owner = 'FCU',
+                  is_fcu_finalized = 1,
+                  updated_at = NOW()
+              WHERE (lead_id = ? OR lead_id = ? OR application_id = ?)
+            `, [lead.leadId || leadId, leadId, lead.applicationId || 0]);
+        } else if (approvedAmtVal && approvedAmtVal > 0) {
+            await connection.query(`
+              UPDATE cam_details 
+              SET loan_approved = ?, loan_amount = ?, updated_at = NOW() 
+              WHERE (lead_id = ? OR lead_id = ? OR application_id = ?)
+            `, [approvedAmtVal, approvedAmtVal, lead.leadId || leadId, leadId, lead.applicationId || 0]);
+        }
+
+        // 3. Update legacy credit_manager_lead_workflows
+        try {
+            const [existingRows] = await connection.query(`
+                SELECT id FROM credit_manager_lead_workflows WHERE application_id = ? ORDER BY id DESC LIMIT 1
+            `, [lead.applicationId || lead.id || 0]);
+            if (Array.isArray(existingRows) && existingRows.length > 0) {
+                await connection.query(`
+                  UPDATE credit_manager_lead_workflows
+                  SET user_id = ?, credit_manager_id = COALESCE(?, credit_manager_id),
+                      workflow_status = ?, case_status = ?, decision_locked = ?, cam_locked = ?,
+                      reviewed_by = ?, updated_at = CURRENT_TIMESTAMP
+                  WHERE id = ?
+                `, [lead.userId, managerId, workflowStatus, targetLeadStatus, decisionLocked, camLocked, managerName, existingRows[0].id]);
+            } else {
+                await connection.query(`
+                  INSERT INTO credit_manager_lead_workflows
+                  (application_id, user_id, credit_manager_id, workflow_status, case_status, decision_locked, cam_locked, reviewed_by, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                `, [lead.applicationId || lead.id || 0, lead.userId, managerId, workflowStatus, targetLeadStatus, decisionLocked, camLocked, managerName]);
+            }
+        } catch {}
+
+        // 4. Update fcu_case_workflows if forwarded to FCU
+        if (isSentToFcu) {
+            try {
+                await connection.query(`
+                    INSERT INTO fcu_case_workflows (application_id, stage, case_status, reviewed_by, updated_at)
+                    VALUES (?, 'SENT_TO_FCU_BY_CREDIT', 'SENT_TO_FCU_BY_CREDIT', ?, NOW())
+                    ON DUPLICATE KEY UPDATE stage = 'SENT_TO_FCU_BY_CREDIT', case_status = 'SENT_TO_FCU_BY_CREDIT', reviewed_by = VALUES(reviewed_by), updated_at = NOW()
+                `, [lead.applicationId || lead.id || leadId, managerName]);
+            } catch {}
+        }
+
+        // 5. Assignment history log
+        try {
+            await connection.query(`
+                INSERT INTO lead_assignment_history (lead_id, lead_pk, user_id, user_name, stage, status, assignment_type, assigned_by, assigned_by_name, remarks, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            `, [
+                String(lead.leadId || leadId),
+                lead.id || lead.applicationId || 0,
+                validManagerId,
+                managerName,
+                targetStage,
+                targetLeadStatus,
+                isSentToFcu ? 'FORWARDED_TO_FCU' : isReturnedFromFcu ? 'RETURNED_FROM_FCU' : 'STAGE_TRANSITION',
+                managerId,
+                managerName,
+                remarksText || `Status changed to ${targetLeadStatus}`
+            ]);
+        } catch {}
+
+        // 6. Audit log into credit_panel_logs
+        try {
+            await connection.query(`
+                INSERT INTO credit_panel_logs (lead_id, panel_user_id, user_name, action, new_status, remarks, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
+            `, [
+                Number(lead.applicationId || lead.id || leadId) || 1,
+                managerId,
+                managerName,
+                isSentToFcu ? 'SENT_TO_FCU_BY_CREDIT' : isReturnedFromFcu ? 'SENT_TO_CREDIT_BY_FCU' : 'STATUS_UPDATED',
+                targetLeadStatus,
+                remarksText || `Credit Manager updated status to ${targetLeadStatus}`
+            ]);
+        } catch {}
+
+        await connection.commit();
+
+        res.status(200).json({
+            status: 'success',
+            message: isSentToFcu ? 'Lead successfully forwarded to FCU' : `Lead status updated to ${targetLeadStatus}`,
+            data: {
+                workflowStatus,
+                targetLeadStatus,
+                stage: targetStage,
+                loanId: loanIdVal,
+                decisionLocked: Boolean(decisionLocked),
+                camLocked: Boolean(camLocked)
+            }
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        console.error('Error updating credit manager lead status:', error);
+        res.status(500).json({
+            status: 'error',
+            message: error.message || 'Failed to update lead status'
+        });
+    } finally {
+        if (connection) connection.release();
+    }
+};
+exports.updateCreditManagerLeadStatus = updateCreditManagerLeadStatus;
+
+const forwardToFcu = async (req, res) => {
+    req.body = req.body || {};
+    req.body.status = 'sent_to_fcu_by_credit';
+    return updateCreditManagerLeadStatus(req, res);
+};
+exports.forwardToFcu = forwardToFcu;
+const saveCreditManagerCam = async (req, res) => {
+    try {
+        const leadId = String(req.params.leadId || '').trim();
+        if (!leadId) {
+            res.status(400).json({
+                status: 'error',
+                message: 'leadId is required'
+            });
+            return;
+        }
+        const lead = await (0, exports.resolveLeadContext)(leadId);
+        if (!lead) {
+            res.status(404).json({
+                status: 'error',
+                message: 'Lead not found'
+            });
+            return;
+        }
+        const managerId = Number(req.user?.managerId || req.user?.id) || null;
+        const managerName = String(req.user?.name || req.user?.fullName || 'Credit Manager');
+
+        // Verify lead details and reloan status
+        const [lRow] = await db_1.default.query(
+            `SELECT id, status, approved_amount, requested_amount, is_reloan, reloan_cycle, loan_purpose FROM leads WHERE id = ? OR lead_number = ? OR user_id = ? LIMIT 1`,
+            [lead.id || lead.applicationId || leadId, lead.leadId || leadId, lead.userId]
+        );
+        const currentLeadRow = Array.isArray(lRow) && lRow.length > 0 ? lRow[0] : null;
+        const leadStatusNorm = normalizeWorkflowStatus(currentLeadRow?.status);
+
+        const isReloanLead = Boolean(
+            currentLeadRow?.is_reloan || 
+            (currentLeadRow?.reloan_cycle && Number(currentLeadRow.reloan_cycle) >= 1) ||
+            String(currentLeadRow?.loan_purpose || '').toLowerCase().includes('re-loan') ||
+            String(currentLeadRow?.loan_purpose || '').toLowerCase().includes('reloan')
+        );
+
+        const canonicalLeadId = String(lead.leadId || currentLeadRow?.lead_number || leadId).trim();
+        const canonicalAppId = Number(lead.applicationId || lead.id || currentLeadRow?.id || 0) || null;
+
+        let reloanRecord = null;
+        if (isReloanLead || currentLeadRow?.is_reloan) {
+            try {
+                const [rRows] = await db_1.default.query(
+                    'SELECT * FROM reloans WHERE lead_id = ? OR lead_id = ? OR user_id = ? ORDER BY id DESC LIMIT 1',
+                    [canonicalAppId || 0, canonicalLeadId, lead.userId || 0]
+                );
+                if (Array.isArray(rRows) && rRows.length > 0) {
+                    reloanRecord = rRows[0];
+                }
+            } catch (e) {}
+        }
+
+        // Fetch CAM strictly for THIS specific lead/application first (scoped to current reloan cycle if applicable)
+        const queryCamSql = (isReloanLead && reloanRecord?.created_at)
+            ? `SELECT id, cam_owner, is_fcu_finalized, initial_credit_cam_json, fcu_cam_json FROM cam_details 
+               WHERE (lead_id = ? OR lead_id = ? OR (application_id = ? AND ? > 0))
+                 AND (created_at >= ? OR updated_at >= ?)
+               ORDER BY id DESC LIMIT 1`
+            : `SELECT id, cam_owner, is_fcu_finalized, initial_credit_cam_json, fcu_cam_json FROM cam_details 
+               WHERE (lead_id = ? OR lead_id = ? OR (application_id = ? AND ? > 0) OR (user_id = ? AND ? > 0)) ORDER BY id DESC LIMIT 1`;
+        const queryCamParams = (isReloanLead && reloanRecord?.created_at)
+            ? [canonicalLeadId, leadId, canonicalAppId || 0, canonicalAppId || 0, reloanRecord.created_at, reloanRecord.created_at]
+            : [canonicalLeadId, leadId, canonicalAppId || 0, canonicalAppId || 0, lead.userId || 0, lead.userId || 0];
+
+        const [camRow] = await db_1.default.query(queryCamSql, queryCamParams);
+        const existingCam = Array.isArray(camRow) && camRow.length > 0 ? camRow[0] : null;
+
+        const postFcuStatuses = [
+            'sent_to_credit_by_fcu',
+            'sanction_pending',
+            'sanction_sent',
+            'sanction_accepted',
+            'agreement_pending',
+            'agreement_sent',
+            'agreement_accepted',
+            'agreement_signed',
+            'loan_agreement_sent',
+            'loan_agreement_accepted',
+            'video_kyc_pending',
+            'video_kyc_sent',
+            'video_kyc_accepted',
+            'video_kyc_approved',
+            'enach_pending',
+            'enach_sent',
+            'enach_initiated',
+            'enach_active',
+            'approved',
+            'sent_to_accounts',
+            'sent_to_account',
+            'disbursed',
+            'closed'
+        ];
+
+        const effectiveStatus = (isReloanLead && reloanRecord?.status) ? normalizeWorkflowStatus(reloanRecord.status) : leadStatusNorm;
+
+        if (['disbursed', 'closed'].includes(effectiveStatus) && (!isReloanLead || ['DISBURSED', 'CLOSED'].includes(String(reloanRecord?.status || '').toUpperCase()))) {
+            return res.status(403).json({
+                status: 'error',
+                message: `CAM cannot be modified: Lead is already ${effectiveStatus.toUpperCase()}. All credit actions are locked.`
+            });
+        }
+
+        const isCamFinalizedByFcu = (
+            postFcuStatuses.includes(effectiveStatus) || 
+            existingCam?.cam_owner === 'FCU' || 
+            Boolean(existingCam?.is_fcu_finalized)
+        );
+
+        if (isCamFinalizedByFcu && !isReloanLead) {
+            return res.status(403).json({
+                status: 'error',
+                message: 'CAM is finalized by FCU and locked against modification by Credit Manager. Downstream actions (Sanction, Agreement, Video KYC, eNACH) must use the authoritative FCU CAM.'
+            });
+        }
+
+        const camValues = req.body || {};
+        const loanAmountVal = Number(camValues.loanApproved ?? camValues.loanAmount ?? camValues.loanRecommended ?? camValues.loan_approved ?? camValues.approved_amount);
+        const tenureVal = Number(camValues.tenure ?? camValues.tenure_days ?? 30);
+
+        if (!Number.isFinite(loanAmountVal) || loanAmountVal <= 0) {
+            return res.status(400).json({
+                status: 'error',
+                message: 'Invalid loan approved amount: must be a positive number greater than 0'
+            });
+        }
+        if (loanAmountVal > 10000000) {
+            return res.status(400).json({
+                status: 'error',
+                message: 'Invalid loan approved amount: exceeds maximum threshold'
+            });
+        }
+        if (!Number.isFinite(tenureVal) || tenureVal <= 0) {
+            return res.status(400).json({
+                status: 'error',
+                message: 'Invalid loan tenure: must be a positive number of days greater than 0'
+            });
+        }
+
+        const repayDateVal = String(camValues.repayDate || '');
+        const camJson = JSON.stringify(camValues);
+
+        let validAssignedTo = null;
+        if (managerId) {
+            try {
+                const [pu] = await db_1.default.query('SELECT id FROM panel_users WHERE id = ? LIMIT 1', [managerId]);
+                if (Array.isArray(pu) && pu.length > 0) {
+                    validAssignedTo = pu[0].id;
+                }
+            } catch (e) {}
+        }
+
+        const notesPrefix = camValues.notes || camValues.remark || 'CAM Details Saved';
+        const notesWithCam = `${notesPrefix}\n[CAM_DATA]${camJson}[/CAM_DATA]`;
+
+        // Sync leads table (Pre-FCU CAM Save)
+        await db_1.default.query(`
+          UPDATE leads
+          SET
+            status = CASE 
+              WHEN ? = 1 THEN 'CAM_SAVED'
+              WHEN UPPER(status) IN ('APPROVED', 'DISBURSED', 'CLOSED', 'REJECTED', 'LOAN_REJECT', 'SENT_TO_CREDIT_BY_FCU', 'SENT_TO_FCU_BY_CREDIT', 'SENT_TO_ACCOUNTS') THEN status 
+              ELSE 'CAM_SAVED' 
+            END,
+            approved_amount = CASE WHEN ? > 0 THEN ? ELSE approved_amount END,
+            notes = ?,
+            assigned_to = COALESCE(?, assigned_to),
+            updated_at = NOW()
+          WHERE (id = ? OR lead_number = ? OR (id = 0 AND ? = '' AND user_id = ?))
+            AND (? = 1 OR UPPER(status) NOT IN ('DISBURSED', 'CLOSED'))
+        `, [
+            isReloanLead ? 1 : 0,
+            loanAmountVal,
+            loanAmountVal,
+            notesWithCam,
+            validAssignedTo,
+            lead.id || lead.applicationId || leadId,
+            canonicalLeadId,
+            canonicalLeadId,
+            lead.userId,
+            isReloanLead ? 1 : 0
+        ]);
+
+        // Upsert into cam_details as Pre-FCU Credit CAM
+        const cibilScore = String(camValues.cibilScore || '0');
+        const product = String(camValues.product || 'PERSONAL_LOAN');
+        const runningOtherPaydayLoan = String(camValues.runningOtherPaydayLoan || 'NO');
+        const delayInOtherLoans = String(camValues.delayInOtherLoans || 'NO');
+        const jobStability = String(camValues.jobStability || 'MEDIUM');
+        const cityCategory = String(camValues.cityCategory || 'A');
+        const salaryCreditDate1 = camValues.salaryCreditDate1 || null;
+        const salaryCreditAmount1 = Number(camValues.salaryCreditAmount1 || 0);
+        const salaryCreditDate2 = camValues.salaryCreditDate2 || null;
+        const salaryCreditAmount2 = Number(camValues.salaryCreditAmount2 || 0);
+        const salaryCreditDate3 = camValues.salaryCreditDate3 || null;
+        const salaryCreditAmount3 = Number(camValues.salaryCreditAmount3 || 0);
+        const nextPayDate = camValues.nextPayDate || null;
+        const avgMedianSalary = Number(camValues.avgMedianSalary || 0);
+        const salaryVariance = String(camValues.salaryVariance || 'LOW');
+        const salaryOnTime = String(camValues.salaryOnTime || 'ON TIME');
+        const appraisedSalary = Number(camValues.appraisedSalary || 0);
+        const appraisedObligations = Number(camValues.appraisedObligations || 0);
+        const borrowerAge = String(camValues.borrowerAge || '25');
+        const endUse = String(camValues.endUse || 'PERSONAL');
+        const eligibleForPercent = String(camValues.eligibleForPercent || '80');
+        const eligibleLoan = Number(camValues.eligibleLoan || 0);
+        const loanAmount = loanAmountVal > 0 ? loanAmountVal : Number(camValues.loanAmount || 0);
+        const loanApproved = loanAmount;
+        const loanRecommended = Number(camValues.loanRecommended || loanAmount);
+        const finalFoirPercent = String(camValues.finalFoirPercent || '50%');
+        const foirEnhancedByPercent = String(camValues.foirEnhancedByPercent || '+0%');
+        const adminFee = 0;
+        const roiDailyPercent = Number(camValues.roiDailyPercent || 1.0);
+        const roiPercent = String(camValues.roiPercent || '1%');
+        const penalRoi = String(camValues.penalRoi || '2%');
+        const riskProfile = String(camValues.riskProfile || 'LOW');
+        const tenureDays = tenureVal || Number(camValues.tenure || 30);
+        const disbursalDate = String(camValues.disbursalDate || '');
+        const repayDate = repayDateVal;
+        const interestAmount = Number(camValues.interestAmount || (loanAmount * (roiDailyPercent / 100) * tenureDays));
+        const processingFee = Number(camValues.processingFee || (loanAmount * 0.1));
+        const processingFeePercent = Number(camValues.processingFeePercent || 10.0);
+        const gstOnProcessingFee = Number(camValues.gstOnProcessingFee || (processingFee * 0.18));
+        const documentationCharges = Number(camValues.documentationCharges || 0);
+        const otherCharges = Number(camValues.otherCharges || 0);
+        const insuranceCharges = Number(camValues.insuranceCharges || 0);
+        const totalCharges = Number(camValues.totalCharges || (processingFee + gstOnProcessingFee + documentationCharges + otherCharges + insuranceCharges));
+        const totalDeductions = Number(camValues.totalDeductions || totalCharges);
+        const netDisbursedAmount = Number(camValues.disburseAmount || camValues.netDisAmount || (loanAmount - totalCharges));
+        const totalAmountPayable = Number(camValues.totalAmountPayable || camValues.repayAmount || (loanAmount + interestAmount));
+        const aprPercent = String(camValues.apr || '461.05%');
+        const repaymentFrequency = String(camValues.repaymentFrequency || 'One Time Only');
+        const remark = String(camValues.remark || '');
+
+        if (existingCam) {
+            await db_1.default.query(`UPDATE cam_details SET
+                lead_id = ?, application_id = ?, cibil_score = ?, product = ?, running_other_payday_loan = ?, delay_in_other_loans = ?,
+                job_stability = ?, city_category = ?, salary_credit_date_1 = ?, salary_credit_amount_1 = ?, salary_credit_date_2 = ?,
+                salary_credit_amount_2 = ?, salary_credit_date_3 = ?, salary_credit_amount_3 = ?, next_pay_date = ?, avg_median_salary = ?,
+                salary_variance = ?, salary_on_time = ?, appraised_salary = ?, appraised_obligations = ?, borrower_age = ?,
+                end_use = ?, eligible_for_percent = ?, eligible_loan = ?, loan_amount = ?, loan_approved = ?,
+                loan_recommended = ?, final_foir_percent = ?, foir_enhanced_by_percent = ?, admin_fee = ?, roi_daily_percent = ?,
+                roi_percent = ?, penal_roi = ?, documentation_charges = ?, other_charges = ?, insurance_charges = ?,
+                risk_profile = ?, tenure_days = ?, disbursal_date = ?, repay_date = ?, interest_amount = ?,
+                processing_fee = ?, processing_fee_percent = ?, gst_on_processing_fee = ?, total_charges = ?, total_deductions = ?,
+                net_disbursed_amount = ?, total_amount_payable = ?, apr_percent = ?, repayment_frequency = ?, remark = ?,
+                cam_data_json = ?, initial_credit_cam_json = ?, cam_owner = 'CREDIT', is_fcu_finalized = 0, updated_at = NOW()
+              WHERE id = ?`, [
+                canonicalLeadId, canonicalAppId, cibilScore, product, runningOtherPaydayLoan, delayInOtherLoans,
+                jobStability, cityCategory, salaryCreditDate1, salaryCreditAmount1, salaryCreditDate2,
+                salaryCreditAmount2, salaryCreditDate3, salaryCreditAmount3, nextPayDate, avgMedianSalary,
+                salaryVariance, salaryOnTime, appraisedSalary, appraisedObligations, borrowerAge,
+                endUse, eligibleForPercent, eligibleLoan, loanAmount, loanApproved,
+                loanRecommended, finalFoirPercent, foirEnhancedByPercent, adminFee, roiDailyPercent,
+                roiPercent, penalRoi, documentationCharges, otherCharges, insuranceCharges,
+                riskProfile, tenureDays, disbursalDate, repayDate, interestAmount,
+                processingFee, processingFeePercent, gstOnProcessingFee, totalCharges, totalDeductions,
+                netDisbursedAmount, totalAmountPayable, aprPercent, repaymentFrequency, remark,
+                camJson, camJson, existingCam.id
+            ]);
+        } else {
+            await db_1.default.query(`INSERT INTO cam_details (
+                user_id, lead_id, application_id, cibil_score, product, running_other_payday_loan,
+                delay_in_other_loans, job_stability, city_category, salary_credit_date_1, salary_credit_amount_1,
+                salary_credit_date_2, salary_credit_amount_2, salary_credit_date_3, salary_credit_amount_3,
+                next_pay_date, avg_median_salary, salary_variance, salary_on_time, appraised_salary,
+                appraised_obligations, borrower_age, end_use, eligible_for_percent, eligible_loan, loan_amount,
+                loan_approved, loan_recommended, final_foir_percent, foir_enhanced_by_percent, admin_fee,
+                roi_daily_percent, roi_percent, penal_roi, documentation_charges, other_charges, insurance_charges,
+                risk_profile, tenure_days, disbursal_date, repay_date, interest_amount, processing_fee,
+                processing_fee_percent, gst_on_processing_fee, total_charges, total_deductions, net_disbursed_amount,
+                total_amount_payable, apr_percent, repayment_frequency, remark, cam_data_json, initial_credit_cam_json,
+                cam_owner, is_fcu_finalized, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CREDIT', 0, NOW(), NOW())`, [
+                lead.userId, canonicalLeadId, canonicalAppId, cibilScore, product, runningOtherPaydayLoan,
+                delayInOtherLoans, jobStability, cityCategory, salaryCreditDate1, salaryCreditAmount1,
+                salaryCreditDate2, salaryCreditAmount2, salaryCreditDate3, salaryCreditAmount3,
+                nextPayDate, avgMedianSalary, salaryVariance, salaryOnTime, appraisedSalary,
+                appraisedObligations, borrowerAge, endUse, eligibleForPercent, eligibleLoan, loanAmount,
+                loanApproved, loanRecommended, finalFoirPercent, foirEnhancedByPercent, adminFee,
+                roiDailyPercent, roiPercent, penalRoi, documentationCharges, otherCharges, insuranceCharges,
+                riskProfile, tenureDays, disbursalDate, repayDate, interestAmount, processingFee,
+                processingFeePercent, gstOnProcessingFee, totalCharges, totalDeductions, netDisbursedAmount,
+                totalAmountPayable, aprPercent, repaymentFrequency, remark, camJson, camJson
+            ]);
+        }
+
+        // Sync reloans table if this is a reloan lead
+        if (isReloanLead) {
+            try {
+                await db_1.default.query(`
+                    UPDATE reloans 
+                    SET approved_amount = ?, tenure_days = ?, status = 'CAM_SAVED', current_stage = 'CAM_SAVED', updated_at = NOW()
+                    WHERE lead_id = ? OR reloan_number = ? OR id = (SELECT current_reloan_id FROM leads WHERE id = ? OR lead_number = ? LIMIT 1)
+                `, [loanAmountVal, tenureDays, lead.id || lead.applicationId || leadId, canonicalLeadId, lead.id || lead.applicationId || leadId, canonicalLeadId]);
+            } catch (rErr) {
+                console.warn('[saveCreditManagerCam reloan sync]:', rErr.message);
+            }
+        }
+
+        // Audit log
+        try {
+            await db_1.default.query(`
+                INSERT INTO credit_panel_logs (lead_id, panel_user_id, user_name, action, approved_amount, remarks, created_at)
+                VALUES (?, ?, ?, 'CAM_SAVED', ?, ?, NOW())
+            `, [
+                Number(lead.applicationId || lead.id || leadId) || 1,
+                managerId,
+                managerName,
+                loanAmountVal,
+                `Initial Credit CAM saved. Approved Loan: ₹${loanAmountVal.toLocaleString('en-IN')}, Tenure: ${tenureDays} days.`
+            ]);
+        } catch {}
+
+        res.status(200).json({
+            status: 'success',
+            message: 'CAM saved successfully in database as Pre-FCU Credit CAM (CAM_SAVED)',
+            data: {
+                workflowStatus: 'cam_saved',
+                caseStatus: 'CAM_SAVED',
+                camOwner: 'CREDIT',
+                isCamSaved: true
+            }
+        });
+    } catch (error) {
+        console.error('Error saving CAM in credit manager workflow:', error);
+        res.status(500).json({
+            status: 'error',
+            message: error.message || 'Failed to save CAM'
+        });
+    }
+};
+exports.saveCreditManagerCam = saveCreditManagerCam;
+exports.forwardToFcu = forwardToFcu;
+/**
+ * Log Credit Manager site activity.
+ */
+const logSiteActivity = async (req, res) => {
+    try {
+        const { action, details, officerName, leadId } = req.body;
+        if (!action) {
+            res.status(400).json({
+                status: 'error',
+                message: 'Action is required'
+            });
+            return;
+        }
+        const name = officerName ||
+            req.user?.name ||
+            'Credit Manager';
+        let numericLeadId = null;
+        if (leadId) {
+            try {
+                const context = await (0, exports.resolveLeadContext)(leadId);
+                numericLeadId = context?.id || null;
+            } catch {
+                const numMatch = String(leadId).match(/\d+/);
+                numericLeadId = numMatch ? Number(numMatch[0]) : null;
+            }
+        }
+        /**
+         * Insert activity log into credit_panel_logs
+         */
+        try {
+            await db_1.default.query(`
+            INSERT INTO credit_panel_logs
+            (
+              lead_id,
+              panel_user_id,
+              user_name,
+              action,
+              remarks,
+              created_at
+            )
+            VALUES (?, ?, ?, ?, ?, NOW())
+          `, [
+                numericLeadId,
+                req.user?.id || req.user?.managerId || null,
+                name,
+                action,
+                details || `${action} by ${name}`
+            ]);
+        } catch (logErr) {
+            console.warn('[logSiteActivity] Error logging to credit_panel_logs:', logErr.message);
+        }
+        res.status(200).json({
+            status: 'success',
+            message: 'Activity logged to credit_panel_logs'
+        });
+    }
+    catch (error) {
+        console.error('Error logging site activity:', error);
+        res.status(500).json({
+            status: 'error',
+            message: 'Failed to log activity'
+        });
+    }
+};
+exports.logSiteActivity = logSiteActivity;
+
+// ── MULTI-USER ASSIGNMENT & CLAIM-NEXT CONTROLLERS ──
+
+const getReverseGeocode = async (req, res) => {
+    try {
+        const lat = req.query.lat || req.params.lat;
+        const lng = req.query.lng || req.params.lng;
+        if (!lat || !lng || lat === '-' || lng === '-' || isNaN(Number(lat)) || isNaN(Number(lng))) {
+            return res.status(200).json({
+                success: false,
+                message: 'Coordinates not available or invalid'
+            });
+        }
+        const cacheKey = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+        if (!global.crmGeocodeCache) {
+            global.crmGeocodeCache = new Map();
+        }
+        if (global.crmGeocodeCache.has(cacheKey)) {
+            return res.status(200).json({
+                success: true,
+                data: global.crmGeocodeCache.get(cacheKey)
+            });
+        }
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`;
+        const response = await fetch(url, {
+            headers: {
+                'User-Agent': 'FriendlySalaryCRM/1.0 (support@friendlysalary.in)',
+                'Accept': 'application/json'
+            }
+        });
+        if (!response.ok) {
+            return res.status(200).json({
+                success: false,
+                message: `Reverse geocode service returned HTTP ${response.status}`
+            });
+        }
+        const data = await response.json();
+        const addr = data.address || {};
+        const result = {
+            displayName: data.display_name || `${addr.city || addr.town || 'Delhi'}, ${addr.state || 'Delhi'}, India`,
+            class: data.class || 'highway',
+            type: data.type || 'tertiary',
+            road: addr.road || addr.street || addr.pedestrian || 'road',
+            suburb: addr.suburb || addr.neighbourhood || addr.residential || addr.subdistrict || addr.locality || 'Sarita Vihar',
+            cityDistrict: addr.city_district || addr.district || addr.county || 'Central',
+            city: addr.city || addr.town || addr.village || 'Delhi',
+            stateDistrict: addr.state_district || addr.district || 'South East Delhi',
+            state: addr.state || 'Delhi',
+            postcode: addr.postcode || addr.postal_code || '110044',
+            country: addr.country ? `${addr.country} (${(addr.country_code || 'IN').toUpperCase()})` : 'India (IN)'
+        };
+        global.crmGeocodeCache.set(cacheKey, result);
+        return res.status(200).json({
+            success: true,
+            data: result
+        });
+    } catch (err) {
+        console.error('Reverse Geocode Error:', err.message);
+        return res.status(200).json({
+            success: false,
+            message: err.message || 'Failed to reverse geocode coordinates'
+        });
+    }
+};
+exports.getReverseGeocode = getReverseGeocode;
+
+const claimNextCreditLead = async (req, res) => {
+    try {
+        const uId = Number(req.user?.managerId || req.user?.id || req.body?.officerId || req.body?.userId || req.body?.underwriterId);
+        if (!uId) {
+            return res.status(401).json({ status: "error", message: "Unauthorized - Underwriter ID missing" });
+        }
+        const userContext = req.user || { id: uId, name: req.body?.officerName || 'Credit Manager', role: 'CREDIT' };
+        const result = await claimNextLead(uId, "CREDIT", userContext);
+        return res.status(200).json(result);
+    } catch (err) {
+        console.error("Credit Claim Next Lead Error:", err);
+        return res.status(err.status || 500).json({
+            status: "error",
+            message: err.message || "Failed to claim next lead in Credit queue"
+        });
+    }
+};
+exports.claimNextCreditLead = claimNextCreditLead;
+
+const reassignCreditLead = async (req, res) => {
+    try {
+        if (!req.user) {
+            return res.status(401).json({ status: "error", message: "Unauthorized - Authentication required" });
+        }
+        const { leadId, toUserId, reason } = req.body;
+        if (!leadId || !toUserId) {
+            return res.status(400).json({ status: "error", message: "leadId and toUserId are required" });
+        }
+        const userContext = req.user;
+        const result = await reassignLead(leadId, toUserId, "CREDIT", userContext, reason);
+        return res.status(200).json(result);
+    } catch (err) {
+        console.error("Credit Reassign Lead Error:", err);
+        return res.status(500).json({ status: "error", message: err.message });
+    }
+};
+exports.reassignCreditLead = reassignCreditLead;
+
+const bulkReassignCreditLeads = async (req, res) => {
+    try {
+        if (!req.user) {
+            return res.status(401).json({ status: "error", message: "Unauthorized - Authentication required" });
+        }
+        const { leadIds, toUserId, reason } = req.body;
+        if (!leadIds || !Array.isArray(leadIds) || !toUserId) {
+            return res.status(400).json({ status: "error", message: "leadIds array and toUserId are required" });
+        }
+        const userContext = req.user;
+        const result = await bulkReassignLeads(leadIds, toUserId, "CREDIT", userContext, reason);
+        return res.status(200).json(result);
+    } catch (err) {
+        console.error("Credit Bulk Reassign Error:", err);
+        return res.status(500).json({ status: "error", message: err.message });
+    }
+};
+exports.bulkReassignCreditLeads = bulkReassignCreditLeads;
+
+const listCreditUnderwriters = async (req, res) => {
+    try {
+        const underwriters = await getOfficersWithWorkload("CREDIT");
+        return res.status(200).json({ status: "success", count: underwriters.length, underwriters, data: underwriters });
+    } catch (err) {
+        console.error("List Underwriters Error:", err);
+        return res.status(500).json({ status: "error", message: err.message });
+    }
+};
+exports.listCreditUnderwriters = listCreditUnderwriters;
+
+const getCreditAssignmentHistory = async (req, res) => {
+    try {
+        const leadId = req.params.leadId || req.params.id;
+        const history = await getAssignmentHistory(leadId);
+        return res.status(200).json({ status: "success", count: history.length, history, data: history });
+    } catch (err) {
+        console.error("Get Credit Assignment History Error:", err);
+        return res.status(500).json({ status: "error", message: err.message });
+    }
+};
+exports.getCreditAssignmentHistory = getCreditAssignmentHistory;
+
+/**
+ * Fetch previous loans and repayment track record for reloan / repeat customer
+ */
+const getCustomerReloanHistory = async (req, res) => {
+    try {
+        const leadId = req.params.leadId || req.params.id;
+        const lead = await (0, exports.resolveLeadContext)(leadId);
+        if (!lead) {
+            return res.status(404).json({ status: "error", message: "Lead not found" });
+        }
+
+        const [lRows] = await db_1.default.query(
+            `SELECT mobile, name, email, is_reloan, reloan_cycle, loan_purpose FROM leads WHERE id = ? OR lead_number = ? LIMIT 1`,
+            [lead.id || lead.applicationId, lead.leadId || leadId]
+        );
+        const lData = lRows[0] || {};
+        const mobile = lData.mobile || lead.mobile || '';
+        const name = lData.name || lead.name || '';
+        const email = lData.email || lead.email || '';
+
+        let previousLoans = [];
+        const currentLoanId = String(lead.loan_id || lData.loan_id || '').trim();
+        const currentLeadNumber = String(lead.leadId || lead.lead_number || lData.lead_number || '').trim();
+        const currentAppId = String(lead.applicationId || lead.id || '').trim();
+        const excludedIds = [
+            currentLoanId,
+            currentLeadNumber,
+            `LN-${currentAppId}`,
+            `LN-${currentLeadNumber}`,
+            `LN-LEAD-${currentAppId}`,
+            `LN-LEAD-${currentLeadNumber}`,
+            currentAppId
+        ].filter(Boolean);
+
+        try {
+            const [laRows] = await db_1.default.query(`
+                SELECT 
+                    id AS loan_id,
+                    borrower,
+                    phone,
+                    principal,
+                    total_repayable,
+                    total_paid,
+                    disbursed_on,
+                    due_date,
+                    status,
+                    bank_utr,
+                    created_at,
+                    updated_at,
+                    CASE 
+                        WHEN status = 'Closed' AND updated_at <= due_date THEN 'PAID_EARLY'
+                        WHEN status = 'Closed' THEN 'PAID_ON_TIME'
+                        ELSE status
+                    END AS repayment_performance
+                FROM loan_accounts
+                WHERE (phone = ? OR (email = ? AND email != '') OR borrower = ?)
+                  AND id NOT IN (?, ?, ?, ?, ?, ?, ?)
+                ORDER BY created_at DESC
+            `, [
+                mobile, 
+                email, 
+                name,
+                ...excludedIds.slice(0, 7),
+                ...Array(Math.max(0, 7 - excludedIds.length)).fill('__NONE__')
+            ]);
+            previousLoans = Array.isArray(laRows) ? laRows : [];
+        } catch (e) {
+            console.warn('[getCustomerReloanHistory loan_accounts warning]:', e.message);
+        }
+
+        if (lead.userId) {
+            try {
+                const currentLeadNumId = Number(lead.id || lead.applicationId) || 0;
+                const [lnRows] = await db_1.default.query(`
+                    SELECT 
+                        id,
+                        loan_account_number AS loan_id,
+                        principal_amount AS principal,
+                        total_payable AS total_repayable,
+                        disbursement_date AS disbursed_on,
+                        maturity_date AS due_date,
+                        status,
+                        created_at,
+                        updated_at
+                    FROM loans
+                    WHERE user_id = ? AND lead_id != ? AND loan_account_number NOT IN (?, ?, ?, ?, ?, ?, ?)
+                    ORDER BY id DESC
+                `, [
+                    lead.userId, 
+                    currentLeadNumId,
+                    ...excludedIds.slice(0, 7),
+                    ...Array(Math.max(0, 7 - excludedIds.length)).fill('__NONE__')
+                ]);
+                if (Array.isArray(lnRows)) {
+                    for (const r of lnRows) {
+                        if (!previousLoans.some(p => p.loan_id === r.loan_id)) {
+                            previousLoans.push({
+                                ...r,
+                                total_paid: r.total_repayable,
+                                repayment_performance: r.status === 'CLOSED' ? 'PAID_ON_TIME' : r.status
+                            });
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
+        const isReloanLead = Boolean(
+            lData.is_reloan === 1 || lData.is_reloan === true ||
+            (lData.reloan_cycle && Number(lData.reloan_cycle) >= 1) ||
+            String(lData.loan_purpose || '').toLowerCase().includes('re-loan') ||
+            String(lData.loan_purpose || '').toLowerCase().includes('reloan')
+        );
+
+        const cycleCandidate = lData.reloan_cycle || (purposeMatch ? `R${purposeMatch[1]}` : (previousLoans.length > 0 ? `R${previousLoans.length}` : 'R1'));
+        const cleanCycleStr = String(cycleCandidate).trim();
+        const reloanCycle = isReloanLead ? (cleanCycleStr.toUpperCase().startsWith('R') ? cleanCycleStr.toUpperCase() : `R${cleanCycleStr}`) : null;
+
+        const latestLoan = previousLoans[0];
+        const previousPrincipal = (isReloanLead && latestLoan) ? Number(latestLoan.principal || 0) : 0;
+        const currentAppliedAmount = Number(lData.requested_amount || lead.loanAmount || lead.requestedAmount || 0);
+
+        return res.status(200).json({
+            status: "success",
+            data: {
+                isReloan: isReloanLead,
+                is_reloan: isReloanLead,
+                reloanCycle: isReloanLead ? reloanCycle : null,
+                reloanBadge: isReloanLead ? `${reloanCycle} Re-Loan` : null,
+                previousLoanAmount: previousPrincipal,
+                previousPrincipal,
+                reloanSuggestedAmount: isReloanLead ? currentAppliedAmount : null,
+                completedLoansCount: previousLoans.filter(l => l.status === 'Closed' || l.status === 'CLOSED').length,
+                previousLoans: isReloanLead ? previousLoans : []
+            }
+        });
+    } catch (err) {
+        console.error("Get Customer Reloan History Error:", err);
+        return res.status(500).json({ status: "error", message: err.message });
+    }
+};
+exports.getCustomerReloanHistory = getCustomerReloanHistory;
+
+

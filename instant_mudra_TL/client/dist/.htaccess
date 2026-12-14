@@ -1,0 +1,54 @@
+# ==============================================================================
+# Friendly Salary Team Leader (TL) Panel - cPanel Subdirectory (/tl/) .htaccess
+# Domain: friendlysalary.com/tl
+# ==============================================================================
+
+Options -Indexes +FollowSymLinks
+DirectoryIndex index.html
+
+# Correct MIME Types for Modern ES Modules and CSS
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+  AddType image/svg+xml .svg
+  AddType image/png .png
+  AddType image/jpeg .jpg .jpeg
+  AddType image/webp .webp
+  AddType application/json .json
+  AddType font/woff2 .woff2
+  AddType font/woff .woff
+</IfModule>
+
+# Security Headers
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set X-XSS-Protection "1; mode=block"
+  Header set X-Frame-Options "SAMEORIGIN"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Browser Caching for Production Assets
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType text/css "access plus 1 year"
+  ExpiresByType image/svg+xml "access plus 1 month"
+  ExpiresByType image/png "access plus 1 month"
+  ExpiresByType image/jpeg "access plus 1 month"
+  ExpiresByType font/woff2 "access plus 1 year"
+</IfModule>
+
+# SPA Routing: Fall back all client-side routes to /tl/index.html
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /tl/
+
+  # If physical file or folder exists, serve directly
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # All other routes rewrite to index.html inside /tl/
+  RewriteRule ^ index.html [L]
+</IfModule>

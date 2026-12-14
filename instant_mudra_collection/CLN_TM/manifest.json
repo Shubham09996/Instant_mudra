@@ -1,0 +1,25 @@
+{
+  "name": "Friendly Salary - Collection Team Panel",
+  "short_name": "CLN Team",
+  "description": "Streamline loan collection processes with a user-friendly CRM designed for short-term payday loans.",
+  "start_url": "./?pwa=1",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Friendly Salary - Collection Team Leader Panel</title>
+    <meta name="description" content="Streamline loan collection processes with a user-friendly CRM designed for short-term payday loans, enhancing efficiency for lenders and improving customer management." />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="shortcut icon" href="./favicon.ico" />
+    <link rel="apple-touch-icon" href="./favicon.png" />
+    <link rel="manifest" href="./manifest.json" />
+    <meta name="theme-color" content="#0d9488" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Collection Team Leader" />
+    
+    <script src="./config.js"></script>
+    <!-- 6. FRONTEND API CLIENT SYNCHRONIZATION & ZERO-TRUST AUTH INTERCEPTOR -->
+    <script>
+    (function() {
+      const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || 
+                               window.navigator.standalone === true || 
+                               new URLSearchParams(window.location.search).has('pwa') ||
+                               window.location.search.includes('pwa=1');
+
+      const isPwaSessionActive = sessionStorage.getItem('cln_pwa_session_active') === 'true' && 
+                                 !!(sessionStorage.getItem('friendly_salary_tl_auth_token') || sessionStorage.getItem('clntl_token'));
+
+      // If PWA standalone desktop/mobile app is launched fresh without active sessionStorage,
+      // strictly wipe persistent storage so the app always displays the Login Screen first for authorization.
+      if (isStandaloneMode && !isPwaSessionActive) {
+        try {
+          sessionStorage.clear();
+          localStorage.removeItem('clntl_token');
+          localStorage.removeItem('collection_tl_token');
+          localStorage.removeItem('friendly_salary_tl_auth_token');
+          localStorage.removeItem('friendly_salary_tl_auth_user');
+          localStorage.removeItem('token');
+          localStorage.removeItem('auth_token');
+          localStorage.removeItem('clntl_user');
+          localStorage.removeItem('user');
+          localStorage.removeItem('clntl_authenticated');
+        } catch(_) {}
+      }
+
+
+      // 1. Session Token Extraction & Storage Helper
+      function getAuthToken() {
+        const isPwa = window.matchMedia('(display-mode: standalone)').matches || 
+                      window.navigator.standalone === true || 
+                      new URLSearchParams(window.location.search).has('pwa') ||
+                      window.location.search.includes('pwa=1');
+
+        if (isPwa) {
+          return sessionStorage.getItem('clntl_token') || 
+                 sessionStorage.getItem('collection_tl_token') || 
+                 sessionStorage.getItem('friendly_salary_tl_auth_token') || 
+                 sessionStorage.getItem('token') || 
+                 '';
+        }
+
+        return sessionStorage.getItem('clntl_token') || 
+               sessionStorage.getItem('collection_tl_token') || 
+               sessionStorage.getItem('friendly_salary_tl_auth_token') || 
+               sessionStorage.getItem('token') || 
+               localStorage.getItem('clntl_token') ||
+               localStorage.getItem('collection_tl_token') ||
+               localStorage.getItem('friendly_salary_tl_auth_token') ||
+               localStorage.getItem('token') ||
+               '';
+      }
+
+      window.getAuthToken = getAuthToken;
+      window.getHeaders = function(customHeaders = {}) {
+        const token = getAuthToken();
+        const headers = Object.assign({
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'x-panel-type': 'tl',
+        }, customHeaders);
+        if (token) {
+          headers['Authorization'] = 'Bearer ' + token;
+        }
+        return headers;
+      };
+
+      // A. ZERO-TRUST DOCUMENT TRIGGER HELPER (openSecureExternalViewer)
+      function openSecureExternalViewer(docOrUrl, docName, fileName, defaultPassword) {
+        let docObj = {};
+        if (typeof docOrUrl === 'object' && docOrUrl !== null) {
+          const dName = docOrUrl.name || docOrUrl.docType || docName || 'Document File';
+          const fName = docOrUrl.fileName || fileName || (docOrUrl.url ? String(docOrUrl.url).split('/').pop().split('?')[0] : 'document.pdf');
+          const ext = fName.includes('.') ? fName.split('.').pop().toUpperCase() : 'PDF';
+          docObj = {
+            id: docOrUrl.id || ('doc_' + Date.now()),
+            name: dName,
+            url: docOrUrl.url || docOrUrl.fileUrl || docOrUrl.downloadUrl || docOrUrl.filePath || '',
+            fileName: fName,
+            fileFormat: (docOrUrl.fileFormat || ext).toUpperCase(),
+            defaultPassword: docOrUrl.defaultPassword || docOrUrl.filePassword || defaultPassword || null,
+            expiresAt: Date.now() + 20 * 60 * 1000 // 20-minute expiration timestamp
+          };
+        } else {
+          const urlStr = String(docOrUrl || '');
+          const cleanFileName = fileName || (urlStr ? urlStr.split('/').pop().split('?')[0] : 'document.pdf') || 'document.pdf';
+          const ext = cleanFileName.includes('.') ? cleanFileName.split('.').pop().toUpperCase() : 'PDF';
+          docObj = {
+            id: 'doc_' + Date.now(),
+            name: docName || cleanFileName,
+            url: urlStr,
+            fileName: cleanFileName,
+            fileFormat: ext,
+            defaultPassword: defaultPassword || null,
+            expiresAt: Date.now() + 20 * 60 * 1000
+          };
+        }
+
+        // Generate 32-character cryptographic random hex ticket using crypto.getRandomValues()
+        const randomBytes = new Uint8Array(16);
+        (window.crypto || window.msCrypto).getRandomValues(randomBytes);
+        const randomTicket = Array.from(randomBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+
+        // Generate random salt for address bar randomization
+        const saltBytes = new Uint8Array(8);
+        (window.crypto || window.msCrypto).getRandomValues(saltBytes);
+        const randomSalt = Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+
+        // Store document payload in both sessionStorage and localStorage under gp_doc_vault_${randomTicket}
+        const storageKey = `gp_doc_vault_${randomTicket}`;
+        const payloadStr = JSON.stringify(docObj);
+        try {
+          sessionStorage.setItem(storageKey, payloadStr);
+          localStorage.setItem(storageKey, payloadStr);
+        } catch (e) {
+          console.warn('Storage notice while saving document ticket:', e);
+        }
+
+        // Determine viewer path
+        let basePath = '';
+        const pathname = window.location.pathname;
+        if (pathname.includes('/CLN_TL')) basePath = '/CLN_TL';
+        else if (pathname.includes('/CLNMANAGEMENT')) basePath = '/CLNMANAGEMENT';
+        else if (pathname.includes('/CLN_TM')) basePath = '/CLN_TM';
+        else if (pathname.includes('/CLNTEAM')) basePath = '/CLNTEAM';
+        else if (pathname.includes('/CLT_MNGR')) basePath = '/CLT_MNGR';
+        else if (pathname.includes('/CLT_TM')) basePath = '/CLT_TM';
+
+        const viewerUrl = `${basePath}/document-preview?ref=${randomTicket}&s=${randomSalt}`;
+        window.open(viewerUrl, '_blank', 'noopener,noreferrer');
+      }
+
+      window.openSecureExternalViewer = openSecureExternalViewer;
+
+      // B. DEDICATED PREVIEW ROUTE INTERCEPTOR (/document-preview, /preview-doc, /view-document)
+      const pathname = window.location.pathname;
+      const isPreviewRoute = 
+        pathname.includes('/document-preview') || 
+        pathname.includes('/preview-doc') || 
+        pathname.includes('/view-document') ||
+        pathname.endsWith('/document-preview.html') ||
+        new URLSearchParams(window.location.search).has('ref');
+
+      if (isPreviewRoute) {
+        let previewHtmlUrl = './document-preview.html';
+        if (pathname.includes('/CLN_TL')) previewHtmlUrl = '/CLN_TL/document-preview.html';
+        else if (pathname.includes('/CLN_TM')) previewHtmlUrl = '/CLN_TM/document-preview.html';
+        else if (pathname.includes('/CLNMANAGEMENT')) previewHtmlUrl = '/CLNMANAGEMENT/document-preview.html';
+        else if (pathname.includes('/CLNTEAM')) previewHtmlUrl = '/CLNTEAM/document-preview.html';
+        else previewHtmlUrl = '/document-preview.html';
+
+        fetch(previewHtmlUrl + window.location.search)
+          .then(res => {
+            if (!res.ok) throw new Error('Preview template not found');
+            return res.text();
+          })
+          .then(html => {
+            document.open();
+            document.write(html);
+            document.close();
+          })
+          .catch(() => {
+            window.location.replace(previewHtmlUrl + window.location.search);
+          });
+        return;
+      }
+
+      try {
+        const urlParams = new URLSearchParams(window.location.search);
+        // Only process SSO handshake if token is explicitly passed in URL query parameters
+        let token = urlParams.get('clntl_token') || 
+                    urlParams.get('collection_tl_token') || 
+                    urlParams.get('friendly_salary_tl_auth_token') || 
+                    urlParams.get('token') || 
+                    urlParams.get('auth_token');
+
+        if (token) {
+          sessionStorage.setItem('clntl_token', token);
+          sessionStorage.setItem('collection_tl_token', token);
+          sessionStorage.setItem('clntl_authenticated', 'true');
+          sessionStorage.setItem('friendly_salary_tl_auth_token', token);
+          sessionStorage.setItem('token', token);
+          sessionStorage.setItem('cln_pwa_session_active', 'true');
+
+          let userStr = urlParams.get('clntl_user') || 
+                        urlParams.get('friendly_salary_tl_auth_user') || 
+                        urlParams.get('user');
+
+          if (!userStr && token.includes('.')) {
+            try {
+              const parts = token.split('.');
+              if (parts.length === 3) {
+                const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                const jsonStr = decodeURIComponent(atob(b64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+                const payload = JSON.parse(jsonStr);
+                if (payload && payload.id) {
+                  userStr = JSON.stringify({
+                    id: payload.id,
+                    name: payload.name || 'Staff User',
+                    email: payload.email || '',
+                    role: payload.role || 'Collection Team Leader',
+                    token: token
+                  });
+                }
+              }
+            } catch(e) {}
+          }
+
+          if (userStr) {
+            try {
+              let parsedUser = typeof userStr === 'string' && userStr.startsWith('{') ? JSON.parse(userStr) : userStr;
+              if (typeof parsedUser === 'object' && parsedUser) {
+                if (!parsedUser.role || parsedUser.role === 'COLLECTION_MANAGEMENT' || parsedUser.role === 'CLNMANAGEMENT') {
+                  parsedUser.role = 'Collection Team Leader';
+                }
+                userStr = JSON.stringify(parsedUser);
+              }
+            } catch(e) {}
+
+            sessionStorage.setItem('clntl_user', userStr);
+            sessionStorage.setItem('friendly_salary_tl_auth_user', userStr);
+            sessionStorage.setItem('user', userStr);
+          }
+
+          if (urlParams.has('clntl_token') || urlParams.has('collection_tl_token') || urlParams.has('friendly_salary_tl_auth_token') || urlParams.has('token') || urlParams.has('auth_token')) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+      } catch(err) {
+        console.warn('SSO Handshake notice:', err);
+      }
+
+      // 2. Global Fetch Interceptor: Automatically attaches Bearer token & handles 401
+      const originalFetch = window.fetch;
+      window.fetch = async function(resource, init = {}) {
+        const token = getAuthToken();
+        init = init || {};
+        
+        let headers = init.headers ? new Headers(init.headers) : new Headers();
+        if (token && !headers.has('Authorization')) {
+          headers.set('Authorization', 'Bearer ' + token);
+        }
+        if (!headers.has('x-panel-type')) {
+          headers.set('x-panel-type', 'manager');
+        }
+        init.headers = headers;
+
+        // Prefix relative backend paths with configured VITE_API_URL base for Vercel -> Render
+        if (typeof resource === 'string' && window.__COLLECTION_BASE__ && (resource.startsWith('/api/') || resource.startsWith('/customer_documents') || resource.startsWith('/customer_repayments') || resource.startsWith('/uploads'))) {
+          resource = window.__COLLECTION_BASE__ + resource;
+        }
+
+        // If resource is a string URL to customer_documents, customer_repayments, or uploads without token query, attach ?token=
+        if (typeof resource === 'string' && (resource.includes('/customer_documents') || resource.includes('/customer_repayments') || resource.includes('/uploads')) && !resource.includes('token=') && token) {
+          const sep = resource.includes('?') ? '&' : '?';
+          resource = resource + sep + 'token=' + encodeURIComponent(token);
+        }
+
+        try {
+          const response = await originalFetch(resource, init);
+
+          // 3. Global HTTP 401 Response Interceptor: strictly clears session and returns to login
+          if (response.status === 401) {
+            console.warn('Unauthorized API response (401). Clearing session.');
+            try {
+              sessionStorage.clear();
+              localStorage.removeItem('clntl_token');
+              localStorage.removeItem('collection_tl_token');
+              localStorage.removeItem('friendly_salary_tl_auth_token');
+              localStorage.removeItem('friendly_salary_tl_auth_user');
+              localStorage.removeItem('token');
+              localStorage.removeItem('clntl_user');
+              localStorage.removeItem('user');
+              localStorage.removeItem('clntl_authenticated');
+              localStorage.removeItem('cln_pwa_session_active');
+            } catch(_) {}
+
+            if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/AUTH')) {
+              window.location.reload();
+            }
+          }
+
+          return response;
+        } catch(fetchErr) {
+          throw fetchErr;
+        }
+      };
+
+      // 3. Smart Tab Visibility Polling Guard (halts background polling when tab is hidden)
+      window.useSmartPolling = function(callback, intervalMs = 20000, enabled = true) {
+        if (!enabled || intervalMs <= 0) return () => {};
+        const id = setInterval(() => {
+          if (!document.hidden) {
+            callback();
+          }
+        }, intervalMs);
+        const handleVisibility = () => {
+          if (!document.hidden) {
+            callback();
+          }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => {
+          clearInterval(id);
+          document.removeEventListener('visibilitychange', handleVisibility);
+        };
+      };
+    })();
+    </script>
+
+    <script src="./assets/waiver-module.js"></script>
+    <script src="./assets/collection-reminder.js"></script>
+    <script type="module" crossorigin src="./assets/index-tl.js?v=1795085567432"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-ZosCbxSh.css?v=1794903859408">
+  </head>
+
+  <body>
+    <div id="root"></div>
+
+    <!-- PWA Sleek Top-Right Install Button -->
+    <button id="pwa-top-install-btn" style="display: none; align-items: center; gap: 6px; padding: 5px 12px; font-size: 11px; font-weight: 600; border-radius: 8px; background: linear-gradient(135deg, #0d9488, #047857); color: #ffffff; border: 1px solid rgba(13, 148, 136, 0.4); box-shadow: 0 1px 3px rgba(13, 148, 136, 0.3); cursor: pointer; transition: all 0.2s ease; z-index: 99999; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: nowrap; height: 32px; box-sizing: border-box;" title="Install Desktop App">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      <span>Install App</span>
+    </button>
+
+    <!-- PWA Service Worker & Top-Right Button Placement -->
+    <script>
+      (function() {
+        if ('serviceWorker' in navigator) {
+          window.addEventListener('load', function() {
+            navigator.serviceWorker.register('./sw.js').then(function(reg) {
+              reg.update().catch(function() {});
+            }).catch(function(err) {
+              console.warn('SW registration:', err);
+            });
+          });
+        }
+
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || 
+                             window.navigator.standalone === true ||
+                             new URLSearchParams(window.location.search).has('pwa') ||
+                             window.location.search.includes('pwa=1');
+        const btn = document.getElementById('pwa-top-install-btn');
+        if (!btn || isStandalone) {
+          if (btn) btn.style.display = 'none';
+          return;
+        }
+
+        btn.addEventListener('mouseenter', function() {
+          this.style.background = '#0f766e';
+          this.style.transform = 'translateY(-1px)';
+        });
+        btn.addEventListener('mouseleave', function() {
+          this.style.background = 'linear-gradient(135deg, #0d9488, #047857)';
+          this.style.transform = 'translateY(0)';
+        });
+
+        let deferredPrompt = null;
+
+        function placeButton() {
+          if (isStandalone || btn.dataset.installed === 'true') {
+            btn.style.display = 'none';
+            return;
+          }
+
+          const signOutBtn = document.querySelector('button[title*="Sign Out"]');
+          const profileContainer = signOutBtn ? signOutBtn.closest('.border-l') : document.querySelector('.border-l');
+
+          if (profileContainer && profileContainer.parentNode) {
+            if (btn.nextElementSibling !== profileContainer || btn.parentNode !== profileContainer.parentNode) {
+              btn.style.position = 'static';
+              btn.style.marginRight = '6px';
+              profileContainer.parentNode.insertBefore(btn, profileContainer);
+            }
+          } else {
+            btn.style.position = 'fixed';
+            btn.style.top = '12px';
+            btn.style.right = '16px';
+            if (btn.parentNode !== document.body) {
+              document.body.appendChild(btn);
+            }
+          }
+          btn.style.display = 'inline-flex';
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          deferredPrompt = e;
+          placeButton();
+        });
+
+        // Initial check and placement
+        placeButton();
+
+        // Observe DOM for header rendering in React SPA
+        const observer = new MutationObserver(() => {
+          placeButton();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+
+        btn.addEventListener('click', async () => {
+          if (deferredPrompt) {
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+              btn.dataset.installed = 'true';
+              btn.style.display = 'none';
+            }
+            deferredPrompt = null;
+          } else {
+            alert('Desktop App install karne ke liye browser ke address bar (URL ke right side) me bane Install (⊕ ya ⬇) icon par click karein.');
+          }
+        });
+
+        window.addEventListener('appinstalled', () => {
+          btn.dataset.installed = 'true';
+          btn.style.display = 'none';
+          deferredPrompt = null;
+        });
+      })();
+    </script>
+  </body>
+</html>

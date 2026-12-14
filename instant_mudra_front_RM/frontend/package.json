@@ -1,0 +1,39 @@
+{
+  "name": "friendly-salary-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "nodemon",
+    "build:client": "esbuild src/index.jsx --bundle --outfile=build/dist/client/assets/user-portal.js --format=esm --jsx=automatic --minify"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@lottiefiles/dotlottie-react": "^0.19.16",
+    "@radix-ui/react-accordion": "^1.2.3",
+    "@radix-ui/react-dialog": "^1.1.6",
+    "@radix-ui/react-slider": "^1.2.3",
+    "@tanstack/history": "^1.139.1",
+    "@tanstack/react-query": "^5.67.1",
+    "@tanstack/react-router": "^1.139.1",
+    "@tanstack/router-core": "^1.139.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^13.2.0",
+    "h3": "^2.0.1-rc.29",
+    "h3-v2": "npm:h3@^2.0.1-rc.29",
+    "lucide-react": "^0.477.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "seroval": "^1.3.1",
+    "tailwind-merge": "^3.0.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "nodemon": "^3.1.14"
+  }
+}

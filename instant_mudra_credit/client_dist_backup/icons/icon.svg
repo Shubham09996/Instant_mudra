@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="fsGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D9488" />
+      <stop offset="100%" stop-color="#042F2E" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#042F2E" flood-opacity="0.35" />
+    </filter>
+  </defs>
+  
+  <!-- Base Squircle -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#fsGrad)" filter="url(#shadow)" />
+  
+  <!-- Subtle Border Accent -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="none" stroke="#5EEAD4" stroke-width="4" stroke-opacity="0.35" />
+  
+  <!-- Shield Emblem -->
+  <path d="M 256 95 L 375 138 C 375 265 256 325 256 325 C 256 325 137 265 137 138 Z" 
+        fill="#FFFFFF" fill-opacity="0.12" stroke="#5EEAD4" stroke-width="6" stroke-linejoin="round" />
+        
+  <!-- "FS" Brand Letters -->
+  <text x="256" y="235" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Plus Jakarta Sans', Roboto, Helvetica, Arial, sans-serif" 
+        font-size="110" font-weight="900" fill="#FFFFFF" text-anchor="middle" letter-spacing="-2">FS</text>
+        
+  <!-- CREDIT Badge Pill -->
+  <rect x="116" y="355" width="280" height="74" rx="37" fill="#042F2E" stroke="#2DD4BF" stroke-width="3" stroke-opacity="0.8" />
+  <text x="256" y="405" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Plus Jakarta Sans', Roboto, Helvetica, Arial, sans-serif" 
+        font-size="34" font-weight="900" fill="#5EEAD4" text-anchor="middle" letter-spacing="3">CREDIT</text>
+</svg>

@@ -1,0 +1,50 @@
+import mysql from 'mysql2/promise';
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.join(__dirname, '../../.env') });
+dotenv.config({ path: path.join(__dirname, '../.env') });
+dotenv.config({ path: path.join(__dirname, '.env') });
+dotenv.config();
+
+const rawPool = mysql.createPool({
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT || 3306),
+    user: process.env.DB_USER || 'u368199755_instantdemo',
+    password: process.env.DB_PASSWORD ?? '',
+    database: process.env.DB_NAME || 'u368199755_instantdemo',
+    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
+    timezone: 'Z',
+    waitForConnections: true,
+    connectionLimit: 10,
+    maxIdle: 10,
+    idleTimeout: 30000,
+    connectTimeout: 5000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+    queueLimit: 0,
+});
+
+const originalQuery = rawPool.query.bind(rawPool);
+rawPool.query = (async function (sql: any, values: any) {
+    try {
+        return await originalQuery(sql, values);
+    }
+    catch (err: any) {
+        const isTransientError = err &&
+            (err.code === 'ECONNRESET' ||
+                err.code === 'ETIMEDOUT' ||
+                err.code === 'PROTOCOL_CONNECTION_LOST' ||
+                err.code === 'ER_LOCK_DEADLOCK' ||
+                err.message?.includes('closed') ||
+                err.message?.includes('ECONNRESET') ||
+                err.message?.includes('ETIMEDOUT'));
+        if (isTransientError) {
+            console.warn(`[DB Retry] Retrying query after transient connection reset (${err.code || err.message})...`);
+            return await originalQuery(sql, values);
+        }
+        throw err;
+    }
+}) as any;
+
+export default rawPool;

@@ -1,0 +1,59 @@
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+PassengerAppRoot "/home/salary/public_html/credit.friendlysalary.site"
+PassengerBaseURI "/"
+PassengerNodejs "/home/salary/nodevenv/public_html/credit.friendlysalary.site/24/bin/node"
+PassengerAppType node
+PassengerStartupFile app.js
+# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
+
+# ==============================================================================
+# Friendly Salary Credit Panel Backend - Node.js Application Configuration
+# ==============================================================================
+
+# Disable static directory index so Apache passes requests to Node.js
+DirectoryIndex disabled
+
+# Enable Phusion Passenger fallback if mod_passenger is active
+<IfModule mod_passenger.c>
+    PassengerAppRoot "/home/salary/public_html/credit.friendlysalary.site"
+    PassengerBaseURI "/"
+    PassengerNodejs "/home/salary/nodevenv/public_html/credit.friendlysalary.site/24/bin/node"
+    PassengerAppType node
+    PassengerStartupFile app.js
+    PassengerEnabled on
+    PassengerFriendlyErrorPages on
+</IfModule>
+
+# Handle Preflight OPTIONS requests at Apache level if intercepted
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_METHOD} OPTIONS
+    RewriteRule ^(.*)$ - [R=204,L]
+</IfModule>
+
+# ------------------------------------------------------------------------------
+# Universal CORS Headers (Dynamic Origin Echo + Credentials Support)
+# ------------------------------------------------------------------------------
+<IfModule mod_headers.c>
+    # Match client Origin dynamically (e.g. https://friendlysalary.site, https://www.friendlysalary.site, localhost)
+    SetEnvIfNoCase Origin "https?://.*" CORS_ALLOW_ORIGIN=$0
+    Header always set Access-Control-Allow-Origin "%{CORS_ALLOW_ORIGIN}e" env=CORS_ALLOW_ORIGIN
+    Header always set Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD"
+    Header always set Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With, Accept, Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Cache-Control, Pragma, X-CSRF-Token"
+    Header always set Access-Control-Allow-Credentials "true"
+    Header always set Access-Control-Max-Age "86400"
+    Header always set Vary "Origin"
+</IfModule>
+
+# ------------------------------------------------------------------------------
+# Security: Deny direct access to sensitive configuration files
+# ------------------------------------------------------------------------------
+<FilesMatch "(\.env|\.git|package\.json|package-lock\.json)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

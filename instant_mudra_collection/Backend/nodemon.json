@@ -1,0 +1,15 @@
+{
+  "watch": ["src/"],
+  "ext": "js,json",
+  "ignore": [
+    "uploads/*",
+    "customer_repayments/*",
+    "customer_reapyments/*",
+    "customer_documents/*",
+    "node_modules/*",
+    ".git/*",
+    "scripts/*",
+    "*.log"
+  ],
+  "delay": "1000"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "friendly-salary-fcu-panel-client",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Friendly Salary FCU Panel static frontend deployment package",
+  "scripts": {
+    "start": "echo Static frontend: upload this directory to cPanel public_html"
+  }
+}
