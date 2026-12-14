@@ -45,7 +45,8 @@ function CustomerPublicRedirect() {
   const location = useLocation();
 
   useEffect(() => {
-    const backendBase = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '');
+    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    const backendBase = (import.meta.env.VITE_BACKEND_URL || (isLocal ? 'http://localhost:5001' : 'https://instant-mudra-4.onrender.com')).replace(/\/+$/, '');
     let path = location.pathname;
     if (path.startsWith('/sanction/')) {
       path = path.replace('/sanction/', '/');

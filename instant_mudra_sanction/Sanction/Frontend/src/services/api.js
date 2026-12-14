@@ -2,7 +2,7 @@
 export const BACKEND_URL = (
   typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
     ? (import.meta.env.VITE_BACKEND_URL && import.meta.env.VITE_BACKEND_URL.includes('localhost') ? '' : (import.meta.env.VITE_BACKEND_URL || ''))
-    : (import.meta.env.VITE_BACKEND_URL || '')
+    : (import.meta.env.VITE_BACKEND_URL || 'https://instant-mudra-4.onrender.com')
 ).replace(/\/+$/, '');
 
 export const API_BASE = `${BACKEND_URL}/api`;
