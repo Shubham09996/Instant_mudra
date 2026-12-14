@@ -1,0 +1,620 @@
+/* ==============================================================================
+   Instant Mudra Brand Design System & UX Enhancement Stylesheet
+   Theme: Instant Mudra Next-Level Luxury Fintech (Deep Emerald / Teal)
+   ============================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500;600;700&display=swap');
+
+:root {
+  /* Core Instant Mudra Luxury Fintech Palette */
+  --fs-teal: #0d9488;              /* Brand Teal */
+  --fs-teal-hover: #0f766e;        /* Deep Teal Hover */
+  --fs-teal-dark: #115e59;         /* Forest Teal */
+  --fs-emerald: #047857;           /* Vibrant Emerald Accent */
+  --fs-emerald-dark: #065f46;      /* Rich Deep Emerald */
+  --fs-dark-forest: #042f2e;       /* Luxury Dark Forest */
+  --fs-dark-forest-deep: #022c22;  /* Deepest Forest Night */
+  
+  /* Mint / Ice Tints */
+  --fs-mint-tint: #f0fdfa;         /* Clean Mint Tint */
+  --fs-mint-border: #ccfbf1;       /* Mint Border */
+  --fs-ice-tint: #e6fffa;          /* Soft Ice Mint */
+  
+  /* Semantic Tokens */
+  --primary: #0d9488 !important;
+  --primary-foreground: #ffffff !important;
+  --ring: #0d9488 !important;
+  --accent: #f0fdfa !important;
+  --accent-foreground: #0f766e !important;
+  --sidebar-primary: #0d9488 !important;
+  --sidebar-ring: #0d9488 !important;
+  --chart-1: #0d9488 !important;
+
+  /* Backward Compatibility Tokens for legacy CSS variables */
+  --fl-rose: #0d9488 !important;
+  --fl-magenta: #0d9488 !important;
+  --fl-plum: #047857 !important;
+  --fl-orchid: #0f766e !important;
+  --fl-deep: #042f2e !important;
+  --fl-primary: #0d9488 !important;
+  --fl-primary-hover: #0f766e !important;
+  --fl-primary-light: #f0fdfa !important;
+  --fl-primary-border: rgba(13, 148, 136, 0.25) !important;
+  --fl-primary-glow: rgba(13, 148, 136, 0.35) !important;
+
+  /* Signature Luxury Fintech Gradients */
+  --fl-gradient: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  --fl-gradient-hover: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  --fl-gradient-soft: linear-gradient(135deg, rgba(13, 148, 136, 0.08) 0%, rgba(4, 120, 87, 0.08) 100%) !important;
+  --fs-gradient-brand: linear-gradient(135deg, #0d9488 0%, #047857 50%, #042f2e 100%) !important;
+  --fs-gradient-header: linear-gradient(135deg, #042f2e 0%, #064e3b 50%, #022c22 100%) !important;
+
+  /* Shadows */
+  --shadow-brand: 0 6px 18px 0 rgba(13, 148, 136, 0.35) !important;
+  --shadow-card: 0 4px 20px -10px rgba(4, 47, 46, 0.06) !important;
+}
+
+/* ==============================================================================
+   Text Selection & Focus Controls
+   ============================================================================== */
+::selection, *::selection {
+  background-color: rgba(13, 148, 136, 0.25) !important;
+  color: #0f766e !important;
+}
+
+*:focus-visible,
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none !important;
+  border-color: #0d9488 !important;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.2) !important;
+}
+
+/* ==============================================================================
+   1. Enterprise Full-Width Dashboard Container & Atmosphere
+   ============================================================================== */
+.max-w-5xl {
+  max-width: 1560px !important;
+  width: 100% !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-left: clamp(1rem, 2.5vw, 2.5rem) !important;
+  padding-right: clamp(1rem, 2.5vw, 2.5rem) !important;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  background-color: #f8fafc !important;
+  background-image: 
+    radial-gradient(circle at 0% 0%, rgba(13, 148, 136, 0.07), transparent 35%),
+    radial-gradient(circle at 100% 0%, rgba(4, 120, 87, 0.07), transparent 30%),
+    radial-gradient(circle at 50% 100%, rgba(4, 47, 46, 0.04), transparent 40%) !important;
+  background-attachment: fixed !important;
+  color: #0f172a !important;
+}
+
+:root[class~="dark"] body {
+  background-color: #042f2e !important;
+  background-image: 
+    radial-gradient(circle at 0% 0%, rgba(13, 148, 136, 0.14), transparent 40%),
+    radial-gradient(circle at 100% 0%, rgba(4, 120, 87, 0.12), transparent 35%) !important;
+  color: #f1f5f9 !important;
+}
+
+/* ==============================================================================
+   2. Modern Brand Header & Logo
+   ============================================================================== */
+header {
+  background: rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85) !important;
+  box-shadow: 0 4px 20px -8px rgba(4, 47, 46, 0.06) !important;
+}
+
+:root[class~="dark"] header {
+  background: rgba(4, 47, 46, 0.95) !important;
+  border-bottom-color: rgba(13, 148, 136, 0.3) !important;
+}
+
+/* Header Logo Image */
+header img[alt*="Logo"],
+header img[alt*="Instant Mudra"] {
+  border-radius: 10px !important;
+  border: 1.5px solid rgba(13, 148, 136, 0.25) !important;
+  box-shadow: 0 2px 10px rgba(13, 148, 136, 0.18) !important;
+  background-color: #ffffff !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+header img[alt*="Logo"]:hover,
+header img[alt*="Instant Mudra"]:hover {
+  transform: scale(1.04) !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35) !important;
+}
+
+/* Brand Wordmark */
+header span[style*="Roboto Slab"],
+header .font-bold.text-foreground {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 50%, #042f2e 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.025em !important;
+}
+
+/* Accounting CRM Tag */
+header .text-primary.bg-primary\/10 {
+  background: rgba(13, 148, 136, 0.08) !important;
+  color: #0d9488 !important;
+  border: 1px solid rgba(13, 148, 136, 0.25) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+}
+
+/* Install App Button */
+header button[title*="Install"] {
+  background: rgba(13, 148, 136, 0.08) !important;
+  color: #0d9488 !important;
+  border: 1px solid rgba(13, 148, 136, 0.25) !important;
+  border-radius: 8px !important;
+  transition: all 0.2s ease !important;
+}
+header button[title*="Install"]:hover {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 3px 10px rgba(13, 148, 136, 0.35) !important;
+}
+
+/* User Avatar Initials Circle */
+header .rounded-full.bg-emerald-500\/10 {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  border: 2px solid rgba(255, 255, 255, 0.6) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.3) !important;
+  font-weight: 700 !important;
+}
+
+/* ==============================================================================
+   3. Top Navigation Tabs
+   ============================================================================== */
+nav.overflow-x-auto {
+  background: rgba(241, 245, 249, 0.8) !important;
+  padding: 5px !important;
+  border-radius: 14px !important;
+  border: 1px solid rgba(226, 232, 240, 0.9) !important;
+  gap: 4px !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+}
+
+:root[class~="dark"] nav.overflow-x-auto {
+  background: rgba(4, 47, 46, 0.7) !important;
+  border-color: rgba(13, 148, 136, 0.3) !important;
+}
+
+nav button {
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  font-size: 13.5px !important;
+  padding: 8px 16px !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+/* Active Nav Button: Instant Mudra Teal-Emerald Gradient */
+nav button.bg-primary {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  transform: translateY(-0.5px) !important;
+}
+
+/* Inactive Nav Button Hover */
+nav button:not(.bg-primary):hover {
+  background: rgba(13, 148, 136, 0.08) !important;
+  color: #0d9488 !important;
+  transform: translateY(-0.5px) !important;
+}
+
+/* ==============================================================================
+   4. Table Design & UX Refinements
+   ============================================================================== */
+table {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+}
+
+table thead tr {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
+  border-bottom: 2px solid #e2e8f0 !important;
+}
+:root[class~="dark"] table thead tr {
+  background: #022c22 !important;
+  border-bottom-color: #115e59 !important;
+}
+
+table th {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  color: #475569 !important;
+  padding: 12px 14px !important;
+  white-space: nowrap !important;
+  text-transform: uppercase !important;
+}
+:root[class~="dark"] table th {
+  color: #ccfbf1 !important;
+}
+
+table tbody tr {
+  transition: background-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+table tbody tr:hover {
+  background-color: rgba(13, 148, 136, 0.04) !important;
+}
+
+table td {
+  padding: 13px 14px !important;
+  vertical-align: middle !important;
+}
+
+/* Column 1: Borrower & Lead */
+table td:first-child {
+  min-width: 220px !important;
+  white-space: nowrap !important;
+}
+table td:first-child .font-semibold {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  letter-spacing: -0.01em !important;
+}
+:root[class~="dark"] table td:first-child .font-semibold {
+  color: #f8fafc !important;
+}
+table td:first-child .font-mono {
+  white-space: nowrap !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  margin-top: 2px !important;
+}
+table td:first-child .font-mono .text-primary {
+  color: #0d9488 !important;
+  font-weight: 600 !important;
+  background: rgba(13, 148, 136, 0.08) !important;
+  padding: 1px 6px !important;
+  border-radius: 4px !important;
+}
+
+/* Financial Figures */
+table td.font-mono {
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: -0.01em !important;
+}
+
+/* Bank Details Column */
+table td .font-medium.text-foreground {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+table td .font-mono.text-muted-foreground {
+  font-size: 11px !important;
+  margin-top: 1px !important;
+}
+
+/* ==============================================================================
+   5. Actions Column & Disbursal Actions
+   ============================================================================== */
+table td:last-child {
+  white-space: nowrap !important;
+  min-width: 280px !important;
+  text-align: right !important;
+}
+
+table td:last-child > div.flex,
+table td:last-child .flex.items-center.justify-end {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+}
+
+/* Action Buttons */
+
+/* ==============================================================================
+   6. Table Pay Button (Juspay)
+   ============================================================================== */
+.jp-table-pay-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  padding: 4.5px 11px !important;
+  border-radius: 7px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  margin: 0 !important;
+}
+
+/* Unlocked Pay Button: Instant Mudra Gradient */
+.jp-pay-btn-unlocked {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+}
+.jp-pay-btn-unlocked:hover {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  transform: translateY(-1px) scale(1.02) !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.45) !important;
+}
+.jp-pay-btn-unlocked:active {
+  transform: translateY(0) scale(0.98) !important;
+}
+
+/* Locked Pay Button: Soft Frosted Outline */
+.jp-pay-btn-locked {
+  background: rgba(13, 148, 136, 0.05) !important;
+  color: #0f766e !important;
+  border: 1px dashed rgba(13, 148, 136, 0.3) !important;
+}
+:root[class~="dark"] .jp-pay-btn-locked {
+  background: rgba(13, 148, 136, 0.15) !important;
+  color: #5eead4 !important;
+  border-color: rgba(13, 148, 136, 0.4) !important;
+}
+.jp-pay-btn-locked:hover {
+  background: rgba(13, 148, 136, 0.1) !important;
+  border-color: #0d9488 !important;
+  border-style: solid !important;
+  color: #0d9488 !important;
+  transform: translateY(-0.5px) !important;
+}
+
+/* UTR Action Button & General Primary Buttons */
+table td button.bg-primary,
+button.bg-primary {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  border-radius: 7px !important;
+  padding: 4.5px 11px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+table td button.bg-primary:hover,
+button.bg-primary:hover {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  transform: translateY(-1px) scale(1.02) !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.45) !important;
+}
+
+/* View Breakdown Info Button (i) */
+table td button[title*="Breakdown"] {
+  border: 1px solid rgba(203, 213, 225, 0.7) !important;
+  border-radius: 7px !important;
+  padding: 4px 6px !important;
+  transition: all 0.15s ease !important;
+}
+table td button[title*="Breakdown"]:hover {
+  background: rgba(13, 148, 136, 0.08) !important;
+  border-color: rgba(13, 148, 136, 0.3) !important;
+  color: #0d9488 !important;
+}
+
+/* ==============================================================================
+   7. Quick Floating Launchers & Global Modals
+   ============================================================================== */
+.jp-quick-launcher {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  box-shadow: 0 4px 16px rgba(13, 148, 136, 0.35) !important;
+}
+.jp-quick-launcher:hover {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  box-shadow: 0 6px 22px rgba(13, 148, 136, 0.45) !important;
+}
+
+.lms-quick-launcher {
+  background: linear-gradient(135deg, #042f2e 0%, #065f46 100%) !important;
+  box-shadow: 0 4px 16px rgba(4, 47, 46, 0.35) !important;
+}
+.lms-quick-launcher:hover {
+  background: linear-gradient(135deg, #064e3b 0%, #047857 100%) !important;
+  box-shadow: 0 6px 22px rgba(4, 47, 46, 0.45) !important;
+}
+
+/* Juspay Disburse Card Button in Mobile / Responsive Card View */
+.jp-disburse-card-btn {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35) !important;
+}
+.jp-disburse-card-btn:hover {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  box-shadow: 0 6px 20px rgba(13, 148, 136, 0.45) !important;
+}
+
+/* Primary Form Submit Button in Modals */
+.jp-submit-btn,
+.lms-submit-btn {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+.jp-submit-btn:hover,
+.lms-submit-btn:hover {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  box-shadow: 0 6px 20px rgba(13, 148, 136, 0.45) !important;
+}
+
+/* Disbursal & Juspay Pay Action Buttons */
+.bg-emerald-600,
+button.bg-emerald-600,
+a.bg-emerald-600,
+.jp-companion-pay-btn {
+  background-color: #0d9488 !important;
+  background-image: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.35) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.2) !important;
+  cursor: pointer !important;
+}
+
+.bg-emerald-600:hover,
+button.bg-emerald-600:hover,
+a.bg-emerald-600:hover,
+.hover\:bg-emerald-700:hover,
+button.hover\:bg-emerald-700:hover,
+.jp-companion-pay-btn:hover {
+  background-color: #0f766e !important;
+  background-image: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.45) !important;
+  transform: translateY(-1px) !important;
+}
+
+.bg-emerald-700,
+button.bg-emerald-700 {
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+}
+
+button.bg-emerald-600 span,
+button.bg-emerald-600 svg,
+.jp-companion-pay-btn span,
+.jp-companion-pay-btn svg {
+  color: #ffffff !important;
+}
+
+/* ==============================================================================
+   8. Instant Mudra Hero Dashboard Banners & Summary Cards
+   - Deep Luxury Forest / Emerald Fintech Gradient
+   ============================================================================== */
+.fundlelo-hero-banner,
+.friendly-salary-hero-banner,
+.bg-gradient-to-br.from-emerald-900,
+div[class*="from-emerald-900"],
+div[class*="via-emerald-950"] {
+  background: linear-gradient(135deg, #042f2e 0%, #064e3b 50%, #022c22 100%) !important;
+  border: 1px solid rgba(13, 148, 136, 0.35) !important;
+  box-shadow: 0 20px 50px rgba(4, 47, 46, 0.3) !important;
+}
+
+/* Hero Banner Stat Cards Glassmorphic Depth */
+.fundlelo-hero-banner .bg-white\/5,
+.friendly-salary-hero-banner .bg-white\/5,
+div[class*="from-emerald-900"] .bg-white\/5 {
+  background: rgba(255, 255, 255, 0.05) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  border: 1px solid rgba(13, 148, 136, 0.2) !important;
+  border-radius: 12px !important;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.fundlelo-hero-banner .bg-white\/5:hover,
+.friendly-salary-hero-banner .bg-white\/5:hover,
+div[class*="from-emerald-900"] .bg-white\/5:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(13, 148, 136, 0.45) !important;
+  box-shadow: 0 8px 24px rgba(13, 148, 136, 0.25) !important;
+}
+
+/* Badge in Hero Banner */
+.fundlelo-hero-banner .bg-emerald-500\/20,
+.friendly-salary-hero-banner .bg-emerald-500\/20,
+div[class*="from-emerald-900"] .bg-emerald-500\/20 {
+  background: rgba(13, 148, 136, 0.16) !important;
+  border-color: rgba(13, 148, 136, 0.35) !important;
+  color: #2dd4bf !important;
+}
+
+/* Disbursal Batch & Export Action Buttons in Hero Banner */
+.fundlelo-hero-banner button.bg-emerald-500,
+.fundlelo-hero-banner a.bg-emerald-500,
+.friendly-salary-hero-banner button.bg-emerald-500,
+.friendly-salary-hero-banner a.bg-emerald-500,
+div[class*="from-emerald-900"] button.bg-emerald-500,
+div[class*="from-emerald-900"] a.bg-emerald-500 {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+
+.fundlelo-hero-banner button.bg-emerald-500:hover,
+.fundlelo-hero-banner a.bg-emerald-500:hover,
+.friendly-salary-hero-banner button.bg-emerald-500:hover,
+.friendly-salary-hero-banner a.bg-emerald-500:hover,
+div[class*="from-emerald-900"] button.bg-emerald-500:hover,
+div[class*="from-emerald-900"] a.bg-emerald-500:hover {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  box-shadow: 0 6px 20px rgba(13, 148, 136, 0.45) !important;
+}
+
+/* ==============================================================================
+   9. Cards, Stats & Metrics Styling
+   ============================================================================== */
+.bg-card,
+.bg-white.rounded-2xl {
+  background-color: #ffffff !important;
+  border-radius: 1rem !important;
+  border: 1px solid rgba(226, 232, 240, 0.7) !important;
+  box-shadow: 0 4px 20px -10px rgba(4, 47, 46, 0.05) !important;
+}
+
+/* Stat Icons Container */
+.rounded-xl.bg-primary\/10,
+.rounded-xl.bg-teal-50,
+.rounded-xl.bg-emerald-50 {
+  background-color: #f0fdfa !important;
+  color: #0d9488 !important;
+  border: 1px solid #ccfbf1 !important;
+}
+
+/* ==============================================================================
+   10. Badges & Status Pills
+   ============================================================================== */
+.badge-success,
+.bg-emerald-500\/15.text-emerald-700,
+.bg-emerald-50.text-emerald-700 {
+  background-color: #ecfdf5 !important;
+  color: #047857 !important;
+  border: 1px solid #a7f3d0 !important;
+}
+
+.badge-pending,
+.bg-teal-500\/15.text-teal-700,
+.bg-teal-50.text-teal-700 {
+  background-color: #f0fdfa !important;
+  color: #0f766e !important;
+  border: 1px solid #ccfbf1 !important;
+}
+
+.badge-warning,
+.bg-amber-500\/15.text-amber-700,
+.bg-amber-50.text-amber-700 {
+  background-color: #fffbeb !important;
+  color: #b45309 !important;
+  border: 1px solid #fde68a !important;
+}
+
+.badge-rejected,
+.bg-rose-500\/15.text-rose-700,
+.bg-rose-50.text-rose-700 {
+  background-color: #fff1f2 !important;
+  color: #be123c !important;
+  border: 1px solid #fecdd3 !important;
+}

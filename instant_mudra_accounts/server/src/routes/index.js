@@ -61,7 +61,7 @@ router.get('/health', async (req, res) => {
   res.json({
     status: dbCheck.connected ? 'healthy' : 'degraded',
     timestamp: new Date().toISOString(),
-    service: 'Friendly Salary Backend API',
+    service: 'Instant Mudra Accounts Backend API',
     database: dbCheck.connected ? 'Connected' : 'Disconnected',
     dbDetails: {
       host: process.env.DB_HOST || '127.0.0.1',

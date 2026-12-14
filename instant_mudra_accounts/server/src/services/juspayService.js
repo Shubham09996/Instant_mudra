@@ -129,7 +129,7 @@ async function createPayoutOrder(params) {
     metadata: {
       purpose,
       remarks: remarks || `Loan disbursal for order ${finalOrderId}`,
-      platform: 'Friendly_Salary_Account_Panel',
+      platform: 'Instant_Mudra_Account_Panel',
       disbursedAt: new Date().toISOString(),
     },
   };

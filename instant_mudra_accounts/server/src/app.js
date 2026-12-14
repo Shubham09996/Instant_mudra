@@ -17,11 +17,11 @@ const PORT = process.env.PORT || 5000;
 // Helper to determine allowed origin dynamically (reflects requesting origin for credentials support)
 function getDynamicOrigin(req) {
   const origin = req.headers.origin;
-  if (!origin) return '*';
+  if (!origin) return (process.env.FRONTEND_URL || 'http://localhost:3000');
   // Allow all friendlysalary and fundlelo subdomains, panel domains, and local dev origins
   if (
-    /^https?:\/\/([a-z0-9-]+\.)?(vercel\.app|onrender\.com|instantmudra\.(net|com|in))(:\d+)?$/i.test(origin) ||
-    /^https?:\/\/([a-z0-9-]+\.)?fundlelo\.(site|com|in)(:\d+)?$/i.test(origin) ||
+    /^https?:\/\/([a-z0-9-]+\.)?(instantmudra\.net|vercel\.app|onrender\.com)(:\d+)?$/i.test(origin) ||
+    /^https?:\/\/([a-z0-9-]+\.)?(vercel\.app|onrender\.com)(:\d+)?$/i.test(origin) ||
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
   ) {
     return origin;
@@ -97,8 +97,8 @@ const customerDocDirs = [
   path.resolve(process.cwd(), '../customer_documents'),
   path.resolve(process.cwd(), 'customer_documents'),
   '/home/salary/public_html/customer_documents',
-  '/home/salary/public_html/account.friendlysalary.site/customer_documents',
-  '/home/salary/public_html/account.friendlysalary.site/account/customer_documents',
+  '/home/salary/public_html/instantmudra.net/customer_documents',
+  '/home/salary/public_html/instantmudra.net/account/customer_documents',
 ].filter(Boolean);
 
 for (const dir of customerDocDirs) {
@@ -161,8 +161,8 @@ const customerRepaymentDirs = [
   process.env.CUSTOMER_REPAYMENTS_PATH ? path.resolve(process.env.CUSTOMER_REPAYMENTS_PATH) : null,
   '/home/friendlysalary/customer_repayments',
   '/home/friendlysalary/public_html/customer_repayments',
-  '/home/salary/public_html/account.friendlysalary.site/customer_repayments',
-  '/home/salary/public_html/account.friendlysalary.site/account/customer_repayments',
+  '/home/salary/public_html/instantmudra.net/customer_repayments',
+  '/home/salary/public_html/instantmudra.net/account/customer_repayments',
   path.resolve(__dirname, '../../../../customer_repayments'),
   path.resolve(__dirname, '../../../customer_repayments'),
   path.resolve(__dirname, '../../customer_repayments'),
@@ -258,7 +258,7 @@ const welcomeHandler = (req, res) => {
   if (acceptsJson) {
     return res.json({
       status: 'UP',
-      message: 'Friendly Salary Backend API is running smoothly on cPanel',
+      message: 'Instant Mudra Accounts Backend API is running smoothly on cPanel',
       version: '1.0.0',
       endpoints: {
         health: '/account/api/health',
@@ -279,7 +279,7 @@ const welcomeHandler = (req, res) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fundlelo API - Active</title>
+  <title>Instant Mudra Accounts API - Active</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px; max-width: 520px; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.4); }
@@ -295,13 +295,13 @@ const welcomeHandler = (req, res) => {
 <body>
   <div class="card">
     <div class="badge"><span class="dot"></span> 200 OK · ACTIVE</div>
-    <h1>Friendly Salary Backend API</h1>
+    <h1>Instant Mudra Accounts Backend API</h1>
     <p>Node.js backend service is online and running successfully.</p>
     <div class="links">
       <a href="/api/health">GET /api/health (System Health)</a>
       <a href="/api/loans/overview">GET /api/loans/overview</a>
       <a href="/api/disbursals">GET /api/disbursals</a>
-      <a href="${process.env.FRONTEND_URL || '/'}" target="_blank">Open Instant Mudra Account Panel UI &rarr;</a>
+      <a href="http://localhost:3000" target="_blank">Open Instant Mudra Account Panel UI &rarr;</a>
     </div>
   </div>
 </body>
@@ -324,7 +324,7 @@ function startServer() {
       app.listen('passenger');
     } else {
       const server = app.listen(PORT, () => {
-        console.log(`🚀 Fundlelo Backend running at http://localhost:${PORT}`);
+        console.log(`🚀 Instant Mudra Accounts Backend running at http://localhost:${PORT}`);
         console.log(`📡 Health Check: http://localhost:${PORT}/api/health`);
       });
 

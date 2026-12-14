@@ -219,7 +219,7 @@ async function assignLeadToEligibleUser(connection, leadId, stage, assignmentTyp
       INSERT INTO lead_assignment_history
         (lead_id, lead_pk, user_id, user_name, user_email, stage, assigned_at, assignment_type, assigned_by, assigned_by_name, status, remarks, created_at)
       VALUES
-        (?, ?, 0, 'Unassigned Pool', 'none@fundlelo.com', ?, NOW(), ?, ?, ?, 'UNASSIGNED', 'No eligible online officers available. Lead placed in unassigned pool.', NOW());
+        (?, ?, 0, 'Unassigned Pool', 'none@instantmudra.net', ?, NOW(), ?, ?, ?, 'UNASSIGNED', 'No eligible online officers available. Lead placed in unassigned pool.', NOW());
     `, [
       canonicalLeadId,
       leadPk,
@@ -713,7 +713,7 @@ async function transitionStage(leadId, targetStage, payload = {}, actorUser = nu
         INSERT INTO lead_assignment_history
           (lead_id, lead_pk, user_id, user_name, user_email, stage, assigned_at, assignment_type, assigned_by, assigned_by_name, status, remarks, created_at)
         VALUES
-          (?, ?, 0, 'Disbursal Queue', 'disbursal@fundlelo.com', 'DISBURSAL', NOW(), 'STAGE_HANDOFF', ?, ?, 'SENT_TO_ACCOUNTS', ?, NOW());
+          (?, ?, 0, 'Disbursal Queue', 'disbursal@instantmudra.net', 'DISBURSAL', NOW(), 'STAGE_HANDOFF', ?, ?, 'SENT_TO_ACCOUNTS', ?, NOW());
       `, [
         canonicalLeadId,
         leadPk,
@@ -751,7 +751,7 @@ async function transitionStage(leadId, targetStage, payload = {}, actorUser = nu
         INSERT INTO lead_assignment_history
           (lead_id, lead_pk, user_id, user_name, user_email, stage, assigned_at, assignment_type, assigned_by, assigned_by_name, status, remarks, created_at)
         VALUES
-          (?, ?, 0, 'Rejected', 'none@fundlelo.com', 'REJECTED', NOW(), 'STAGE_HANDOFF', ?, ?, 'REJECTED', ?, NOW());
+          (?, ?, 0, 'Rejected', 'none@instantmudra.net', 'REJECTED', NOW(), 'STAGE_HANDOFF', ?, ?, 'REJECTED', ?, NOW());
       `, [
         canonicalLeadId,
         leadPk,
@@ -813,7 +813,7 @@ async function transitionStage(leadId, targetStage, payload = {}, actorUser = nu
         INSERT INTO lead_assignment_history
           (lead_id, lead_pk, user_id, user_name, user_email, stage, assigned_at, assignment_type, assigned_by, assigned_by_name, status, remarks, created_at)
         VALUES
-          (?, ?, 0, 'Telecaller Stage', 'telecallers@fundlelo.com', 'TELECALLER', NOW(), 'STAGE_HANDOFF', ?, ?, 'SENT_BACK', ?, NOW());
+          (?, ?, 0, 'Telecaller Stage', 'telecallers@instantmudra.net', 'TELECALLER', NOW(), 'STAGE_HANDOFF', ?, ?, 'SENT_BACK', ?, NOW());
       `, [
         canonicalLeadId,
         leadPk,

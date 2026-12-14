@@ -49,10 +49,10 @@ class StaffOtpStore {
 const staffOtpStore = new StaffOtpStore(10); // 10 minutes TTL
 
 /**
- * Mask email address for user security (e.g. staff@friendlysalary.com -> s***@friendlysalary.com)
+ * Mask email address for user security (e.g. staff@instantmudra.net -> s***@instantmudra.net)
  */
 function maskEmail(email) {
-  if (!email || !email.includes('@')) return 's***@friendlysalary.com';
+  if (!email || !email.includes('@')) return 's***@instantmudra.net';
   const [local, domain] = email.split('@');
   if (local.length <= 1) return `${local}***@${domain}`;
   return `${local[0]}***@${domain}`;
@@ -85,15 +85,15 @@ async function dispatchEmailOtp(email, otp, name = 'Staff Member') {
         },
         body: JSON.stringify({
           sender: {
-            name: process.env.EMAIL_FROM_NAME || 'Friendly Salary Security',
-            email: process.env.EMAIL_FROM_ADDRESS || 'security@friendlysalary.com',
+            name: process.env.EMAIL_FROM_NAME || 'Instant Mudra Security',
+            email: process.env.EMAIL_FROM_ADDRESS || 'security@instantmudra.net',
           },
           to: [{ email: cleanEmail, name }],
-          subject: `${otp} is your Friendly Salary Staff Verification Code`,
+          subject: `${otp} is your Instant Mudra Staff Verification Code`,
           htmlContent: `
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
               <div style="background: linear-gradient(135deg, #0d9488 0%, #047857 100%); padding: 24px; text-align: center; color: #ffffff;">
-                <h2 style="margin: 0; font-size: 20px; font-weight: 800;">Friendly Salary Staff Portal</h2>
+                <h2 style="margin: 0; font-size: 20px; font-weight: 800;">Instant Mudra Staff Portal</h2>
                 <p style="margin: 6px 0 0 0; font-size: 13px; opacity: 0.9;">Two-Factor Authentication (2FA)</p>
               </div>
               <div style="padding: 28px; text-align: center;">
@@ -141,7 +141,7 @@ async function dispatchSmsOtp(phone, otp) {
 
   if (mishtelUser && mishtelPass) {
     try {
-      const message = `Your Friendly Salary Staff Verification OTP is ${otp}. Valid for 10 minutes. Do not share this OTP with anyone.`;
+      const message = `Your Instant Mudra Staff Verification OTP is ${otp}. Valid for 10 minutes. Do not share this OTP with anyone.`;
       const url = `http://sms.mishtel.com/api/sendhttp.php?authkey=${encodeURIComponent(mishtelUser)}&mobiles=${encodeURIComponent(targetPhone)}&message=${encodeURIComponent(message)}&sender=${encodeURIComponent(mishtelSender)}&type=1&template_id=${templateId}`;
       const res = await fetch(url);
       console.log(`[Staff 2FA SMS] Dispatched via Mishtel to ${targetPhone} (Status: ${res.status})`);

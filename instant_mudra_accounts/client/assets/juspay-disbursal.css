@@ -1,0 +1,680 @@
+/* ==============================================================================
+   Juspay Instant Disbursal & Bank Payout Portal Stylesheet
+   Modern FinTech Design: Linear / Stripe / Apple Inspired
+   ============================================================================== */
+
+:root {
+  --jp-primary: #0d9488;
+  --jp-primary-hover: #0f766e;
+  --jp-primary-light: rgba(13, 148, 136, 0.12);
+  --jp-primary-glow: rgba(13, 148, 136, 0.35);
+  --jp-fundlelo-grad: linear-gradient(135deg, #0d9488 0%, #047857 100%);
+  --jp-fundlelo-hover: linear-gradient(135deg, #0f766e 0%, #065f46 100%);
+  --jp-emerald: #10b981;
+  --jp-emerald-light: rgba(16, 185, 129, 0.12);
+  --jp-emerald-glow: rgba(16, 185, 129, 0.3);
+  --jp-amber: #f59e0b;
+  --jp-amber-light: rgba(245, 158, 11, 0.12);
+  --jp-rose: #f43f5e;
+  --jp-rose-light: rgba(244, 63, 94, 0.12);
+  --jp-slate-900: #0f172a;
+  --jp-slate-800: #1e293b;
+  --jp-slate-700: #334155;
+  --jp-slate-600: #475569;
+  --jp-slate-400: #94a3b8;
+  --jp-slate-100: #f1f5f9;
+  --jp-slate-50: #f8fafc;
+  --jp-card-bg: rgba(255, 255, 255, 0.98);
+  --jp-border: #e2e8f0;
+  --jp-shadow-lg: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+  --jp-radius-sm: 8px;
+  --jp-radius-md: 12px;
+  --jp-radius-lg: 16px;
+  --jp-radius-xl: 24px;
+}
+
+/* Quick Launch Floating Button & Header Badge */
+.jp-quick-launcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--jp-fundlelo-grad);
+  color: #ffffff !important;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  box-shadow: 0 4px 14px var(--jp-primary-glow);
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  text-decoration: none;
+  user-select: none;
+}
+.jp-quick-launcher:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 8px 20px var(--jp-primary-glow);
+  background: var(--jp-fundlelo-hover);
+}
+.jp-quick-launcher:active {
+  transform: translateY(0) scale(0.98);
+}
+.jp-lightning-icon {
+  animation: jpFlicker 2s infinite ease-in-out;
+}
+@keyframes jpFlicker {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.15); }
+}
+
+/* In-Card Action Button inside Disbursal Queue */
+.jp-disburse-card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #ffffff !important;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 10px 18px;
+  border-radius: var(--jp-radius-md);
+  box-shadow: 0 4px 12px var(--jp-emerald-glow);
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  text-decoration: none;
+  width: 100%;
+}
+.jp-disburse-card-btn:hover {
+  transform: translateY(-1.5px);
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  box-shadow: 0 6px 18px var(--jp-emerald-glow);
+}
+.jp-disburse-card-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Modal Backdrop */
+.jp-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: jpFadeIn 0.2s ease-out forwards;
+}
+@keyframes jpFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Modal Container */
+.jp-modal-container {
+  background: #ffffff;
+  color: var(--jp-slate-900);
+  width: 100%;
+  max-width: 680px;
+  max-height: 92vh;
+  border-radius: var(--jp-radius-xl);
+  box-shadow: var(--jp-shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  animation: jpSpringUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes jpSpringUp {
+  from { opacity: 0; transform: scale(0.95) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Modal Header */
+.jp-modal-header {
+  padding: 20px 24px;
+  background: linear-gradient(135deg, #042f2e 0%, #064e3b 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  position: relative;
+}
+.jp-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.jp-logo-pill {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.35);
+}
+.jp-header-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+.jp-header-subtitle {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  color: #ccfbf1;
+}
+.jp-gateway-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.jp-gateway-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+.jp-close-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  color: #ffffff;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-size: 18px;
+}
+.jp-close-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  transform: rotate(90deg);
+}
+
+/* Modal Body */
+.jp-modal-body {
+  padding: 24px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: #f8fafc;
+}
+
+/* Borrower Banner & Badges */
+.jp-borrower-banner {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--jp-radius-md);
+  padding: 16px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.jp-borrower-info h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--jp-slate-900);
+}
+.jp-borrower-info p {
+  margin: 3px 0 0 0;
+  font-size: 12px;
+  color: var(--jp-slate-600);
+}
+.jp-badges-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.jp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.jp-badge-fcu {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+.jp-badge-credit {
+  background: #eef2ff;
+  color: #3730a3;
+  border: 1px solid #ccfbf1;
+}
+
+/* CAM Approval Hero Card */
+.jp-cam-hero-card {
+  background: linear-gradient(135deg, #064e3b 0%, #065f46 60%, #047857 100%);
+  border-radius: var(--jp-radius-lg);
+  padding: 22px 24px;
+  color: #ffffff;
+  box-shadow: 0 12px 28px rgba(6, 78, 59, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+.jp-cam-hero-card::after {
+  content: "";
+  position: absolute;
+  top: -50%;
+  right: -20%;
+  width: 250px;
+  height: 250px;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.2) 0%, transparent 70%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.jp-cam-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.jp-cam-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #a7f3d0;
+  font-weight: 700;
+}
+.jp-cam-badge {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.jp-cam-net-amount {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+  line-height: 1.1;
+  color: #ffffff;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.jp-cam-net-subtext {
+  font-size: 12px;
+  color: #d1fae5;
+  margin: 6px 0 16px 0;
+  font-weight: 500;
+}
+.jp-cam-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: var(--jp-radius-md);
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.jp-cam-col p:first-child {
+  margin: 0;
+  font-size: 10px;
+  color: #a7f3d0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.jp-cam-col p:last-child {
+  margin: 3px 0 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  font-family: monospace;
+}
+
+/* Bank Details Form Card */
+.jp-form-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--jp-radius-lg);
+  padding: 20px;
+}
+.jp-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.jp-form-header h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--jp-slate-900);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.jp-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.jp-form-grid-full {
+  grid-column: span 2;
+}
+.jp-input-group label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--jp-slate-600);
+  margin-bottom: 5px;
+}
+.jp-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.jp-input {
+  width: 100%;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  border-radius: var(--jp-radius-md);
+  font-size: 13px;
+  color: var(--jp-slate-900);
+  font-family: inherit;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+.jp-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: var(--jp-primary);
+  box-shadow: 0 0 0 3px var(--jp-primary-light);
+}
+.jp-input-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.jp-validation-icon {
+  position: absolute;
+  right: 12px;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+/* Transfer Mode Selector Pills */
+.jp-mode-selector {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.jp-mode-pill {
+  flex: 1;
+  text-align: center;
+  padding: 8px 12px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: var(--jp-radius-md);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--jp-slate-700);
+  cursor: pointer;
+  background: #f8fafc;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.jp-mode-pill.active {
+  background: #eef2ff;
+  border-color: var(--jp-primary);
+  color: var(--jp-primary);
+  box-shadow: 0 0 0 1px var(--jp-primary);
+}
+
+/* Modal Footer */
+.jp-modal-footer {
+  padding: 16px 24px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.jp-security-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--jp-slate-600);
+}
+.jp-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.jp-btn-cancel {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: var(--jp-slate-700);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 10px 18px;
+  border-radius: var(--jp-radius-md);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.jp-btn-cancel:hover {
+  background: #e2e8f0;
+}
+.jp-btn-pay {
+  background: var(--jp-fundlelo-grad);
+  color: #ffffff;
+  border: none;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 12px 24px;
+  border-radius: var(--jp-radius-md);
+  box-shadow: 0 4px 14px var(--jp-primary-glow);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.jp-btn-pay:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px var(--jp-primary-glow);
+  background: var(--jp-fundlelo-hover);
+}
+.jp-btn-pay:active:not(:disabled) {
+  transform: translateY(0);
+}
+.jp-btn-pay:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Processing Overlay */
+.jp-processing-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.96);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 30px;
+  text-align: center;
+  animation: jpFadeIn 0.2s ease-out;
+}
+.jp-spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid #e2e8f0;
+  border-top-color: var(--jp-primary);
+  border-radius: 50%;
+  animation: jpSpin 0.8s linear infinite;
+  margin-bottom: 20px;
+}
+@keyframes jpSpin {
+  to { transform: rotate(360deg); }
+}
+.jp-stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 380px;
+  margin-top: 20px;
+  text-align: left;
+}
+.jp-step-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--jp-slate-600);
+}
+.jp-step-item.active {
+  color: var(--jp-primary);
+  font-weight: 700;
+}
+.jp-step-item.done {
+  color: var(--jp-emerald);
+}
+
+/* Success Receipt Screen */
+.jp-receipt-screen {
+  text-align: center;
+  padding: 10px 0;
+  animation: jpSpringUp 0.3s ease-out;
+}
+.jp-success-pop {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #ecfdf5;
+  color: #059669;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  margin-bottom: 14px;
+  border: 2px solid #a7f3d0;
+  box-shadow: 0 0 24px rgba(16, 185, 129, 0.3);
+  animation: jpScalePop 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes jpScalePop {
+  0% { transform: scale(0.4); opacity: 0; }
+  70% { transform: scale(1.15); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.jp-receipt-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--jp-radius-lg);
+  padding: 20px;
+  margin: 20px 0;
+  text-align: left;
+}
+.jp-receipt-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px dashed #e2e8f0;
+  font-size: 13px;
+}
+.jp-receipt-row:last-child {
+  border-bottom: none;
+}
+.jp-receipt-row span:first-child {
+  color: var(--jp-slate-600);
+}
+.jp-receipt-row span:last-child {
+  font-weight: 700;
+  color: var(--jp-slate-900);
+  font-family: monospace;
+}
+
+@media (max-width: 640px) {
+  .jp-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .jp-form-grid-full {
+    grid-column: span 1;
+  }
+  .jp-cam-breakdown-grid {
+    grid-template-columns: 1fr;
+  }
+  .jp-modal-footer {
+    flex-direction: column-reverse;
+  }
+  .jp-footer-actions {
+    width: 100%;
+  }
+  .jp-btn-pay, .jp-btn-cancel {
+    flex: 1;
+  }
+}
+
+/* ==============================================================================
+   Juspay Disbursal Action Buttons
+   ============================================================================== */
+.jp-table-pay-btn,
+.jp-pay-btn-unlocked {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  padding: 5px 12px !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  background: linear-gradient(135deg, #0d9488 0%, #047857 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  margin: 0 !important;
+}
+
+.jp-table-pay-btn:hover,
+.jp-pay-btn-unlocked:hover {
+  background: linear-gradient(135deg, #0f766e 0%, #065f46 100%) !important;
+  transform: translateY(-1px) scale(1.02) !important;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.45) !important;
+}

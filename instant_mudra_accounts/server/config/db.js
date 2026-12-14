@@ -11,15 +11,16 @@ const pool = mysql.createPool({
   host: process.env.DB_HOST || '127.0.0.1',
   port: parseInt(process.env.DB_PORT || '3306', 10),
   user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
+  password: process.env.DB_PASSWORD ?? '',
+  database: process.env.DB_NAME || 'instant_mudra_db',
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
   waitForConnections: true,
-  connectionLimit: 8,           // Lean connection pool to fit within cPanel MySQL limit (151 max)
-  maxIdle: 2,                   // Keep at most 2 idle connections warm (prevents Sleep connection accumulation)
-  idleTimeout: 10000,           // Close connections idle for > 10s
-  queueLimit: 100,              // Safe queue limit to prevent unhandled memory overflow
-  connectTimeout: 10000,
-  enableKeepAlive: true,        // Prevent TCP connection drops on idle
+  connectionLimit: 10,
+  maxIdle: 4,
+  idleTimeout: 15000,
+  queueLimit: 100,
+  connectTimeout: 25000,
+  enableKeepAlive: true,
   keepAliveInitialDelay: 5000,
   timezone: '+05:30',
   decimalNumbers: true,
@@ -62,16 +63,26 @@ async function cachedQuery(sql, params = []) {
 }
 
 async function checkConnection() {
-  try {
-    const connection = await pool.getConnection();
-    await connection.ping();
-    console.log(`✅ Connected to MySQL Database "${process.env.DB_NAME || 'instant_mudra_db'}" on host: ${process.env.DB_HOST || '127.0.0.1'}`);
-    connection.release();
-    return true;
-  } catch (error) {
-    console.error('❌ Database connection failed:', error.message);
-    return false;
+  const host = process.env.DB_HOST || '127.0.0.1';
+  const dbName = process.env.DB_NAME || 'instant_mudra_db';
+  const isRemote = host !== '127.0.0.1' && host !== 'localhost';
+  const attempts = isRemote ? 3 : 1;
+
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      const connection = await pool.getConnection();
+      await connection.ping();
+      console.log(`✅ Connected to MySQL Database "${dbName}" on host: ${host}`);
+      connection.release();
+      return true;
+    } catch (error) {
+      console.error(`❌ Database connection failed (attempt ${i}/${attempts}):`, error.message);
+      if (i < attempts) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
   }
+  return false;
 }
 
 async function checkConnectionDetails() {

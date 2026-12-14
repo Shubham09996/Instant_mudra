@@ -463,7 +463,7 @@ async function getDocuments(req, res, next) {
     // -------------------------------------------------------------
     // TRANSFORM 1: LIVE CUSTOMER UPLOADS (from customer_documents)
     // -------------------------------------------------------------
-    const apiBase = (process.env.PUBLIC_API_URL || '/api').replace(/\/+$/, '');
+    const apiBase = (process.env.PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? (process.env.PUBLIC_API_URL || 'http://localhost:5005/api') : '/api')).replace(/\/+$/, '');
 
     customerDocs.forEach((cd) => {
       const docIdStr = `CD-${cd.id}`;
@@ -1034,7 +1034,7 @@ async function proxyDocument(req, res, next) {
 
     const requestOptions = {
       headers: {
-        'User-Agent': 'Fundlelo-Account-Panel-Proxy/1.0',
+        'User-Agent': 'Instant-Mudra-Account-Panel-Proxy/1.0',
         ...(req.headers.range ? { Range: req.headers.range } : {}),
       },
     };

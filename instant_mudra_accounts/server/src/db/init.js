@@ -155,7 +155,7 @@ async function initializeDatabase() {
       const defaultPassword = await bcrypt.hash('admin123', 10);
       await connection.query(
         'INSERT INTO `account_panel_users` (name, email, username, password, role) VALUES (?, ?, ?, ?, ?);',
-        ['Admin User', 'admin@fundlelo.com', 'admin', defaultPassword, 'admin']
+        ['Admin User', 'admin@instantmudra.net', 'admin', defaultPassword, 'admin']
       );
       console.log('👤 Default admin user created (admin / admin123)');
     }

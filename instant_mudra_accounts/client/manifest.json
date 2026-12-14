@@ -1,0 +1,67 @@
+{
+  "name": "Instant Mudra Account Panel",
+  "short_name": "Instant Mudra ACC",
+  "description": "Instant Mudra Account Panel - Disbursals, Repayments, Statements & Financial Document Management",
+  "start_url": ".",
+  "id": "instant-mudra-acc-app",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#042f2e",
+  "theme_color": "#0d9488",
+  "scope": ".",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "favicon.png",
+      "sizes": "64x64",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "categories": ["finance", "business", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Disbursals",
+      "short_name": "Disbursals",
+      "url": ".#disbursal",
+      "description": "View & Submit Bank Disbursals"
+    },
+    {
+      "name": "Repayments",
+      "short_name": "Repayments",
+      "url": ".#repayments",
+      "description": "Track Real-time Collections & UTRs"
+    },
+    {
+      "name": "Statements",
+      "short_name": "Statements",
+      "url": ".#statements",
+      "description": "Bank Account Statements & Ledger"
+    },
+    {
+      "name": "Documents",
+      "short_name": "Documents",
+      "url": ".#documents",
+      "description": "Financial Document Repository"
+    }
+  ]
+}

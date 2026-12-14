@@ -5,7 +5,7 @@ const path = require('path');
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const config = {
-  merchantId: process.env.JUSPAY_MERCHANT_ID || 'fundlelo_merchant',
+  merchantId: process.env.JUSPAY_MERCHANT_ID || 'instantmudra_merchant',
   apiKey: process.env.JUSPAY_API_KEY || '',
   environment: (process.env.JUSPAY_ENV || 'sandbox').toLowerCase(),
   baseUrl: process.env.JUSPAY_BASE_URL || (

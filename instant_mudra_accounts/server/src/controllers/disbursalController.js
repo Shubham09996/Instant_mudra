@@ -83,7 +83,7 @@ async function getDisbursals(req, res, next) {
       "  l.id AS lead_record_id,",
       "  l.lead_number,",
       "  COALESCE(l.user_id, u.id) AS user_id,",
-      "  COALESCE(l.loan_id, r.reloan_number, la.loan_account_number, '') AS centralized_loan_id,",
+      "  COALESCE(r.reloan_number, l.loan_id, la.loan_account_number, '') AS centralized_loan_id,",
       "  COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,''))) AS name,",
       "  COALESCE(l.mobile, u.mobile_number, u.phone, '') AS mobile,",
       "  COALESCE(l.email, u.email, '') AS email,",
@@ -255,9 +255,7 @@ async function getDisbursals(req, res, next) {
         status = cachedState;
       }
 
-      const maskedAccount = r.account_no && r.account_no.length > 4 
-        ? `****${r.account_no.slice(-4)}` 
-        : (r.account_no || '—');
+      const fullAccountNo = r.account_no ? String(r.account_no).trim() : '—';
 
       const dateOptions = { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true };
       let submittedAt = '';
@@ -288,7 +286,7 @@ async function getDisbursals(req, res, next) {
         totalDeductions: totalCharges,
         netAmount,
         bank: r.bank,
-        accountNo: maskedAccount,
+        accountNo: fullAccountNo,
         rawAccountNo: r.account_no || '',
         accountHolderName: r.account_holder_name,
         ifsc: r.ifsc || '—',
@@ -422,7 +420,7 @@ async function submitUTR(req, res, next) {
           l.id AS lead_record_id,
           l.lead_number,
           COALESCE(l.user_id, u.id) AS user_id,
-          COALESCE(l.loan_id, r.reloan_number, la.loan_account_number, '') AS centralized_loan_id,
+          COALESCE(r.reloan_number, l.loan_id, la.loan_account_number, '') AS centralized_loan_id,
           COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')), 'Borrower') AS borrower,
           COALESCE(l.mobile, u.mobile_number, u.phone, '') AS mobile_number,
           COALESCE(l.email, u.email, '') AS email,
@@ -637,7 +635,7 @@ async function submitUTR(req, res, next) {
           CURDATE(), ?, 'Active', ?, ?, 0.00,
           ?, ?, ?, ?, ?,
           CURDATE(), CURDATE(), ?, ?,
-          ?, ?, NOW(), NOW()
+          NOW(), NOW()
         ) ON DUPLICATE KEY UPDATE
           status = 'Active',
           outstanding = VALUES(outstanding),
@@ -818,47 +816,67 @@ async function getCompletedDisbursals(req, res, next) {
       "  COALESCE(la.user_id, l.user_id, u.id) AS user_id,",
       "  COALESCE(la.lead_id, l.id, 0) AS lead_record_id,",
       "  COALESCE(l.lead_number, CONCAT('LEAD-', COALESCE(la.lead_id, l.id))) AS lead_number,",
-      "  COALESCE(la.loan_account_number, r.reloan_number, l.loan_id, l.lead_number, '') AS loan_id,",
+      "  COALESCE(l.loan_id, '') AS lead_loan_id,",
+      "  la.id AS la_id,",
+      "  la.loan_account_number AS la_loan_id,",
+      "  la.principal_amount AS la_sanctioned,",
+      "  la.fees_amount AS la_fees,",
+      "  la.interest_amount AS la_interest,",
+      "  la.total_payable AS la_total_payable,",
+      "  la.tenure_days AS la_tenure,",
+      "  la.interest_rate AS la_roi,",
+      "  la.disbursement_date AS la_disbursed_on,",
+      "  la.maturity_date AS la_due_date,",
+      "  la.status AS la_status,",
+      "  r.id AS reloan_id,",
+      "  r.reloan_number AS r_loan_id,",
+      "  r.reloan_cycle AS r_cycle,",
+      "  r.approved_amount AS r_sanctioned,",
+      "  r.tenure_days AS r_tenure,",
+      "  r.interest_rate AS r_roi,",
+      "  r.status AS r_status,",
+      "  r.created_at AS r_created_at,",
+      "  r.updated_at AS r_updated_at,",
+      "  d.id AS d_id,",
+      "  d.amount AS d_amount,",
+      "  d.disbursed_at AS d_disbursed_at,",
       "  COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')), 'Borrower') AS name,",
       "  COALESCE(l.mobile, u.mobile_number, u.phone, '') AS phone,",
       "  COALESCE(l.email, u.email, '') AS email,",
-      "  COALESCE(",
-      "    d.amount,",
-      "    la.principal_amount - COALESCE(la.fees_amount, 0),",
-      "    IF(r.approved_amount > 0, r.approved_amount - (r.approved_amount * 0.118), NULL),",
-      "    cam.net_disbursed_amount,",
-      "    la.principal_amount,",
-      "    0",
-      "  ) AS net_amount,",
-      "  COALESCE(la.principal_amount, r.approved_amount, cam.loan_amount, l.approved_amount, l.requested_amount, 0) AS sanctioned,",
-      "  COALESCE(",
-      "    la.fees_amount - (la.fees_amount * 0.18 / 1.18),",
-      "    IF(r.approved_amount > 0, r.approved_amount * 0.10, NULL),",
-      "    cam.processing_fee,",
-      "    0",
-      "  ) AS processing_fee,",
-      "  COALESCE(",
-      "    la.fees_amount * 0.18 / 1.18,",
-      "    IF(r.approved_amount > 0, r.approved_amount * 0.018, NULL),",
-      "    cam.gst_on_processing_fee,",
-      "    0",
-      "  ) AS gst_amount,",
-      "  COALESCE(cam.documentation_charges, 0) AS doc_charges,",
-      "  COALESCE(cam.other_charges, 0) AS other_charges,",
-      "  COALESCE(cam.total_charges, 0) AS total_charges,",
+      "  COALESCE(cam.loan_amount, l.approved_amount, l.requested_amount, 0) AS cam_sanctioned,",
+      "  COALESCE(cam.processing_fee, 0) AS cam_processing_fee,",
+      "  COALESCE(cam.gst_on_processing_fee, 0) AS cam_gst,",
+      "  COALESCE(cam.documentation_charges, 0) AS cam_doc_charges,",
+      "  COALESCE(cam.other_charges, 0) AS cam_other_charges,",
+      "  COALESCE(cam.total_charges, 0) AS cam_total_charges,",
+      "  COALESCE(cam.net_disbursed_amount, 0) AS cam_net_amount,",
+      "  COALESCE(cam.total_amount_payable, 0) AS cam_total_payable,",
+      "  COALESCE(cam.repay_date, '') AS cam_repay_date,",
+      "  COALESCE(cam.disbursal_date, '') AS cam_disbursal_date,",
+      "  COALESCE(cam.tenure_days, 7) AS cam_tenure,",
+      "  COALESCE(cam.roi_daily_percent, 1.0) AS cam_roi,",
       "  COALESCE(b.bank_name, u.bank_name, 'Bank') AS bank,",
       "  COALESCE(b.account_number, u.account_number, '') AS account_no,",
       "  COALESCE(b.ifsc_code, u.ifsc_code, '') AS ifsc,",
       "  COALESCE(b.account_holder_name, u.account_holder_name, l.name, '') AS account_holder_name,",
-      "  COALESCE((SELECT COALESCE(pl.details->>'$.utr', pl.details->>'$.bank_utr', REGEXP_SUBSTR(pl.remarks, '[0-9A-Za-z]{9,22}'), '') FROM panel_logs pl WHERE pl.lead_id = l.id AND (pl.action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'DISBURSED') OR pl.details->>'$.utr' IS NOT NULL OR pl.details->>'$.bank_utr' IS NOT NULL) ORDER BY pl.id DESC LIMIT 1), '') AS utr,",
-      "  COALESCE(d.disbursed_at, la.created_at, l.updated_at) AS disbursed_at,",
-      "  COALESCE(la.disbursement_date, d.disbursed_at, la.created_at, l.updated_at) AS disbursed_on,",
-      "  COALESCE(la.maturity_date, cam.repay_date, '') AS due_date,",
-      "  COALESCE(la.tenure_days, r.tenure_days, cam.tenure_days, 7) AS tenure,",
-      "  COALESCE(la.interest_rate, r.interest_rate, cam.roi_daily_percent, 1.0) AS interest_rate,",
-      "  COALESCE(la.total_payable, cam.total_amount_payable, 0) AS total_repayable,",
-      "  COALESCE(la.status, 'DISBURSED') AS loan_status,",
-      "  IF(r.id IS NOT NULL OR l.is_reloan = 1, 1, 0) AS is_reloan,",
+      "  COALESCE((",
+      "    SELECT COALESCE(",
+      "      NULLIF(pl.details->>'$.utr', ''),",
+      "      NULLIF(pl.details->>'$.bank_utr', ''),",
+      "      IF(pl.remarks LIKE '%UTR%', REGEXP_SUBSTR(SUBSTRING_INDEX(pl.remarks, 'UTR', -1), '[0-9A-Za-z]{6,25}'), ''),",
+      "      ''",
+      "    )",
+      "    FROM panel_logs pl",
+      "    WHERE pl.lead_id = l.id",
+      "      AND (pl.action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'JUSPAY_DISBURSAL_COMPLETED', 'DISBURSED')",
+      "           OR pl.details->>'$.utr' IS NOT NULL",
+      "           OR pl.details->>'$.bank_utr' IS NOT NULL)",
+      "    ORDER BY ABS(TIMESTAMPDIFF(SECOND, pl.created_at, COALESCE(d.disbursed_at, la.disbursement_date, r.updated_at, NOW()))) ASC, pl.id DESC",
+      "    LIMIT 1",
+      "  ), lac.bank_utr, '') AS utr,",
+      "  COALESCE(d.disbursed_at, la.created_at, r.updated_at, l.updated_at) AS disbursed_at,",
+      "  COALESCE(la.disbursement_date, d.disbursed_at, r.updated_at, la.created_at, l.updated_at) AS disbursed_on,",
+      "  COALESCE(l.is_reloan, 0) AS l_is_reloan,",
       "  COALESCE(lac.application_id, l.application_no, '') AS application_id,",
       "  COALESCE((SELECT proof_url FROM payments WHERE (loan_id = la.id OR lead_id = l.id) AND proof_url IS NOT NULL AND proof_url != '' ORDER BY id DESC LIMIT 1), '') AS payment_proof_url",
       "FROM leads l",
@@ -883,9 +901,8 @@ async function getCompletedDisbursals(req, res, next) {
       "    LIMIT 1",
       "  )",
       ")",
-      
       "LEFT JOIN loan_accounts lac ON (",
-      "  lac.id COLLATE utf8mb4_unicode_ci = COALESCE(la.loan_account_number, r.reloan_number, l.loan_id) COLLATE utf8mb4_unicode_ci",
+      "  lac.id COLLATE utf8mb4_unicode_ci = COALESCE(r.reloan_number, la.loan_account_number, l.loan_id) COLLATE utf8mb4_unicode_ci",
       ")",
       "WHERE " + whereClauses.join(" AND "),
       "ORDER BY disbursed_at DESC, disbursed_on DESC;"
@@ -902,60 +919,132 @@ async function getCompletedDisbursals(req, res, next) {
 
     const dateOptions = { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true };
 
-    const users = rows.map((r) => {
+    const disbIdsByLead = new Map();
+    for (const r of rows) {
+      if (r.d_id && r.lead_record_id) {
+        if (!disbIdsByLead.has(r.lead_record_id)) disbIdsByLead.set(r.lead_record_id, new Set());
+        disbIdsByLead.get(r.lead_record_id).add(Number(r.d_id));
+      }
+    }
+
+    const seenDisbursalKey = new Set();
+    const users = [];
+
+    for (const r of rows) {
       const rawUserId = r.user_id || r.lead_record_id;
       const id = `U${String(rawUserId).padStart(3, '0')}`;
       const leadId = r.lead_number || String(rawUserId);
-      const loanId = r.loan_id || r.lead_number || '';
-      const isReloan = Boolean(r.is_reloan || (r.sanctioned && r.sanctioned <= 2000 && r.tenure >= 25));
-      const sanctioned = Number(r.sanctioned) || 0;
-      let processingFee = Number(r.processing_fee) || 0;
-      let gstAmount = Number(r.gst_amount) || 0;
-      let docCharges = Number(r.doc_charges) || (isReloan ? 0 : 295);
-      let cfCharges = Number(r.other_charges) || (isReloan ? 0 : 118);
-      let netAmount = Number(r.net_amount) || 0;
 
-      if (sanctioned > 0) {
-        if (processingFee <= 0 || (isReloan && processingFee > sanctioned * 0.2)) {
-          processingFee = Number((sanctioned * 0.10).toFixed(2));
-        }
-        if (gstAmount <= 0 || (isReloan && gstAmount > processingFee * 0.25)) {
-          gstAmount = Number((processingFee * 0.18).toFixed(2));
-        }
-        const totalDeductions = Number(r.total_charges) > 0
-          ? Number(r.total_charges)
-          : Number((processingFee + gstAmount + (isReloan ? 0 : docCharges + cfCharges)).toFixed(2));
-        if (netAmount <= 0 || netAmount > sanctioned || (isReloan && netAmount > sanctioned - processingFee)) {
+      const hasReloan = Boolean(
+        r.reloan_id &&
+        (['DISBURSED', 'ACTIVE', 'CLOSED', 'SETTLED', 'OVERDUE'].includes(String(r.r_status || '').toUpperCase()) || Number(r.l_is_reloan) === 1)
+      );
+      const rCreatedTs = r.r_created_at ? new Date(r.r_created_at).getTime() : 0;
+      const dDisbTs = r.d_disbursed_at ? new Date(r.d_disbursed_at).getTime() : 0;
+      const leadDIds = disbIdsByLead.get(r.lead_record_id);
+      const hasMultipleDisb = Boolean(leadDIds && leadDIds.size > 1);
+      const maxDId = leadDIds ? Math.max(...leadDIds) : 0;
+
+      // Determine whether this disbursement row belongs to Reloan (R1+) or First Loan (la)
+      const isReloan = Boolean(
+        hasReloan && (
+          !r.la_id ||
+          (hasMultipleDisb ? (Number(r.d_id) === maxDId) : (dDisbTs > 0 && rCreatedTs > 0 ? dDisbTs >= rCreatedTs : Number(r.r_sanctioned) > 0))
+        )
+      );
+
+      let loanId = '';
+      let sanctioned = 0;
+      let processingFee = 0;
+      let gstAmount = 0;
+      let docCharges = 0;
+      let cfCharges = 0;
+      let totalDeductions = 0;
+      let netAmount = 0;
+      let tenure = 7;
+      let interestRate = 1.0;
+      let totalRepayable = 0;
+      let rawDueDate = '';
+
+      if (isReloan) {
+        loanId = r.r_loan_id || (r.lead_loan_id && String(r.lead_loan_id).includes('-R') ? r.lead_loan_id : `${r.la_loan_id || leadId}-R${r.r_cycle || 1}`);
+        sanctioned = Number(r.r_sanctioned || r.cam_sanctioned || 0);
+        processingFee = Number(r.cam_processing_fee) > 0 ? Number(r.cam_processing_fee) : Number((sanctioned * 0.10).toFixed(2));
+        gstAmount = Number(r.cam_gst) > 0 ? Number(r.cam_gst) : Number((processingFee * 0.18).toFixed(2));
+        docCharges = 0;
+        cfCharges = 0;
+        totalDeductions = Number(r.cam_total_charges) > 0 ? Number(r.cam_total_charges) : Number((processingFee + gstAmount).toFixed(2));
+        netAmount = Number(r.d_amount) > 0 ? Number(r.d_amount) : (Number(r.cam_net_amount) > 0 ? Number(r.cam_net_amount) : Number((sanctioned - totalDeductions).toFixed(2)));
+        if (netAmount <= 0 || netAmount > sanctioned) {
           netAmount = Number((sanctioned - totalDeductions).toFixed(2));
         }
+        tenure = Number(r.r_tenure || r.cam_tenure || 7);
+        interestRate = Number(r.r_roi || r.cam_roi || 1.0);
+        const totalInterest = Number((sanctioned * (interestRate / 100) * tenure).toFixed(2));
+        totalRepayable = Number(r.cam_total_payable) > sanctioned ? Number(r.cam_total_payable) : Number((sanctioned + totalInterest).toFixed(2));
+        rawDueDate = r.cam_repay_date || '';
+      } else {
+        loanId = r.la_loan_id || r.lead_loan_id || leadId;
+        sanctioned = Number(r.la_sanctioned || r.cam_sanctioned || 0);
+        const laFees = Number(r.la_fees || 0);
+        if (laFees > 0) {
+          processingFee = Number((laFees / 1.18).toFixed(2));
+          gstAmount = Number((laFees - processingFee).toFixed(2));
+          totalDeductions = laFees;
+        } else {
+          processingFee = Number(r.cam_processing_fee) > 0 ? Number(r.cam_processing_fee) : Number((sanctioned * 0.10).toFixed(2));
+          gstAmount = Number(r.cam_gst) > 0 ? Number(r.cam_gst) : Number((processingFee * 0.18).toFixed(2));
+          docCharges = Number(r.cam_doc_charges) || 0;
+          cfCharges = Number(r.cam_other_charges) || 0;
+          totalDeductions = Number(r.cam_total_charges) > 0 ? Number(r.cam_total_charges) : Number((processingFee + gstAmount + docCharges + cfCharges).toFixed(2));
+        }
+        netAmount = Number(r.d_amount) > 0 ? Number(r.d_amount) : (laFees > 0 ? Number((sanctioned - laFees).toFixed(2)) : Number(r.cam_net_amount || (sanctioned - totalDeductions)));
+        if (sanctioned > 0 && (netAmount <= 0 || netAmount > sanctioned)) {
+          netAmount = Number((sanctioned - totalDeductions).toFixed(2));
+        }
+        tenure = Number(r.la_tenure || r.cam_tenure || 7);
+        interestRate = Number(r.la_roi || r.cam_roi || 1.0);
+        const totalInterest = Number((sanctioned * (interestRate / 100) * tenure).toFixed(2));
+        totalRepayable = Number(r.la_total_payable) > sanctioned ? Number(r.la_total_payable) : (Number(r.cam_total_payable) > sanctioned ? Number(r.cam_total_payable) : Number((sanctioned + totalInterest).toFixed(2)));
+        const rCreatedDay = r.r_created_at ? new Date(r.r_created_at).setHours(0, 0, 0, 0) : 0;
+        const laDueTime = r.la_due_date ? new Date(r.la_due_date).getTime() : 0;
+        const dueOverwritten = Boolean(hasReloan && rCreatedDay && laDueTime >= rCreatedDay);
+        if (!dueOverwritten && r.la_due_date) {
+          rawDueDate = r.la_due_date;
+        } else if (!hasReloan && r.cam_repay_date) {
+          rawDueDate = r.cam_repay_date;
+        } else if (r.d_disbursed_at || r.la_disbursed_on) {
+          const baseDt = new Date(r.d_disbursed_at || r.la_disbursed_on);
+          if (!isNaN(baseDt.getTime())) {
+            rawDueDate = new Date(baseDt.getTime() + tenure * 86400000);
+          }
+        }
       }
 
-      const tenure = Number(r.tenure) || 7;
-      const interestRate = Number(r.interest_rate) || 1.0;
-      const totalInterest = Number((sanctioned * (interestRate / 100) * tenure).toFixed(2));
-      let totalRepayable = Number(r.total_repayable);
-      if (!totalRepayable || isReloan || totalRepayable <= sanctioned) {
-        totalRepayable = Number((sanctioned + totalInterest).toFixed(2));
-      }
+      const dedupeKey = `${r.lead_record_id}_${loanId}_${r.d_id || r.disbursement_id}`;
+      if (seenDisbursalKey.has(dedupeKey)) continue;
+      seenDisbursalKey.add(dedupeKey);
 
       let submittedAt = '';
-      if (r.disbursed_at) {
-        submittedAt = new Date(r.disbursed_at).toLocaleDateString('en-IN', dateOptions);
-      } else if (r.disbursed_on) {
-        submittedAt = new Date(r.disbursed_on).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      const effDisbAt = isReloan ? (r.d_disbursed_at || r.r_updated_at || r.disbursed_at) : r.disbursed_at;
+      const effDisbOn = isReloan ? (r.d_disbursed_at || r.cam_disbursal_date || r.r_updated_at || r.disbursed_on) : (r.la_disbursed_on || r.disbursed_on);
+      if (effDisbAt) {
+        submittedAt = new Date(effDisbAt).toLocaleDateString('en-IN', dateOptions);
+      } else if (effDisbOn) {
+        submittedAt = new Date(effDisbOn).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
       }
 
       let dueDateStr = '';
-      if (r.due_date) {
-        const parsedDue = parseDateRobust(r.due_date, false);
+      if (rawDueDate) {
+        const parsedDue = parseDateRobust(rawDueDate, false);
         dueDateStr = parsedDue && !isNaN(parsedDue.getTime()) 
           ? parsedDue.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-          : String(r.due_date);
+          : String(rawDueDate);
       }
 
       const rawAppId = (r.application_id && !String(r.application_id).startsWith('APP-') ? r.application_id : null);
 
-      return {
+      users.push({
         id,
         rawUserId,
         name: r.name || 'Borrower',
@@ -963,17 +1052,19 @@ async function getCompletedDisbursals(req, res, next) {
         email: r.email || '—',
         leadId,
         loanId,
+        isReloan,
         applicationId: rawAppId,
         sanctioned,
         processingFee,
         gstAmount,
         docCharges,
         cfCharges,
-        totalDeductions: Number(r.total_charges) > 0 ? Number(r.total_charges) : Number((processingFee + gstAmount + (isReloan ? 0 : docCharges + cfCharges)).toFixed(2)),
+        totalDeductions,
         netAmount,
         totalRepayable,
         bank: r.bank || 'Bank',
-        accountNo: r.account_no && r.account_no.length > 4 ? `****${r.account_no.slice(-4)}` : (r.account_no || '—'),
+        accountNo: r.account_no ? String(r.account_no).trim() : '—',
+        rawAccountNo: r.account_no || '',
         accountHolderName: r.account_holder_name || r.name,
         ifsc: r.ifsc || '—',
         status: 'Disbursed',
@@ -984,8 +1075,8 @@ async function getCompletedDisbursals(req, res, next) {
         interestRate,
         paymentProofUrl: r.payment_proof_url || '',
         hasPaymentProof: Boolean(r.payment_proof_url),
-      };
-    });
+      });
+    }
 
     const totalAmount = users.reduce((sum, u) => sum + u.netAmount, 0);
     const totalSanctioned = users.reduce((sum, u) => sum + u.sanctioned, 0);
@@ -1053,37 +1144,50 @@ async function exportDisbursalReport(req, res, next) {
       "SELECT DISTINCT",
       "  l.id AS lead_record_id,",
       "  l.lead_number,",
+      "  COALESCE(l.loan_id, '') AS lead_loan_id,",
       "  COALESCE(la.user_id, l.user_id, u.id) AS user_id,",
-      "  COALESCE(la.loan_account_number, r.reloan_number, l.loan_id, l.lead_number, '') AS loan_id,",
+      "  la.id AS la_id,",
+      "  la.loan_account_number AS la_loan_id,",
+      "  la.principal_amount AS la_sanctioned,",
+      "  la.fees_amount AS la_fees,",
+      "  r.id AS reloan_id,",
+      "  r.reloan_number AS r_loan_id,",
+      "  r.reloan_cycle AS r_cycle,",
+      "  r.approved_amount AS r_sanctioned,",
+      "  r.status AS r_status,",
+      "  r.created_at AS r_created_at,",
+      "  r.updated_at AS r_updated_at,",
+      "  d.id AS d_id,",
+      "  d.amount AS d_amount,",
+      "  d.disbursed_at AS d_disbursed_at,",
+      "  COALESCE(l.is_reloan, 0) AS l_is_reloan,",
       "  COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')), 'Borrower') AS name,",
-      "  COALESCE(la.principal_amount, r.approved_amount, cam.loan_amount, l.approved_amount, l.requested_amount, 0) AS sanctioned,",
-      "  COALESCE(",
-      "    la.fees_amount - (la.fees_amount * 0.18 / 1.18),",
-      "    IF(r.approved_amount > 0, r.approved_amount * 0.10, NULL),",
-      "    cam.processing_fee,",
-      "    0",
-      "  ) AS processing_fee,",
-      "  COALESCE(",
-      "    la.fees_amount * 0.18 / 1.18,",
-      "    IF(r.approved_amount > 0, r.approved_amount * 0.018, NULL),",
-      "    cam.gst_on_processing_fee,",
-      "    0",
-      "  ) AS gst_amount,",
-      "  COALESCE(",
-      "    d.amount,",
-      "    la.principal_amount - COALESCE(la.fees_amount, 0),",
-      "    IF(r.approved_amount > 0, r.approved_amount - (r.approved_amount * 0.118), NULL),",
-      "    cam.net_disbursed_amount,",
-      "    la.principal_amount,",
-      "    0",
-      "  ) AS net_amount,",
+      "  COALESCE(cam.loan_amount, l.approved_amount, l.requested_amount, 0) AS cam_sanctioned,",
+      "  COALESCE(cam.processing_fee, 0) AS cam_processing_fee,",
+      "  COALESCE(cam.gst_on_processing_fee, 0) AS cam_gst,",
+      "  COALESCE(cam.total_charges, 0) AS cam_total_charges,",
+      "  COALESCE(cam.net_disbursed_amount, 0) AS cam_net_amount,",
       "  COALESCE(b.bank_name, u.bank_name, 'Bank') AS bank,",
       "  COALESCE(b.account_number, u.account_number, '') AS account_no,",
       "  COALESCE(b.ifsc_code, u.ifsc_code, '') AS ifsc,",
-      "  COALESCE((SELECT COALESCE(pl.details->>'$.utr', pl.details->>'$.bank_utr', REGEXP_SUBSTR(pl.remarks, '[0-9A-Za-z]{9,22}'), '') FROM panel_logs pl WHERE pl.lead_id = l.id AND (pl.action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'DISBURSED') OR pl.details->>'$.utr' IS NOT NULL OR pl.details->>'$.bank_utr' IS NOT NULL) ORDER BY pl.id DESC LIMIT 1), '') AS utr,",
+      "  COALESCE((",
+      "    SELECT COALESCE(",
+      "      NULLIF(pl.details->>'$.utr', ''),",
+      "      NULLIF(pl.details->>'$.bank_utr', ''),",
+      "      IF(pl.remarks LIKE '%UTR%', REGEXP_SUBSTR(SUBSTRING_INDEX(pl.remarks, 'UTR', -1), '[0-9A-Za-z]{6,25}'), ''),",
+      "      ''",
+      "    )",
+      "    FROM panel_logs pl",
+      "    WHERE pl.lead_id = l.id",
+      "      AND (pl.action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'JUSPAY_DISBURSAL_COMPLETED', 'DISBURSED')",
+      "           OR pl.details->>'$.utr' IS NOT NULL",
+      "           OR pl.details->>'$.bank_utr' IS NOT NULL)",
+      "    ORDER BY ABS(TIMESTAMPDIFF(SECOND, pl.created_at, COALESCE(d.disbursed_at, la.disbursement_date, r.updated_at, NOW()))) ASC, pl.id DESC",
+      "    LIMIT 1",
+      "  ), lac.bank_utr, '') AS utr,",
       "  'Disbursed' AS status,",
-      "  COALESCE(d.disbursed_at, la.created_at, l.updated_at) AS disbursed_at,",
-      "  COALESCE(la.disbursement_date, d.disbursed_at, la.created_at, l.updated_at) AS disbursed_on",
+      "  COALESCE(d.disbursed_at, la.created_at, r.updated_at, l.updated_at) AS disbursed_at,",
+      "  COALESCE(la.disbursement_date, d.disbursed_at, r.updated_at, la.created_at, l.updated_at) AS disbursed_on",
       "FROM leads l",
       "LEFT JOIN users u ON (l.user_id = u.id OR l.id = u.id)",
       "LEFT JOIN loans la ON (la.lead_id = l.id OR la.user_id = l.user_id)",
@@ -1106,26 +1210,64 @@ async function exportDisbursalReport(req, res, next) {
       ")",
       "LEFT JOIN customer_bank_accounts b ON (b.lead_id = l.id OR b.user_id = l.user_id)",
       "LEFT JOIN disbursements d ON (d.user_id = l.user_id)",
+      "LEFT JOIN loan_accounts lac ON (",
+      "  lac.id COLLATE utf8mb4_unicode_ci = COALESCE(r.reloan_number, la.loan_account_number, l.loan_id) COLLATE utf8mb4_unicode_ci",
+      ")",
       "WHERE " + whereClauses.join(" AND "),
       "ORDER BY disbursed_at DESC, disbursed_on DESC;"
     ].join('\n');
 
     const [rows] = await pool.query(sql, queryParams);
 
+    const disbIdsByLeadExport = new Map();
+    for (const u of rows) {
+      if (u.d_id && u.lead_record_id) {
+        if (!disbIdsByLeadExport.has(u.lead_record_id)) disbIdsByLeadExport.set(u.lead_record_id, new Set());
+        disbIdsByLeadExport.get(u.lead_record_id).add(Number(u.d_id));
+      }
+    }
+
     const csvHeader = 'ID,Name,Lead Number,Loan ID,Sanctioned,Fee,GST,Net Amount,Bank,Account No,IFSC,Status,UTR\n';
-    const csvRows = rows.map(u => {
-      const sanctioned = Number(u.sanctioned) || 0;
-      const fee = Number(u.processing_fee) || Number((sanctioned * 0.10).toFixed(2));
-      const gst = Number(u.gst_amount) || Number((fee * 0.18).toFixed(2));
-      const net = Number(u.net_amount) || Number((sanctioned - fee - gst).toFixed(2));
-      const loanId = (u.loan_id || '').trim();
+    const seenExportKey = new Set();
+    const csvRows = [];
+    for (const u of rows) {
+      const hasReloan = Boolean(
+        u.reloan_id &&
+        (['DISBURSED', 'ACTIVE', 'CLOSED', 'SETTLED', 'OVERDUE'].includes(String(u.r_status || '').toUpperCase()) || Number(u.l_is_reloan) === 1)
+      );
+      const rCreatedTs = u.r_created_at ? new Date(u.r_created_at).getTime() : 0;
+      const dDisbTs = u.d_disbursed_at ? new Date(u.d_disbursed_at).getTime() : 0;
+      const leadDIds = disbIdsByLeadExport.get(u.lead_record_id);
+      const hasMultipleDisb = Boolean(leadDIds && leadDIds.size > 1);
+      const maxDId = leadDIds ? Math.max(...leadDIds) : 0;
+      const isReloan = Boolean(hasReloan && (!u.la_id || (hasMultipleDisb ? (Number(u.d_id) === maxDId) : (dDisbTs > 0 && rCreatedTs > 0 ? dDisbTs >= rCreatedTs : Number(u.r_sanctioned) > 0))));
+
+      const loanId = (isReloan
+        ? (u.r_loan_id || (u.lead_loan_id && String(u.lead_loan_id).includes('-R') ? u.lead_loan_id : `${u.la_loan_id || u.lead_number}-R${u.r_cycle || 1}`))
+        : (u.la_loan_id || u.lead_loan_id || u.lead_number || '')).trim();
+      const dedupeKey = `${u.lead_record_id}_${loanId}_${u.d_id || 0}`;
+      if (seenExportKey.has(dedupeKey)) continue;
+      seenExportKey.add(dedupeKey);
+
+      const sanctioned = isReloan ? Number(u.r_sanctioned || u.cam_sanctioned || 0) : Number(u.la_sanctioned || u.cam_sanctioned || 0);
+      let fee = 0;
+      let gst = 0;
+      if (isReloan) {
+        fee = Number(u.cam_processing_fee) || Number((sanctioned * 0.10).toFixed(2));
+        gst = Number(u.cam_gst) || Number((fee * 0.18).toFixed(2));
+      } else {
+        const laFees = Number(u.la_fees || 0);
+        fee = laFees > 0 ? Number((laFees / 1.18).toFixed(2)) : (Number(u.cam_processing_fee) || Number((sanctioned * 0.10).toFixed(2)));
+        gst = laFees > 0 ? Number((laFees - fee).toFixed(2)) : (Number(u.cam_gst) || Number((fee * 0.18).toFixed(2)));
+      }
+      const net = Number(u.d_amount) > 0 && Number(u.d_amount) <= sanctioned ? Number(u.d_amount) : Number((sanctioned - fee - gst).toFixed(2));
       const utr = (u.utr || '').trim();
-      return `"U${String(u.user_id).padStart(3, '0')}","${u.name}","${u.lead_number}","${loanId}",${sanctioned},${fee},${gst},${net},"${u.bank}","${u.account_no}","${u.ifsc}","${u.status}","${utr}"`;
-    }).join('\n');
+      csvRows.push(`"U${String(u.user_id).padStart(3, '0')}","${u.name}","${u.lead_number}","${loanId}",${sanctioned},${fee},${gst},${net},"${u.bank}","${u.account_no}","${u.ifsc}","${u.status}","${utr}"`);
+    }
 
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', 'attachment; filename="friendly_salary_disbursal_report.csv"');
-    res.send(csvHeader + csvRows);
+    res.send(csvHeader + csvRows.join('\n'));
   } catch (error) {
     next(error);
   }
@@ -1153,7 +1295,7 @@ async function getCamAndBankPreview(req, res, next) {
         l.id AS lead_record_id,
         l.lead_number,
         COALESCE(l.user_id, u.id) AS user_id,
-        COALESCE(l.loan_id, r.reloan_number, la.loan_account_number, '') AS centralized_loan_id,
+        COALESCE(r.reloan_number, l.loan_id, la.loan_account_number, '') AS centralized_loan_id,
         COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')), 'Borrower') AS borrower,
         COALESCE(l.mobile, u.mobile_number, u.phone, '') AS mobile_number,
         COALESCE(l.email, u.email, '') AS email,
@@ -1372,7 +1514,7 @@ async function payViaJuspay(req, res, next) {
         l.id AS lead_record_id,
         l.lead_number,
         COALESCE(l.user_id, u.id) AS user_id,
-        COALESCE(l.loan_id, r.reloan_number, la.loan_account_number, '') AS centralized_loan_id,
+        COALESCE(r.reloan_number, l.loan_id, la.loan_account_number, '') AS centralized_loan_id,
         COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,''))) AS borrower,
         COALESCE(l.mobile, u.mobile_number, u.phone, '') AS mobile_number,
         COALESCE(l.email, u.email, '') AS email,
@@ -1704,7 +1846,7 @@ async function payViaJuspay(req, res, next) {
           CURDATE(), ?, 'Active', ?, ?, 0.00,
           ?, ?, ?, ?, ?,
           CURDATE(), CURDATE(), ?, ?,
-          ?, ?, NOW(), NOW()
+          NOW(), NOW()
         ) ON DUPLICATE KEY UPDATE
           status = 'Active',
           outstanding = VALUES(outstanding),
@@ -1731,8 +1873,7 @@ async function payViaJuspay(req, res, next) {
         finalUtr,
         netDisbursedAmount,
         dueDateFormatted,
-        row.application_id || '',
-                loanId
+        row.application_id || ''
       ]);
     } catch (laErr) {
       console.warn('loan_accounts sync notice:', laErr.message);
@@ -1850,7 +1991,7 @@ async function payViaJuspay(req, res, next) {
       borrower: row.borrower,
       transferMode,
       bank: targetBankName,
-      accountNo: `****${targetAccountNumber.slice(-4)}`,
+      accountNo: targetAccountNumber,
       ifsc: targetIfsc,
       isSimulated: Boolean(juspayResult.isSimulated),
       whatsappSent: Boolean(whatsappResult?.success),

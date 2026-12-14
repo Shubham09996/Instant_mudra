@@ -19,6 +19,17 @@ function safeJson(val) {
   }
 }
 
+function pickNonEmpty(...vals) {
+  for (const v of vals) {
+    if (v === undefined || v === null) continue;
+    const s = String(v).trim();
+    if (s && s.toLowerCase() !== 'null' && s.toLowerCase() !== 'undefined' && s !== '—' && s.toUpperCase() !== 'N/A') {
+      return s;
+    }
+  }
+  return null;
+}
+
 /**
  * Format date to YYYY-MM-DD or readable
  */
@@ -197,9 +208,13 @@ const customerInfoController = {
           u.reference2_phone,
           u.reference2_relation,
           u.reference2_address,
+          u.bank_name,
+          u.account_number,
+          u.ifsc_code,
+          u.account_holder_name,
           u.created_at AS user_created_at
         FROM leads l
-        LEFT JOIN users u ON (l.user_id = u.id OR l.id = u.id)
+        LEFT JOIN users u ON (l.user_id = u.id OR (l.user_id IS NULL AND l.id = u.id))
         WHERE l.id = ? 
            OR l.lead_number = ? 
            OR l.lead_number = CONCAT('LEAD-', ?)
@@ -208,7 +223,7 @@ const customerInfoController = {
            OR l.application_no = ?
            OR l.loan_id = ?
            OR (l.user_id = ? AND ? > 0)
-        ORDER BY l.id DESC
+        ORDER BY (l.user_id = u.id) DESC, l.id DESC
         LIMIT 1
       `, [numVal, rawId, numOnly, numOnly, numOnly, rawId, rawId, numVal, numVal]);
 
@@ -262,16 +277,38 @@ const customerInfoController = {
         cam = camRows[0] || null;
       }
 
-      // 3. Fetch Primary Bank Details
+      // 3. Fetch Primary Bank & eNACH Details across customer_bank_accounts, bank_details, and users fallback
       let bank = null;
+      let bankRowsList = [];
       if (leadId || userId) {
-        const [bankRows] = await pool.query(`
-          SELECT * FROM customer_bank_accounts
-          WHERE (lead_id = ? OR user_id = ?)
-          ORDER BY is_primary DESC, id DESC LIMIT 1
-        `, [leadId, userId]);
-        bank = bankRows[0] || null;
+        try {
+          const [bankRows] = await pool.query(`
+            SELECT * FROM customer_bank_accounts
+            WHERE (lead_id = ? OR lead_id = ? OR user_id = ?)
+            ORDER BY is_primary DESC, id DESC
+          `, [leadId || 0, record.lead_number || '', userId || 0]);
+          bankRowsList = bankRows || [];
+          bank = bankRowsList.find(r => pickNonEmpty(r.account_number, r.account_no)) || bankRowsList[0] || null;
+        } catch (bankErr) {
+          // Table/column fallback handled below
+        }
       }
+
+      let bankDetailsRow = null;
+      if (userId || leadId) {
+        try {
+          const [bdRows] = await pool.query(`
+            SELECT * FROM bank_details
+            WHERE user_id = ?
+            ORDER BY id DESC LIMIT 1
+          `, [userId || 0]);
+          bankDetailsRow = bdRows[0] || null;
+        } catch (bdErr) {
+          // bank_details may not exist on minimal schemas
+        }
+      }
+
+      const bankMandateRow = bankRowsList.find(r => pickNonEmpty(r.enach_mandate_id, r.mandate_id, r.enach_status)) || bank;
 
       
       // 5. Fetch Customer Documents (including Video KYC)
@@ -307,8 +344,8 @@ const customerInfoController = {
           }
         }
 
-        const apiBase = (process.env.PUBLIC_API_URL || '/api').replace(/\/+$/, '');
-        const frontBase = (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
+        const apiBase = (process.env.PUBLIC_API_URL || (process.env.PUBLIC_API_URL || 'http://localhost:5005/api')).replace(/\/+$/, '');
+        const frontBase = (process.env.FRONTEND_URL || (process.env.FRONTEND_URL || 'http://localhost:3000')).replace(/\/+$/, '');
         documents = allDocs.map(d => {
           const encName = encodeURIComponent(d.file_name || '');
           return {
@@ -419,17 +456,72 @@ const customerInfoController = {
             careOf: record.care_of || aadhaarDataParsed?.care_of || null
           },
 
-          banking: {
-            bankName: bank?.bank_name || record.bank_name || 'N/A',
-            accountNumber: bank?.account_number || record.account_number || 'N/A',
-            ifscCode: bank?.ifsc_code || record.ifsc_code || 'N/A',
-            accountHolderName: bank?.account_holder_name || record.account_holder_name || record.borrower_name,
-            accountType: bank?.account_type || record.bank_account_type || 'SAVINGS',
-            branchName: bank?.branch_name || record.branch_name || 'Main Branch',
-            pennyDropStatus: bank?.penny_drop_status || 'SUCCESS',
-            enachStatus: bank?.enach_status || 'ACTIVE',
-            enachMandateId: bank?.enach_mandate_id || 'N/A'
-          },
+          banking: (() => {
+            const resolvedBankName = pickNonEmpty(
+              bank?.bank_name,
+              bankDetailsRow?.bank_name,
+              record.bank_name
+            ) || 'N/A';
+            const resolvedAccountNumber = pickNonEmpty(
+              bank?.account_number,
+              bank?.account_no,
+              bankDetailsRow?.account_number,
+              bankDetailsRow?.acc_number,
+              bankDetailsRow?.bank_account_no,
+              record.account_number
+            ) || 'N/A';
+            const resolvedIfsc = pickNonEmpty(
+              bank?.ifsc_code,
+              bank?.ifsc,
+              bankDetailsRow?.ifsc_code,
+              bankDetailsRow?.ifsc,
+              record.ifsc_code
+            ) || 'N/A';
+            const resolvedHolder = pickNonEmpty(
+              bank?.account_holder_name,
+              bankDetailsRow?.account_holder_name,
+              record.account_holder_name,
+              record.borrower_name
+            ) || 'N/A';
+            const resolvedAccountType = pickNonEmpty(
+              bank?.account_type,
+              bankDetailsRow?.account_type,
+              record.bank_account_type
+            ) || 'SAVINGS';
+            const resolvedBranchName = pickNonEmpty(
+              bank?.branch_name,
+              bankDetailsRow?.branch_name,
+              bankDetailsRow?.branch,
+              record.branch_name
+            ) || 'Main Branch';
+            const resolvedMandateId = pickNonEmpty(
+              bankMandateRow?.enach_mandate_id,
+              bankMandateRow?.mandate_id,
+              bankDetailsRow?.enach_mandate_id,
+              bankDetailsRow?.mandate_id
+            ) || 'N/A';
+            const resolvedPennyDrop = pickNonEmpty(
+              bank?.penny_drop_status,
+              bank?.verification_status,
+              bankDetailsRow?.penny_drop_status
+            ) || (pickNonEmpty(bankDetailsRow?.utr_number) || resolvedAccountNumber !== 'N/A' ? 'VERIFIED' : 'NOT_VERIFIED');
+            const resolvedEnachStatus = pickNonEmpty(
+              bankMandateRow?.enach_status,
+              bankDetailsRow?.enach_status
+            ) || (resolvedMandateId !== 'N/A' ? 'ACTIVE' : 'NOT_INITIATED');
+
+            return {
+              bankName: resolvedBankName,
+              accountNumber: resolvedAccountNumber,
+              ifscCode: resolvedIfsc,
+              accountHolderName: resolvedHolder,
+              accountType: resolvedAccountType,
+              branchName: resolvedBranchName,
+              pennyDropStatus: resolvedPennyDrop,
+              enachStatus: resolvedEnachStatus,
+              enachMandateId: resolvedMandateId
+            };
+          })(),
 
           loanUnderwriting: (() => {
             const sanctionedAmount = Number(cam?.loan_amount || record.approved_amount || 0);

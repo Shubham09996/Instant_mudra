@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Instant Mudra Account Panel</title>
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="shortcut icon" href="./favicon.png" />
+    <link rel="manifest" href="./manifest.json" />
+    
+    <!-- PWA Primary Meta Tags -->
+    <meta name="theme-color" content="#0d9488" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="application-name" content="Instant Mudra Account Panel" />
+    
+    <!-- Apple PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Instant Mudra ACC" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
+    
+    <!-- Microsoft Tile Meta Tags -->
+    <meta name="msapplication-TileColor" content="#0d9488" />
+    <meta name="msapplication-TileImage" content="./icon-512.png" />
+    
+    <meta name="description" content="Official Instant Mudra Account Panel - Disbursal, repayments, statements, and loan accounting CRM." />
+    <meta name="robots" content="noindex, nofollow" />
+    <style>
+      html, body { height: 100%; margin: 0; }
+      #root { height: 100%; }
+    </style>
+
+    <!-- Instant Mudra Unified Auth & SSO Session Bridge (Executes synchronously before app mount) -->
+    <script>
+      (function() {
+        try {
+          var url = new URL(window.location.href);
+          var params = url.searchParams;
+          var hash = window.location.hash || '';
+          var hashParams = new URLSearchParams(hash.replace(/^[#?\/]+/, ''));
+
+          // 1. Ingest Token from URL parameters (?account_token=... or ?token=... or ?auth_token=...) or Hash
+          var token = params.get('account_token') || params.get('token') || params.get('auth_token') || params.get('jwt') ||
+                      hashParams.get('account_token') || hashParams.get('token') || hashParams.get('auth_token') ||
+                      localStorage.getItem('account_token') ||
+                      localStorage.getItem('friendly_salary_token') ||
+                      localStorage.getItem('swiftlend_auth_token') ||
+                      localStorage.getItem('token') ||
+                      localStorage.getItem('auth_token') ||
+                      localStorage.getItem('fundlelo_token') ||
+                      sessionStorage.getItem('account_token') ||
+                      sessionStorage.getItem('token') || '';
+
+          var rawUser = params.get('account_user') || params.get('user') || params.get('userData') ||
+                        hashParams.get('account_user') || hashParams.get('user') ||
+                        localStorage.getItem('swiftlend_auth_user') ||
+                        localStorage.getItem('user') ||
+                        localStorage.getItem('userData') || '';
+
+          // Parse or decode user profile
+          var userObj = null;
+          if (rawUser) {
+            try {
+              userObj = typeof rawUser === 'string' ? JSON.parse(decodeURIComponent(rawUser)) : rawUser;
+            } catch(e) {}
+          }
+
+          if (!token && userObj && (userObj.token || userObj.account_token || userObj.jwt || userObj.authToken)) {
+            token = userObj.token || userObj.account_token || userObj.jwt || userObj.authToken;
+          }
+
+          if (token || userObj) {
+            if (token) {
+              // Mirror token across all panel keys
+              localStorage.setItem('account_token', token);
+              localStorage.setItem('friendly_salary_token', token);
+              localStorage.setItem('swiftlend_auth_token', token);
+              localStorage.setItem('token', token);
+              localStorage.setItem('auth_token', token);
+              localStorage.setItem('fundlelo_token', token);
+              sessionStorage.setItem('token', token);
+              sessionStorage.setItem('account_token', token);
+              sessionStorage.setItem('swiftlend_auth_token', token);
+            }
+
+            if (!userObj && token && token.includes('.')) {
+              try {
+                var payload = JSON.parse(atob(token.split('.')[1]));
+                userObj = {
+                  id: payload.id || 17,
+                  email: payload.email || 'accounts@instantmudra.net',
+                  name: payload.name || payload.username || 'Accounts Officer',
+                  role: payload.role || 'ACCOUNTANT'
+                };
+              } catch(e) {}
+            }
+            if (userObj) {
+              var userStr = JSON.stringify(userObj);
+              localStorage.setItem('swiftlend_auth_user', userStr);
+              localStorage.setItem('user', userStr);
+              sessionStorage.setItem('user', userStr);
+            }
+
+            // Clean URL query parameters cleanly if user/token was passed via URL
+            if (params.get('account_token') || params.get('token') || params.get('auth_token') || params.get('jwt') || params.get('user') || params.get('account_user') || params.get('userData')) {
+              params.delete('account_token');
+              params.delete('token');
+              params.delete('auth_token');
+              params.delete('jwt');
+              params.delete('user');
+              params.delete('account_user');
+              params.delete('userData');
+              var newSearch = params.toString() ? ('?' + params.toString()) : '';
+              var cleanHash = hash.replace(/[?&](account_)?token=[^&]+/, '').replace(/[?&]account_user=[^&]+/, '').replace(/^[#?&]+/, '#');
+              if (cleanHash === '#') cleanHash = '';
+              window.history.replaceState({}, document.title, window.location.pathname + newSearch + cleanHash);
+            }
+          }
+        } catch (e) {
+          console.warn('[Instant Mudra SSO Bridge Warning]', e);
+        }
+      })();
+    </script>
+
+    <link rel="stylesheet" crossorigin href="./assets/index-AJS34jfC.css?v=3.2.0">
+    <link rel="stylesheet" href="./assets/loan-closure-portal.css?v=3.2.0">
+    <link rel="stylesheet" href="./assets/statement-highlights.css?v=3.2.0">
+    <link rel="stylesheet" href="./assets/date-filter-enhancer.css?v=3.2.0">
+    <link rel="stylesheet" href="./assets/customer-info-portal.css?v=3.2.0">
+    <link rel="stylesheet" href="./assets/friendly-salary-brand.css?v=3.2.0">
+    <link rel="stylesheet" href="./assets/fundlelo-brand.css?v=3.2.0">
+    <link rel="stylesheet" href="./assets/bento-grid-ui.css?v=3.2.0">
+    <script src="./config.js?v=3.2.0"></script>
+    <script type="module" crossorigin src="./assets/index-CKYFb7ka.js?v=3.2.0"></script>
+    <script src="./assets/loan-closure-portal.js?v=3.2.0" defer></script>
+    <script src="./assets/statement-enhancer.js?v=3.2.0" defer></script>
+    <script src="./assets/date-filter-enhancer.js?v=3.2.0" defer></script>
+    <script src="./assets/customer-info-portal.js?v=3.2.0" defer></script>
+    <script src="./assets/smart-concurrency.js?v=3.2.0" defer></script>
+  </head>
+
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

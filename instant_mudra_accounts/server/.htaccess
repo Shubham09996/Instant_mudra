@@ -1,7 +1,7 @@
 # DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
-PassengerAppRoot "/home/salary/public_html/account.friendlysalary.site"
+PassengerAppRoot "/home/salary/public_html/instantmudra.net"
 PassengerBaseURI "/"
-PassengerNodejs "/home/salary/nodevenv/public_html/account.friendlysalary.site/24/bin/node"
+PassengerNodejs "/home/salary/nodevenv/public_html/instantmudra.net/24/bin/node"
 PassengerAppType node
 PassengerStartupFile app.js
 # DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
@@ -33,11 +33,11 @@ DirectoryIndex disabled
   Header always unset Access-Control-Allow-Origin
   Header unset Access-Control-Allow-Origin
 
-  # 2. Dynamically capture ANY requesting origin (https://friendlysalary.com, http://localhost:5173, etc.)
+  # 2. Dynamically capture ANY requesting origin (http://localhost:3000, http://localhost:5173, etc.)
   SetEnvIfNoCase Origin "^(https?://.+)$" CORS_ORIGIN=$1
 
-  # 3. Echo exact origin and allow credentials mode 'include' (fallback to https://friendlysalary.com, NEVER wildcard *)
-  Header always set Access-Control-Allow-Origin "https://friendlysalary.com"
+  # 3. Echo exact origin and allow credentials mode 'include' (fallback to http://localhost:3000, NEVER wildcard *)
+  Header always set Access-Control-Allow-Origin "http://localhost:3000"
   Header always set Access-Control-Allow-Origin "%{CORS_ORIGIN}e" env=CORS_ORIGIN
   Header always set Access-Control-Allow-Credentials "true"
   Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS, PATCH, HEAD"

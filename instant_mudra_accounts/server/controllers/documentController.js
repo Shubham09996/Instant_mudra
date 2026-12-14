@@ -5,6 +5,7 @@ const https = require('https');
 const http = require('http');
 const mime = require('mime-types');
 const { pool } = require('../config/db');
+const { isCloudinaryConfigured, fetchCloudinaryBuffer } = require('../services/cloudinaryService');
 
 /**
  * Format Date to readable Indian format
@@ -443,7 +444,7 @@ async function getDocuments(req, res, next) {
     // -------------------------------------------------------------
     // TRANSFORM 1: LIVE CUSTOMER UPLOADS (from customer_documents)
     // -------------------------------------------------------------
-    const apiBase = (process.env.PUBLIC_API_URL || '/api').replace(/\/+$/, '');
+    const apiBase = (process.env.PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? (process.env.PUBLIC_API_URL || 'http://localhost:5005/api') : '/api')).replace(/\/+$/, '');
 
     customerDocs.forEach((cd) => {
       const docIdStr = `CD-${cd.id}`;
@@ -992,13 +993,27 @@ async function proxyDocument(req, res, next) {
 
     const requestOptions = {
       headers: {
-        'User-Agent': 'Fundlelo-Account-Panel-Proxy/1.0',
+        'User-Agent': 'Instant-Mudra-Account-Panel-Proxy/1.0',
         ...(req.headers.range ? { Range: req.headers.range } : {}),
       },
     };
 
-    client.get(url, requestOptions, (proxyRes) => {
+    client.get(url, requestOptions, async (proxyRes) => {
       if (proxyRes.statusCode >= 400) {
+        if (url.includes('res.cloudinary.com') && isCloudinaryConfigured()) {
+          try {
+            const cldBuf = await fetchCloudinaryBuffer(url);
+            if (cldBuf && cldBuf.length > 0) {
+              const safeFilename = (filename || url.split('/').pop() || 'document').replace(/[^a-zA-Z0-9_.-]/g, '_');
+              const guessedMime = mime.lookup(safeFilename) || 'application/pdf';
+              res.setHeader('Content-Type', guessedMime);
+              res.setHeader('Content-Length', cldBuf.length);
+              res.setHeader('Content-Disposition', `${download === 'true' ? 'attachment' : 'inline'}; filename="${safeFilename}"`);
+              res.setHeader('Cache-Control', 'public, max-age=3600');
+              return res.send(cldBuf);
+            }
+          } catch (_) {}
+        }
         return res.status(proxyRes.statusCode).json({
           success: false,
           error: `Document file not found on remote server (HTTP ${proxyRes.statusCode})`,

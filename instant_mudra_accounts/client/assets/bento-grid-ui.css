@@ -1,0 +1,487 @@
+/* ==============================================================================
+   Instant Mudra Account Panel — Bento Grid Design System (v3.2.0)
+   Replaces flat minimalist vertical strips with asymmetric, modular Bento Grid
+   tiles, high-contrast surface depth, crisp 20px-24px radii, and scannable KPIs.
+   ============================================================================== */
+
+:root {
+  --bento-canvas: #eaf0f6;
+  --bento-surface: #ffffff;
+  --bento-surface-muted: #f4f7fb;
+  --bento-border: rgba(15, 23, 42, 0.08);
+  --bento-border-strong: rgba(13, 148, 136, 0.28);
+  --bento-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -12px rgba(15, 23, 42, 0.09);
+  --bento-shadow-hover: 0 14px 34px -12px rgba(13, 148, 136, 0.22), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --bento-radius-lg: 24px;
+  --bento-radius-md: 18px;
+  --bento-radius-sm: 14px;
+}
+
+/* ==============================================================================
+   1. Architectural Bento Canvas & Top Navigation Dock
+   ============================================================================== */
+body {
+  background-color: var(--bento-canvas) !important;
+  background-image:
+    radial-gradient(at 8% 4%, rgba(13, 148, 136, 0.1) 0px, transparent 42%),
+    radial-gradient(at 92% 8%, rgba(5, 150, 105, 0.08) 0px, transparent 38%),
+    radial-gradient(at 50% 96%, rgba(14, 116, 144, 0.06) 0px, transparent 45%) !important;
+  background-attachment: fixed !important;
+}
+
+:root[class~="dark"] body {
+  background-color: #031918 !important;
+  background-image:
+    radial-gradient(at 10% 5%, rgba(13, 148, 136, 0.16) 0px, transparent 45%),
+    radial-gradient(at 90% 10%, rgba(4, 120, 87, 0.14) 0px, transparent 40%) !important;
+}
+
+/* Bento Top Header Bar */
+header {
+  background: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
+  box-shadow: 0 4px 24px -12px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Navigation Segmented Bento Dock */
+nav.overflow-x-auto {
+  background: #ffffff !important;
+  padding: 6px !important;
+  border-radius: 18px !important;
+  border: 1px solid var(--bento-border) !important;
+  box-shadow: var(--bento-shadow) !important;
+  gap: 6px !important;
+  margin-bottom: 4px !important;
+}
+
+:root[class~="dark"] nav.overflow-x-auto {
+  background: rgba(6, 44, 42, 0.9) !important;
+  border-color: rgba(45, 212, 191, 0.18) !important;
+}
+
+nav button {
+  border-radius: 13px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+  padding: 9px 18px !important;
+}
+
+/* Date Filter Bar as Bento Capsule */
+.fl-date-filter-wrapper {
+  background: #ffffff !important;
+  border: 1px solid var(--bento-border) !important;
+  border-radius: var(--bento-radius-md) !important;
+  padding: 12px 18px !important;
+  box-shadow: var(--bento-shadow) !important;
+  margin-bottom: 1.15rem !important;
+}
+
+/* Override OS dark-mode leakage when CRM itself is in light mode */
+html:not(.dark) .fl-date-filter-wrapper {
+  background: #ffffff !important;
+  border-color: var(--bento-border) !important;
+  box-shadow: var(--bento-shadow) !important;
+}
+html:not(.dark) .fl-filter-brand-tag {
+  color: #0f172a !important;
+  border-right-color: #e2e8f0 !important;
+}
+html:not(.dark) .fl-date-input-group {
+  background: var(--bento-surface-muted) !important;
+  border-color: #dbe3ed !important;
+}
+html:not(.dark) .fl-date-label {
+  color: #64748b !important;
+}
+html:not(.dark) .fl-date-input {
+  color: #0f172a !important;
+  color-scheme: light !important;
+}
+
+/* ==============================================================================
+   2. Bento Card Elevation & Surface Language
+   ============================================================================== */
+.bg-card,
+.bg-white.rounded-2xl,
+.bg-card.border.border-border {
+  background-color: var(--bento-surface) !important;
+  border: 1px solid var(--bento-border) !important;
+  border-radius: var(--bento-radius-md) !important;
+  box-shadow: var(--bento-shadow) !important;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease !important;
+}
+
+:root[class~="dark"] .bg-card,
+:root[class~="dark"] .bg-card.border.border-border {
+  background-color: rgba(6, 40, 38, 0.92) !important;
+  border-color: rgba(45, 212, 191, 0.16) !important;
+}
+
+/* Outer section spacing tightened for crisp Bento mosaic cadence */
+.space-y-6 {
+  gap: 1.15rem !important;
+}
+
+/* ==============================================================================
+   3. Overview & Completed Hero -> Asymmetric 12-Col Bento Showcase
+   ============================================================================== */
+.friendly-salary-hero-banner,
+.fundlelo-hero-banner {
+  border-radius: var(--bento-radius-lg) !important;
+  padding: 24px 26px !important;
+  background:
+    radial-gradient(circle at 92% 12%, rgba(45, 212, 191, 0.22), transparent 36%),
+    radial-gradient(circle at 8% 92%, rgba(16, 185, 129, 0.16), transparent 40%),
+    linear-gradient(135deg, #032221 0%, #063d33 52%, #021c18 100%) !important;
+  border: 1px solid rgba(45, 212, 191, 0.28) !important;
+  box-shadow: 0 22px 48px -18px rgba(2, 44, 34, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Hero Tag Pill Cleanup */
+.friendly-salary-hero-banner .bg-pink-500\/20,
+.fundlelo-hero-banner .bg-pink-500\/20 {
+  background: rgba(20, 184, 166, 0.18) !important;
+  border: 1px solid rgba(94, 234, 212, 0.35) !important;
+  color: #99f6e4 !important;
+  border-radius: 9999px !important;
+}
+
+.friendly-salary-hero-banner .border-pink-900\/40,
+.fundlelo-hero-banner .border-pink-900\/40 {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.friendly-salary-hero-banner .text-pink-200\/85,
+.friendly-salary-hero-banner .text-pink-200\/75,
+.friendly-salary-hero-banner .text-pink-300\/80,
+.friendly-salary-hero-banner .text-pink-100\/75 {
+  color: rgba(204, 251, 241, 0.82) !important;
+}
+
+/* Asymmetric 12-Col Bento KPI Grid inside Overview & Completed Hero */
+@media (min-width: 1024px) {
+  .friendly-salary-hero-banner .lg\:grid-cols-6,
+  .fundlelo-hero-banner .lg\:grid-cols-6 {
+    display: grid !important;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    grid-auto-flow: dense !important;
+    gap: 12px !important;
+  }
+
+  /* Tile 1: Hero Featured Metric (4 cols x 2 rows tall Bento block) */
+  .friendly-salary-hero-banner .lg\:grid-cols-6 > div:nth-child(1),
+  .fundlelo-hero-banner .lg\:grid-cols-6 > div:nth-child(1) {
+    grid-column: span 4 !important;
+    grid-row: span 2 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    padding: 18px 20px !important;
+    background: linear-gradient(145deg, rgba(20, 184, 166, 0.24) 0%, rgba(6, 78, 59, 0.42) 100%) !important;
+    border: 1px solid rgba(94, 234, 212, 0.38) !important;
+    border-radius: 18px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+  }
+  .friendly-salary-hero-banner .lg\:grid-cols-6 > div:nth-child(1) p.text-lg,
+  .fundlelo-hero-banner .lg\:grid-cols-6 > div:nth-child(1) p.text-lg {
+    font-size: 1.85rem !important;
+    line-height: 1.15 !important;
+    letter-spacing: -0.025em !important;
+    color: #ffffff !important;
+  }
+
+  /* Tile 2 & Tile 3: Top-Right Pair (4 + 4 cols = 8 cols) */
+  .friendly-salary-hero-banner .lg\:grid-cols-6 > div:nth-child(2),
+  .fundlelo-hero-banner .lg\:grid-cols-6 > div:nth-child(2),
+  .friendly-salary-hero-banner .lg\:grid-cols-6 > div:nth-child(3),
+  .fundlelo-hero-banner .lg\:grid-cols-6 > div:nth-child(3) {
+    grid-column: span 4 !important;
+    padding: 15px 18px !important;
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  }
+
+  /* Tile 4 & Tile 5: Bottom-Mid Pair (3 + 3 cols) */
+  .friendly-salary-hero-banner .lg\:grid-cols-6 > div:nth-child(4),
+  .fundlelo-hero-banner .lg\:grid-cols-6 > div:nth-child(4),
+  .friendly-salary-hero-banner .lg\:grid-cols-6 > div:nth-child(5),
+  .fundlelo-hero-banner .lg\:grid-cols-6 > div:nth-child(5) {
+    grid-column: span 3 !important;
+    padding: 14px 16px !important;
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, 0.055) !important;
+    border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  }
+
+  /* Tile 6: Active Queue / Total Interest Highlight Cell (2 cols) */
+  .friendly-salary-hero-banner .lg\:grid-cols-6 > div:nth-child(6),
+  .fundlelo-hero-banner .lg\:grid-cols-6 > div:nth-child(6) {
+    grid-column: span 2 !important;
+    padding: 14px 16px !important;
+    border-radius: 16px !important;
+    background: linear-gradient(145deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.08) 100%) !important;
+    border: 1px solid rgba(251, 191, 36, 0.35) !important;
+  }
+}
+
+/* Hero Bento Tiles Interactive Lift */
+.friendly-salary-hero-banner .lg\:grid-cols-6 > div,
+.fundlelo-hero-banner .lg\:grid-cols-6 > div {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+.friendly-salary-hero-banner .lg\:grid-cols-6 > div:hover,
+.fundlelo-hero-banner .lg\:grid-cols-6 > div:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(94, 234, 212, 0.5) !important;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* ==============================================================================
+   4. Statements Tab — 12-Col Bento Financial Mosaic (5 Cards) & Directory
+   ============================================================================== */
+@media (min-width: 1024px) {
+  .lg\:grid-cols-5 {
+    display: grid !important;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+  }
+
+  /* Card 1: Disbursed Accounts (3 cols) */
+  .lg\:grid-cols-5 > div:nth-child(1) {
+    grid-column: span 3 !important;
+    border-radius: 20px !important;
+    padding: 18px 20px !important;
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-left: 4px solid #0d9488 !important;
+  }
+
+  /* Card 2: Sanctioned Principal (3 cols) */
+  .lg\:grid-cols-5 > div:nth-child(2) {
+    grid-column: span 3 !important;
+    border-radius: 20px !important;
+    padding: 18px 20px !important;
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  }
+
+  /* Card 3: Net Transferred — Featured Wide Emerald Bento Tile (6 cols) */
+  .lg\:grid-cols-5 > div:nth-child(3) {
+    grid-column: span 6 !important;
+    border-radius: 20px !important;
+    padding: 18px 22px !important;
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 55%, #ffffff 100%) !important;
+    border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  }
+
+  /* Card 4: Repayments Collected — Wide Recovery Tile (6 cols) */
+  .lg\:grid-cols-5 > div:nth-child(4) {
+    grid-column: span 6 !important;
+    border-radius: 20px !important;
+    padding: 18px 22px !important;
+    background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%) !important;
+    border: 1px solid rgba(13, 148, 136, 0.24) !important;
+  }
+
+  /* Card 5: Outstanding Balance — Wide Exposure Tile (6 cols) */
+  .lg\:grid-cols-5 > div:nth-child(5) {
+    grid-column: span 6 !important;
+    border-radius: 20px !important;
+    padding: 18px 22px !important;
+    background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 45%, #ffffff 100%) !important;
+    border: 1px solid rgba(245, 158, 11, 0.28) !important;
+  }
+
+  .lg\:grid-cols-5 > div:nth-child(3) span.text-xl,
+  .lg\:grid-cols-5 > div:nth-child(4) span.text-xl,
+  .lg\:grid-cols-5 > div:nth-child(5) span.text-xl {
+    font-size: 1.55rem !important;
+    line-height: 1.2 !important;
+  }
+}
+
+.lg\:grid-cols-5 > div:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: var(--bento-shadow-hover) !important;
+}
+
+/* Statement Directory Table Card */
+div.bg-card.border.border-border.rounded-xl.overflow-hidden {
+  border-radius: var(--bento-radius-lg) !important;
+  border: 1px solid var(--bento-border) !important;
+  box-shadow: var(--bento-shadow) !important;
+  overflow: hidden !important;
+}
+
+/* ==============================================================================
+   5. Disbursal Tab — Asymmetric Batch Bento Summary & Borrower Modules
+   ============================================================================== */
+@media (min-width: 768px) {
+  .grid.grid-cols-3 {
+    display: grid !important;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+
+  .grid.grid-cols-3 > div:nth-child(1) {
+    grid-column: span 4 !important;
+    border-radius: 16px !important;
+    padding: 16px 18px !important;
+    background: var(--bento-surface-muted) !important;
+    border: 1px solid var(--bento-border) !important;
+  }
+
+  .grid.grid-cols-3 > div:nth-child(2) {
+    grid-column: span 3 !important;
+    border-radius: 16px !important;
+    padding: 16px 18px !important;
+    background: var(--bento-surface-muted) !important;
+    border: 1px solid var(--bento-border) !important;
+  }
+
+  .grid.grid-cols-3 > div:nth-child(3) {
+    grid-column: span 5 !important;
+    border-radius: 16px !important;
+    padding: 16px 20px !important;
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%) !important;
+    border: 1px solid rgba(13, 148, 136, 0.3) !important;
+  }
+}
+
+/* Mini Bento Metric Tiles Inside Loan / Borrower Cards */
+.grid.grid-cols-2.sm\:grid-cols-4 {
+  gap: 10px !important;
+}
+.grid.grid-cols-2.sm\:grid-cols-4 > div {
+  border-radius: 14px !important;
+  background: var(--bento-surface-muted) !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  padding: 11px 13px !important;
+  transition: border-color 0.15s ease, background-color 0.15s ease !important;
+}
+.grid.grid-cols-2.sm\:grid-cols-4 > div:hover {
+  border-color: rgba(13, 148, 136, 0.28) !important;
+  background: #ffffff !important;
+}
+
+/* Lead & Completed Cards Grid */
+.grid.grid-cols-1.md\:grid-cols-2 {
+  gap: 16px !important;
+}
+.grid.grid-cols-1.md\:grid-cols-2 > div:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(13, 148, 136, 0.35) !important;
+  box-shadow: var(--bento-shadow-hover) !important;
+}
+
+/* ==============================================================================
+   6. Search + Filter Utility Tile & Empty-State Bento Card
+   ============================================================================== */
+.bg-card.border.border-border.rounded-xl.p-3,
+.bg-card.border.border-border.rounded-xl.p-4 {
+  border-radius: var(--bento-radius-md) !important;
+  box-shadow: var(--bento-shadow) !important;
+}
+
+/* Empty State Bento Tile Polish */
+div.bg-card.border.border-border.rounded-2xl.p-12,
+div.bg-card.border.border-border.rounded-xl.p-12,
+div[class*="rounded-2xl"][class*="text-center"],
+div[class*="rounded-xl"][class*="text-center"].bg-card {
+  border-radius: var(--bento-radius-lg) !important;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(13, 148, 136, 0.06) 0%, transparent 55%),
+    #ffffff !important;
+  border: 1px dashed rgba(13, 148, 136, 0.28) !important;
+  padding-top: 2.75rem !important;
+  padding-bottom: 2.75rem !important;
+}
+
+/* ==============================================================================
+   7. Customer Info Portal — 12-Col Asymmetric Bento Dossier
+   ============================================================================== */
+.cip-search-card,
+.cip-profile-banner,
+.cip-email-intel-card,
+.cip-section-card {
+  border-radius: var(--bento-radius-lg) !important;
+  border: 1px solid var(--bento-border) !important;
+  box-shadow: var(--bento-shadow) !important;
+}
+
+.cip-email-intel-card {
+  border: 1.5px solid rgba(13, 148, 136, 0.35) !important;
+}
+
+@media (min-width: 1024px) {
+  .cip-sections-grid {
+    display: grid !important;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+  }
+
+  .cip-sections-grid > .cip-section-card {
+    grid-column: span 6 !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
+  }
+  .cip-sections-grid > .cip-section-card:hover {
+    transform: translateY(-2px) !important;
+    border-color: rgba(13, 148, 136, 0.32) !important;
+    box-shadow: var(--bento-shadow-hover) !important;
+  }
+
+  /* Card 1 (Personal): 5 cols | Card 2 (Employment): 7 cols */
+  .cip-sections-grid > .cip-section-card:nth-child(1) {
+    grid-column: span 5 !important;
+  }
+  .cip-sections-grid > .cip-section-card:nth-child(2) {
+    grid-column: span 7 !important;
+  }
+
+  /* Card 3 (Banking & eNACH Mandate): 7 cols featured teal frame | Card 4 (Underwriting): 5 cols */
+  .cip-sections-grid > .cip-section-card:nth-child(3) {
+    grid-column: span 7 !important;
+    background: linear-gradient(145deg, #ffffff 0%, #f0fdfa 100%) !important;
+    border: 1.5px solid rgba(13, 148, 136, 0.3) !important;
+  }
+  .cip-sections-grid > .cip-section-card:nth-child(4) {
+    grid-column: span 5 !important;
+  }
+
+  .cip-sections-grid > .cip-section-card-full {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+.cip-kv-item {
+  background: var(--bento-surface-muted) !important;
+  border: 1px solid rgba(15, 23, 42, 0.05) !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+}
+
+/* ==============================================================================
+   8. Single Loan Statement Detail Bento Cards & Responsive Fallbacks
+   ============================================================================== */
+.statement-summary-grid {
+  gap: 10px !important;
+}
+.statement-summary-grid > div {
+  border-radius: 14px !important;
+  padding: 12px 14px !important;
+}
+
+@media (max-width: 1023px) {
+  .friendly-salary-hero-banner,
+  .fundlelo-hero-banner {
+    padding: 18px !important;
+    border-radius: 20px !important;
+  }
+  .cip-sections-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

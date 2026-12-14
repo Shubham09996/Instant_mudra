@@ -4,7 +4,7 @@ require('dotenv').config({ path: path.join(__dirname, '../.env') });
 require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 require('dotenv').config();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fundlelo_super_secret_jwt_key_2026';
+const JWT_SECRET = process.env.JWT_SECRET || 'instant_mudra_super_secret_jwt_key_2026';
 
 function verifyAuthToken(req, res, next) {
   let token = null;

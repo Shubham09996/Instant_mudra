@@ -2,7 +2,7 @@ const { pool } = require('../config/db');
 
 /**
  * GET /api/settings
- * Fetch officer profile, bank account, and system preferences for Friendly Salary Account Panel
+ * Fetch officer profile, bank account, and system preferences for Instant Mudra Account Panel
  */
 async function getSettings(req, res, next) {
   try {
@@ -20,7 +20,7 @@ async function getSettings(req, res, next) {
     const officer = panelUsers[0] || {
       id: 1,
       name: 'Account Officer',
-      email: 'admin@friendlysalary.com',
+      email: 'admin@instantmudra.net',
       phone: '9971222197',
       role: 'ADMIN',
     };
@@ -52,7 +52,7 @@ async function getSettings(req, res, next) {
         name: officer.name,
         loanId: `PANEL-ACC-${officer.id}`,
         phone: officer.phone || '—',
-        email: officer.email || 'admin@friendlysalary.com',
+        email: officer.email || 'admin@instantmudra.net',
         role: officer.role || 'ADMIN',
       },
       bank: {
@@ -68,10 +68,10 @@ async function getSettings(req, res, next) {
         push: false,
       },
       company: {
-        name: 'Friendly Salary',
-        lender: 'Friendly Salary',
-        supportEmail: 'support@friendlysalary.com',
-        website: 'https://friendlysalary.com',
+        name: 'Instant Mudra',
+        lender: 'Instant Mudra',
+        supportEmail: 'support@instantmudra.net',
+        website: (process.env.FRONTEND_URL || 'http://localhost:3000'),
       },
     });
   } catch (error) {

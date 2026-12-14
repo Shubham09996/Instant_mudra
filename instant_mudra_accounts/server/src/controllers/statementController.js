@@ -62,8 +62,8 @@ function getCustomerRepaymentsBaseDirs() {
   dirs.push('/home/salary/public_html/customer_repayments');
   dirs.push('/home/friendlysalary/customer_repayments');
   dirs.push('/home/friendlysalary/public_html/customer_repayments');
-  dirs.push('/home/salary/public_html/account.friendlysalary.site/customer_repayments');
-  dirs.push('/home/salary/public_html/account.friendlysalary.site/account/customer_repayments');
+  dirs.push('/home/salary/public_html/instantmudra.net/customer_repayments');
+  dirs.push('/home/salary/public_html/instantmudra.net/account/customer_repayments');
   dirs.push('/home/fundlelo/customer_repayments');
   dirs.push('/home/fundlelosite/customer_repayments');
   dirs.push('/home/u604739185/customer_repayments');
@@ -392,15 +392,18 @@ function allocatePaymentWaterfall(paymentAmount, currentUnpaidInterest, currentP
 }
 
 /**
- * Helper to calculate dynamic live payoff, early closure rebate, and pro-rata interest
+ * Helper to calculate dynamic live payoff, early closure rebate, pro-rata interest, and 2%/day overdue penalty
  */
-function calculateDynamicEarlyPayoff({ principal, roiDaily, tenureDays, disbursalDateObj, repayments, loanWaiverAmount, loanDiscountAmount, loanDbStatus }) {
+function calculateDynamicEarlyPayoff({ principal, roiDaily, tenureDays, disbursalDateObj, dueDateObj, repayments, loanWaiverAmount, loanDiscountAmount, loanDbStatus }) {
   const contractualInterest = Number((principal * (roiDaily / 100) * tenureDays).toFixed(2));
   const totalContractualRepayable = Number((principal + contractualInterest).toFixed(2));
 
   let isFullClosureFlagged = false;
+  let isPrecloseFlagged = String(loanDbStatus || '').toUpperCase().includes('PRECLOS');
   let explicitWaiver = Number(loanWaiverAmount || 0) + Number(loanDiscountAmount || 0);
   let explicitDaysElapsed = null;
+  let explicitOverdueDays = null;
+  let explicitOverduePenalty = null;
   let latestPayDate = null;
 
   const totalPaid = repayments
@@ -408,8 +411,13 @@ function calculateDynamicEarlyPayoff({ principal, roiDaily, tenureDays, disbursa
     .reduce((sum, r) => {
       const pType = String(r.payment_type || '').toUpperCase();
       const msg = String(r.payment_message || r.remarks || '').toLowerCase();
+      if (pType === 'PRECLOSED' || pType === 'PRE_CLOSED' || msg.includes('preclosed') || msg.includes('pre-closed')) {
+        isFullClosureFlagged = true;
+        isPrecloseFlagged = true;
+      }
       if (
         pType === 'FULL_CLOSURE' || 
+        pType === 'OVERDUE_CLOSURE' ||
         pType === 'WAIVER_SETTLEMENT' || 
         (r.balance_after_payment !== undefined && r.balance_after_payment !== null && Number(r.balance_after_payment) <= 0) ||
         msg.includes('full closure') ||
@@ -426,6 +434,16 @@ function calculateDynamicEarlyPayoff({ principal, roiDaily, tenureDays, disbursa
       if (r.raw_response) {
         try {
           const parsed = typeof r.raw_response === 'string' ? JSON.parse(r.raw_response) : r.raw_response;
+          if (parsed?.closure_timing === 'PRECLOSED' || parsed?.settlement_type === 'preclosed') {
+            isFullClosureFlagged = true;
+            isPrecloseFlagged = true;
+          }
+          if (parsed?.overdue_days !== undefined && Number(parsed.overdue_days) >= 0) {
+            explicitOverdueDays = Number(parsed.overdue_days);
+          }
+          if (parsed?.overdue_penalty !== undefined && Number(parsed.overdue_penalty) >= 0) {
+            explicitOverduePenalty = Number(parsed.overdue_penalty);
+          }
           if (parsed?.notes?.settlement_type === 'full_closure' || parsed?.notes?.settlement_type === 'waiver_settlement' || parsed?.settlement_type === 'full_closure') {
             isFullClosureFlagged = true;
           }
@@ -462,35 +480,77 @@ function calculateDynamicEarlyPayoff({ principal, roiDaily, tenureDays, disbursa
       return sum + Number(r.amount || 0);
     }, 0);
 
+  const upperDbStatus = String(loanDbStatus || '').toUpperCase();
+  const isDbClosed = ['CLOSED', 'PRECLOSED', 'PRE-CLOSED', 'SETTLED'].includes(upperDbStatus);
+  const isSettledOrClosed = isDbClosed || isFullClosureFlagged;
+
+  // Determine effective due date midnight
+  let effectiveDueObj = dueDateObj && !isNaN(dueDateObj.getTime()) ? dueDateObj : null;
+  if (!effectiveDueObj && disbursalDateObj) {
+    effectiveDueObj = new Date(disbursalDateObj.getTime() + tenureDays * 86400000);
+  }
+
+  // Overdue calculation: compare settlement date (if closed) or today (if active) against due date
+  const refDateForOverdue = isSettledOrClosed && latestPayDate ? latestPayDate : new Date();
+  let overdueDays = 0;
+  if (explicitOverdueDays !== null) {
+    overdueDays = explicitOverdueDays;
+  } else if (effectiveDueObj) {
+    const dueMid = new Date(effectiveDueObj.getFullYear(), effectiveDueObj.getMonth(), effectiveDueObj.getDate()).getTime();
+    const refMid = new Date(refDateForOverdue.getFullYear(), refDateForOverdue.getMonth(), refDateForOverdue.getDate()).getTime();
+    if (refMid > dueMid) {
+      overdueDays = Math.round((refMid - dueMid) / 86400000);
+    }
+  }
+
+  // Overdue penalty rate: 2% per day on principal for each overdue day
+  const overdueDailyRate = 2.0;
+  const overduePenalty = explicitOverduePenalty !== null
+    ? explicitOverduePenalty
+    : (overdueDays > 0 ? Number((principal * (overdueDailyRate / 100) * overdueDays).toFixed(2)) : 0);
+
   // Determine elapsed days vs remaining days for early payment interest rebate
-  // Disburse day is counted as Day 0, next day as Day 1
+  // Minimum 7 days (or loan tenure if shorter) and mandatory 7% interest floor apply for preclose / early payment
+  const minEarlyDays = Math.min(tenureDays, 7);
+  let actualDaysElapsed = tenureDays;
   let effectiveDaysElapsed = tenureDays;
-  if (explicitDaysElapsed !== null) {
-    effectiveDaysElapsed = Math.min(tenureDays, explicitDaysElapsed);
+  if (overdueDays > 0) {
+    actualDaysElapsed = tenureDays;
+    effectiveDaysElapsed = tenureDays;
+  } else if (explicitDaysElapsed !== null) {
+    actualDaysElapsed = Math.min(tenureDays, explicitDaysElapsed);
+    effectiveDaysElapsed = Math.min(tenureDays, Math.max(minEarlyDays, actualDaysElapsed));
   } else if (latestPayDate && disbursalDateObj) {
     const d1 = new Date(disbursalDateObj.getFullYear(), disbursalDateObj.getMonth(), disbursalDateObj.getDate()).getTime();
     const d2 = new Date(latestPayDate.getFullYear(), latestPayDate.getMonth(), latestPayDate.getDate()).getTime();
     const calendarDiff = Math.max(0, Math.round((d2 - d1) / 86400000));
-    effectiveDaysElapsed = Math.min(tenureDays, calendarDiff);
-  } else if (totalPaid > 0) {
-    effectiveDaysElapsed = 0;
+    actualDaysElapsed = Math.min(tenureDays, calendarDiff);
+    effectiveDaysElapsed = Math.min(tenureDays, Math.max(minEarlyDays, actualDaysElapsed));
+  } else if (totalPaid > 0 || isDbClosed || isFullClosureFlagged) {
+    actualDaysElapsed = 0;
+    effectiveDaysElapsed = minEarlyDays;
   }
 
-  const remainingDays = Math.max(0, tenureDays - effectiveDaysElapsed);
-  const accruedInterestToPayDate = Number((principal * (roiDaily / 100) * effectiveDaysElapsed).toFixed(2));
-  
-  // Early payment interest rebate: subtract unearned interest of remaining days from total
-  const remainingInterestRebate = (remainingDays > 0 && (totalPaid > 0 || isFullClosureFlagged))
-    ? Number((principal * (roiDaily / 100) * remainingDays).toFixed(2))
+  const remainingDays = overdueDays > 0 ? 0 : Math.max(0, tenureDays - effectiveDaysElapsed);
+  const accruedByDays = Number((principal * (roiDaily / 100) * effectiveDaysElapsed).toFixed(2));
+  const minMandatoryInterest = Math.min(contractualInterest, Number((principal * 0.07).toFixed(2)));
+  const accruedInterestToPayDate = overdueDays > 0
+    ? contractualInterest
+    : Math.max(accruedByDays, minMandatoryInterest);
+  const minSevenDayFloorApplied = overdueDays === 0 && (actualDaysElapsed < effectiveDaysElapsed || accruedInterestToPayDate > accruedByDays);
+
+  // Early payment interest rebate: subtract unearned interest beyond mandatory minimum 7d / 7% (only if not overdue)
+  const remainingInterestRebate = (overdueDays === 0 && accruedInterestToPayDate < contractualInterest && (totalPaid > 0 || isFullClosureFlagged || isDbClosed))
+    ? Number((contractualInterest - accruedInterestToPayDate).toFixed(2))
     : 0;
 
   // Total deductions = remaining unearned interest rebate + approved waiver amount
   const totalConcessions = Number((remainingInterestRebate + explicitWaiver).toFixed(2));
+  const totalDueWithOverdue = Number((totalContractualRepayable + overduePenalty).toFixed(2));
 
-  // Outstanding = total contractual repayable minus total paid minus remaining interest rebate minus waiver amount
-  let effectiveOutstanding = Math.max(0, Number((totalContractualRepayable - totalPaid - totalConcessions).toFixed(2)));
+  // Outstanding = contractual repayable + overdue penalty - paid - rebates - waivers
+  let effectiveOutstanding = Math.max(0, Number((totalDueWithOverdue - totalPaid - totalConcessions).toFixed(2)));
 
-  const isDbClosed = String(loanDbStatus || '').toUpperCase() === 'CLOSED' || String(loanDbStatus || '').toUpperCase() === 'SETTLED';
   const isSettledByMath = effectiveOutstanding === 0 && (totalPaid > 0 || explicitWaiver > 0);
   const isFullySettled = isDbClosed || isFullClosureFlagged;
 
@@ -499,20 +559,43 @@ function calculateDynamicEarlyPayoff({ principal, roiDaily, tenureDays, disbursa
   }
 
   const totalWaivers = isFullySettled
-    ? (totalContractualRepayable > totalPaid ? Number((totalContractualRepayable - totalPaid).toFixed(2)) : totalConcessions)
+    ? (totalDueWithOverdue > totalPaid ? Number((totalDueWithOverdue - totalPaid).toFixed(2)) : totalConcessions)
     : totalConcessions;
+
+  const isPayDateBeforeDue = Boolean(
+    latestPayDate &&
+    effectiveDueObj &&
+    new Date(latestPayDate.getFullYear(), latestPayDate.getMonth(), latestPayDate.getDate()).getTime() <
+    new Date(effectiveDueObj.getFullYear(), effectiveDueObj.getMonth(), effectiveDueObj.getDate()).getTime()
+  );
+  const isPreclosed = Boolean(
+    isSettledOrClosed && (
+      isPrecloseFlagged ||
+      (overdueDays === 0 && isPayDateBeforeDue) ||
+      (overdueDays === 0 && remainingInterestRebate > 0 && totalPaid < totalContractualRepayable)
+    )
+  );
+  const closureTiming = isPreclosed ? 'PRECLOSED' : (overdueDays > 0 ? 'OVERDUE' : 'CLOSED');
 
   return {
     contractualInterest,
     totalContractualRepayable,
+    overdueDays,
+    overdueDailyRate,
+    overduePenalty,
+    totalDueWithOverdue,
     totalPaid,
+    actualDaysElapsed,
     effectiveDaysElapsed,
+    minSevenDayFloorApplied,
     remainingDays,
     accruedInterestToPayDate,
     remainingInterestRebate,
     unaccruedInterest: remainingInterestRebate,
     earlyInterestRebate: remainingInterestRebate,
     isEarlySettled: remainingInterestRebate > 0 && totalPaid > 0,
+    isPreclosed,
+    closureTiming,
     isWaiverSettled: explicitWaiver > 0,
     explicitWaiver,
     totalWaivers,
@@ -534,6 +617,7 @@ async function getStatements(req, res, next) {
       SELECT 
         la.id AS loan_pk,
         COALESCE(la.loan_account_number, l.loan_id, l.lead_number) AS loan_id,
+        la.loan_account_number AS la_loan_account_number,
         COALESCE(l.lead_number, '') AS lead_id,
         COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')), 'Borrower') AS customer_name,
         COALESCE(l.mobile, u.mobile_number, '') AS phone,
@@ -545,7 +629,12 @@ async function getStatements(req, res, next) {
         'Days' AS tenure_unit,
         COALESCE(la.disbursement_date, cam.disbursal_date, '') AS disbursed_on,
         COALESCE(la.maturity_date, cam.repay_date, '') AS due_date,
-        COALESCE(la.status, l.status, 'Active') AS status,
+        la.disbursement_date AS la_disbursed_on,
+        la.maturity_date AS la_due_date,
+        la.created_at AS la_created_at,
+        COALESCE(la.fees_amount, 0) AS loan_fees_amount,
+        COALESCE(la.interest_amount, 0) AS loan_interest_amount,
+        COALESCE(NULLIF(la.status, ''), l.status, 'Active') AS status,
         COALESCE(la.total_payable, cam.total_amount_payable, 5000) AS total_repayable,
         COALESCE(b.bank_name, u.bank_name, '') AS bank_name,
         COALESCE(b.account_number, u.account_number, '') AS bank_account_no,
@@ -566,19 +655,61 @@ async function getStatements(req, res, next) {
         COALESCE(cam.roi_daily_percent, 1.0) AS cam_roi,
         COALESCE(cam.tenure_days, 7) AS cam_tenure,
         COALESCE(cam.repay_date, '') AS cam_repay_date,
+        COALESCE(cam.disbursal_date, '') AS cam_disbursal_date,
+        COALESCE(cam.loan_amount, 0) AS cam_loan_amount,
         COALESCE(la.waiver_amount, 0) AS loan_waiver_amount,
         COALESCE(la.discount_amount, 0) AS loan_discount_amount,
-        la.status AS loan_db_status,
-        l.id AS lead_record_id
+        NULLIF(la.status, '') AS loan_db_status,
+        l.status AS lead_db_status,
+        l.id AS lead_record_id,
+        r.id AS reloan_id,
+        r.reloan_number,
+        r.reloan_cycle AS r_reloan_cycle,
+        r.approved_amount AS r_approved_amount,
+        r.interest_rate AS r_interest_rate,
+        r.tenure_days AS r_tenure_days,
+        r.status AS r_status,
+        r.created_at AS r_created_at,
+        r.updated_at AS r_updated_at,
+        d.disbursed_at AS d_disbursed_at,
+        d.amount AS d_amount,
+        d_first.disbursed_at AS d_first_disbursed_at,
+        d_first.amount AS d_first_amount
       FROM leads l
       LEFT JOIN loans la ON (la.lead_id = l.id)
       LEFT JOIN users u ON (l.user_id = u.id)
+      LEFT JOIN reloans r ON (
+        r.id = (
+          SELECT id FROM reloans 
+          WHERE (lead_id = l.id OR user_id = l.user_id) 
+            AND status NOT IN ('REJECTED', 'CANCELLED') 
+          ORDER BY (status = 'DISBURSED') DESC, id DESC LIMIT 1
+        )
+      )
       LEFT JOIN cam_details cam ON (
-        cam.lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci OR 
-        cam.lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci
+        cam.id = (
+          SELECT id FROM cam_details 
+          WHERE (lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci 
+             OR lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci
+             OR user_id = l.user_id)
+          ORDER BY (lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci OR lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci) DESC, id DESC LIMIT 1
+        )
       )
       LEFT JOIN customer_bank_accounts b ON (b.lead_id = l.id OR (b.user_id = l.user_id AND b.lead_id IS NULL))
-      LEFT JOIN disbursements d ON (d.user_id = l.user_id)
+      LEFT JOIN disbursements d ON (
+        d.id = (
+          SELECT id FROM disbursements 
+          WHERE user_id = l.user_id
+          ORDER BY id DESC LIMIT 1
+        )
+      )
+      LEFT JOIN disbursements d_first ON (
+        d_first.id = (
+          SELECT id FROM disbursements 
+          WHERE user_id = l.user_id
+          ORDER BY id ASC LIMIT 1
+        )
+      )
     `;
 
     const params = [];
@@ -587,10 +718,11 @@ async function getStatements(req, res, next) {
     // Filter strictly to disbursed loans / leads with active loan agreements or recorded disbursals
     if (!loanId && !userId) {
       conditions.push(`(
-        (la.status IN ('DISBURSED', 'ACTIVE', 'CLOSED', 'SETTLED', 'OVERDUE') AND la.status != 'PENDING')
+        (la.status IN ('DISBURSED', 'ACTIVE', 'CLOSED', 'PRECLOSED', 'SETTLED', 'OVERDUE') AND la.status != 'PENDING')
         OR la.disbursement_date IS NOT NULL 
+        OR (r.id IS NOT NULL AND UPPER(TRIM(COALESCE(r.status, ''))) IN ('DISBURSED', 'ACTIVE', 'CLOSED', 'PRECLOSED', 'SETTLED', 'OVERDUE'))
         OR d.id IS NOT NULL
-        OR l.status = 'DISBURSED'
+        OR UPPER(TRIM(COALESCE(l.status, ''))) IN ('DISBURSED', 'CLOSED', 'PRECLOSED', 'SETTLED')
       )`);
       conditions.push(`UPPER(TRIM(COALESCE(l.status, ''))) NOT IN ('SENT_TO_ACCOUNT', 'SENT_TO_ACCOUNTS')`);
       conditions.push(`LOWER(TRIM(COALESCE(l.current_stage, ''))) NOT IN ('accounts', 'account')`);
@@ -600,10 +732,13 @@ async function getStatements(req, res, next) {
       conditions.push(`(
         la.loan_account_number COLLATE utf8mb4_unicode_ci = ? 
         OR (la.loan_account_number IS NULL AND l.loan_id COLLATE utf8mb4_unicode_ci = ?)
+        OR r.reloan_number COLLATE utf8mb4_unicode_ci = ?
         OR CONCAT('LN-', l.id) COLLATE utf8mb4_unicode_ci = ? 
+        OR l.loan_id COLLATE utf8mb4_unicode_ci = ?
         OR l.id = ?
+        OR l.lead_number COLLATE utf8mb4_unicode_ci = ?
       )`);
-      params.push(loanId, loanId, loanId, loanId);
+      params.push(loanId, loanId, loanId, loanId, loanId, loanId, loanId);
     }
 
     if (userId) {
@@ -620,27 +755,139 @@ async function getStatements(req, res, next) {
     const [loans] = await pool.query(query, params);
     const allRepayments = await fetchConsolidatedRepayments();
 
-    // Deduplicate loans: prevent multiple simultaneous loans for the same lead (while preserving distinct reloans)
+    // Deduplicate and properly split original closed loan and reloan into distinct statement records
     const seenLeadKey = new Set();
     const uniqueLoans = [];
+    const reqLoanIdClean = loanId ? String(loanId).trim().toLowerCase() : '';
+
     for (const l of loans) {
-      const isReloanRow = Boolean(l.is_reloan || (l.reloan_cycle && l.reloan_cycle > 0));
-      const key = isReloanRow ? `reloan_${l.loan_id || l.loan_pk}` : `lead_${l.lead_record_id}`;
-      if (!seenLeadKey.has(key)) {
-        seenLeadKey.add(key);
-        uniqueLoans.push(l);
+      const hasReloan = Boolean(l.reloan_id || l.reloan_number || l.is_reloan || (l.reloan_cycle && l.reloan_cycle > 0));
+      const isReloanDisbursedOrActive = Boolean(
+        !l.reloan_id ||
+        ['DISBURSED', 'ACTIVE', 'CLOSED', 'PRECLOSED', 'SETTLED', 'OVERDUE'].includes(String(l.r_status || '').toUpperCase()) ||
+        String(l.status || '').toUpperCase() === 'DISBURSED'
+      );
+
+      if (hasReloan && isReloanDisbursedOrActive) {
+        const reloanNumber = l.reloan_number || (l.loan_id && (l.loan_id.includes('-R') || l.loan_id.includes('-r')) ? l.loan_id : `${l.la_loan_account_number || l.loan_id || l.lead_id || l.lead_number}-R${l.r_reloan_cycle || l.reloan_cycle || 1}`);
+        const reloanPrincipal = Number(l.r_approved_amount || l.reloan_amount || (l.cam_loan_amount > 0 ? l.cam_loan_amount : l.loan_amount)) || 5000;
+        const reloanRoi = Number(l.r_interest_rate || l.cam_roi || l.interest_rate || 1.0);
+        const reloanTenure = Number(l.r_tenure_days || l.cam_tenure || l.tenure || 7);
+        const reloanTotalPayable = Number(l.cam_total_payable > 0 ? l.cam_total_payable : (reloanPrincipal * (1 + (reloanRoi / 100) * reloanTenure)).toFixed(2));
+        const rCreatedTs = l.r_created_at ? new Date(l.r_created_at).getTime() : 0;
+        const dDisbTs = l.d_disbursed_at ? new Date(l.d_disbursed_at).getTime() : 0;
+        const reloanDisbursedOn = (dDisbTs >= rCreatedTs && l.d_disbursed_at) || l.cam_disbursal_date || l.r_updated_at || l.r_created_at || '';
+        const reloanDueDate = l.cam_repay_date || '';
+        const rUpperStatus = String(l.r_status || '').toUpperCase();
+        const reloanDbStatus = ['CLOSED', 'PRECLOSED', 'PRE-CLOSED', 'SETTLED'].includes(rUpperStatus) ? rUpperStatus : 'ACTIVE';
+        const reloanStatus = reloanDbStatus === 'ACTIVE' ? 'Active' : (reloanDbStatus.includes('PRECLOS') ? 'Preclosed' : 'Closed');
+
+        const reloanObj = {
+          ...l,
+          loan_pk: l.reloan_id || l.loan_pk,
+          loan_id: reloanNumber,
+          loan_amount: reloanPrincipal,
+          interest_rate: reloanRoi,
+          tenure: reloanTenure,
+          disbursed_on: reloanDisbursedOn,
+          due_date: reloanDueDate,
+          status: reloanStatus,
+          loan_db_status: reloanDbStatus,
+          total_repayable: reloanTotalPayable,
+          bank_disbursed_amount: Number(l.cam_net_amount > 0 ? l.cam_net_amount : (l.d_amount > 0 ? l.d_amount : l.bank_disbursed_amount)),
+          is_reloan: 1,
+          reloan_cycle: l.r_reloan_cycle || l.reloan_cycle || 1,
+          reloan_number: reloanNumber,
+          cam_loan_amount: reloanPrincipal,
+          cam_total_payable: reloanTotalPayable,
+        };
+
+        const prevLoanId = l.la_loan_account_number || (l.loan_id && !l.loan_id.includes('-R') ? l.loan_id : (l.previous_loan_id && String(l.previous_loan_id).startsWith('LN-') ? l.previous_loan_id : `LN-${l.lead_number}`));
+        const prevFees = Number(l.loan_fees_amount || 0);
+        const prevProcFee = prevFees > 0 ? Number((prevFees / 1.18).toFixed(2)) : 0;
+        const prevGst = prevFees > 0 ? Number((prevFees - prevProcFee).toFixed(2)) : 0;
+        const prevNet = prevFees > 0 ? Number((Number(l.loan_amount || 0) - prevFees).toFixed(2)) : 0;
+        const rCreatedDay = l.r_created_at ? new Date(l.r_created_at).setHours(0, 0, 0, 0) : 0;
+        const laDisbTime = l.la_disbursed_on ? new Date(l.la_disbursed_on).getTime() : 0;
+        const laWasOverwritten = Boolean(rCreatedDay && laDisbTime >= rCreatedDay);
+        const prevDisbursedOn = l.d_first_disbursed_at || (laWasOverwritten ? (l.la_created_at || l.created_at) : l.la_disbursed_on) || l.created_at || '';
+        const laDueTime = l.la_due_date ? new Date(l.la_due_date).getTime() : 0;
+        const prevDueDate = (!laDueTime || (rCreatedDay && laDueTime >= rCreatedDay)) ? '' : l.la_due_date;
+
+        const prevLoanObj = {
+          ...l,
+          loan_id: prevLoanId,
+          loan_amount: Number(l.loan_amount || 5000),
+          disbursed_on: prevDisbursedOn,
+          due_date: prevDueDate,
+          cam_processing_fee: prevProcFee,
+          cam_gst: prevGst,
+          cam_net_amount: prevNet,
+          cam_total_payable: Number(l.total_repayable || 0),
+          cam_roi: Number(l.interest_rate || 1.0),
+          cam_tenure: Number(l.tenure || 7),
+          cam_repay_date: prevDueDate,
+          status: String(l.loan_db_status || l.status || '').toUpperCase().includes('PRECLOS') ? 'Preclosed' : 'Closed',
+          loan_db_status: String(l.loan_db_status || l.status || '').toUpperCase().includes('PRECLOS') ? 'PRECLOSED' : 'CLOSED',
+          is_reloan: 0,
+          reloan_cycle: 0,
+          has_later_reloan: 1,
+        };
+
+        if (reqLoanIdClean) {
+          if (reqLoanIdClean === reloanNumber.toLowerCase() || reqLoanIdClean.includes('-r')) {
+            if (!seenLeadKey.has(`reloan_${reloanNumber}`)) {
+              seenLeadKey.add(`reloan_${reloanNumber}`);
+              uniqueLoans.push(reloanObj);
+            }
+          } else if (reqLoanIdClean === prevLoanId.toLowerCase()) {
+            if (!seenLeadKey.has(`prev_${prevLoanId}`)) {
+              seenLeadKey.add(`prev_${prevLoanId}`);
+              uniqueLoans.push(prevLoanObj);
+            }
+          } else {
+            // General match (lead ID or user search) -> prefer reloan then prev
+            if (!seenLeadKey.has(`reloan_${reloanNumber}`)) {
+              seenLeadKey.add(`reloan_${reloanNumber}`);
+              uniqueLoans.push(reloanObj);
+            }
+            if (l.loan_pk && prevLoanId !== reloanNumber && !seenLeadKey.has(`prev_${prevLoanId}`)) {
+              seenLeadKey.add(`prev_${prevLoanId}`);
+              uniqueLoans.push(prevLoanObj);
+            }
+          }
+        } else {
+          // List view: display active/disbursed reloan first, then separate previous closed loan
+          if (!seenLeadKey.has(`reloan_${reloanNumber}`)) {
+            seenLeadKey.add(`reloan_${reloanNumber}`);
+            uniqueLoans.push(reloanObj);
+          }
+          if (l.loan_pk && prevLoanId !== reloanNumber && !seenLeadKey.has(`prev_${prevLoanId}`)) {
+            seenLeadKey.add(`prev_${prevLoanId}`);
+            uniqueLoans.push(prevLoanObj);
+          }
+        }
+      } else {
+        const key = `lead_${l.lead_record_id}_${l.loan_id}`;
+        if (!seenLeadKey.has(key)) {
+          seenLeadKey.add(key);
+          uniqueLoans.push(l);
+        }
       }
     }
 
-    // Fetch real disbursal UTRs from panel_logs (separate from penny verification UTR)
+    // Fetch real disbursal UTRs from panel_logs (all disbursal actions, date-aware per loan/reloan)
     const [disbursalLogs] = await pool.query(`
-      SELECT lead_id, remarks, details, created_at 
+      SELECT id, lead_id, action, remarks, details, created_at 
       FROM panel_logs 
-      WHERE action = 'DISBURSAL_UTR_SUBMITTED' 
+      WHERE action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'JUSPAY_DISBURSAL_COMPLETED', 'DISBURSED')
+         OR details->>'$.utr' IS NOT NULL
+         OR details->>'$.bank_utr' IS NOT NULL
       ORDER BY id DESC;
     `);
 
     const disbursalUtrMap = new Map();
+    const disbursalLogsByLead = new Map();
     for (const log of disbursalLogs) {
       let utr = '';
       let logLoanId = '';
@@ -652,14 +899,24 @@ async function getStatements(req, res, next) {
         } catch {}
       }
       if (!utr && log.remarks) {
-        const match = log.remarks.match(/UTR\s*[:=\s]\s*([A-Za-z0-9_]+)/i);
+        const match = log.remarks.match(/UTR\s*[:=\s]\s*([A-Za-z0-9_]{6,25})/i);
         if (match) utr = match[1];
       }
       if (logLoanId && utr && !disbursalUtrMap.has(logLoanId)) {
         disbursalUtrMap.set(logLoanId, utr);
       }
-      if (!disbursalUtrMap.has(String(log.lead_id)) && utr) {
-        disbursalUtrMap.set(String(log.lead_id), utr);
+      if (utr && log.lead_id) {
+        const lidKey = String(log.lead_id);
+        if (!disbursalUtrMap.has(lidKey)) {
+          disbursalUtrMap.set(lidKey, utr);
+        }
+        if (!disbursalLogsByLead.has(lidKey)) disbursalLogsByLead.set(lidKey, []);
+        disbursalLogsByLead.get(lidKey).push({
+          id: log.id,
+          utr,
+          logLoanId,
+          createdAtTs: log.created_at ? new Date(log.created_at).getTime() : 0,
+        });
       }
     }
 
@@ -713,24 +970,54 @@ async function getStatements(req, res, next) {
         const rMobile = clean10(r.user_mobile);
         const pDate = parseDateRobust(r.payment_time, false);
 
+        // Strict guard: if loan is a reloan, NEVER match any repayments made BEFORE reloan disbursal date!
+        if (isReloan && pDate && disbursalDateObj && pDate < disbursalDateObj) {
+          return false;
+        }
+
+        // If repayment explicitly specifies -R (reloan) and this is NOT a reloan, do NOT match
+        const isRepayReloan = Boolean((rClean && (rClean.includes('-r') || rClean.includes('reloan'))) || (rDisplay && (rDisplay.includes('-r') || rDisplay.includes('reloan'))));
+        if (!isReloan && isRepayReloan) {
+          return false;
+        }
+
+        // If this IS a reloan and repayment specifies the old base loan ID without -R, do NOT match
+        if (isReloan && rClean && !isRepayReloan && lClean.includes('-r')) {
+          return false;
+        }
+
         // 1. If repayment is explicitly tagged for another known loan
         if (rClean === 'fundlelo01' && lClean !== 'fundlelo01') return false;
         if (rClean === 'fundlelo02' && lClean !== 'fundlelo02') return false;
 
-        // 2. Primary Key / Raw Loan ID match (e.g. loan_pk === 4)
-        if (loan.loan_pk && (r.raw_loan_id == loan.loan_pk || r.loan_pk == loan.loan_pk)) {
+        // 2. Exact loan_id or display_loan_id match
+        if (lClean && (lClean === rClean || lClean === rDisplay)) {
           return true;
         }
 
-        // 3. Exact or substring match by loan_id or display_loan_id
-        if (lClean && (
+        // 3. Primary Key / Raw Loan ID match (ONLY for non-reloans or when raw_loan_id matches reloan pk)
+        if (!isReloan && loan.loan_pk && (r.raw_loan_id == loan.loan_pk || r.loan_pk == loan.loan_pk)) {
+          return true;
+        }
+        if (isReloan && loan.reloan_id && (r.raw_loan_id == loan.reloan_id || r.loan_pk == loan.reloan_id)) {
+          return true;
+        }
+
+        // 4. Substring match (ONLY if both are reloans or both are non-reloans)
+        if (!isReloan && !isRepayReloan && lClean && (
+          (rClean && (lClean === rClean || lClean.includes(rClean) || rClean.includes(lClean))) ||
+          (rDisplay && (lClean === rDisplay || lClean.includes(rDisplay) || rDisplay.includes(lClean)))
+        )) {
+          return true;
+        }
+        if (isReloan && isRepayReloan && lClean && (
           (rClean && (lClean === rClean || lClean.includes(rClean) || rClean.includes(lClean))) ||
           (rDisplay && (lClean === rDisplay || lClean.includes(rDisplay) || rDisplay.includes(lClean)))
         )) {
           return true;
         }
 
-        // 4. If repayment tagged by lead number (e.g. 'lead-899933')
+        // 5. If repayment tagged by lead number (e.g. 'lead-899933')
         if ((rClean && (rClean === String(loan.lead_id).toLowerCase() || rClean === leadClean.toLowerCase() || (loan.lead_id && rClean.includes(String(loan.lead_id).toLowerCase())))) ||
             (leadClean && rLead && leadClean === rLead)) {
           if (isReloan) {
@@ -740,7 +1027,7 @@ async function getStatements(req, res, next) {
           return true;
         }
 
-        // 5. Fallback match by lead_id / mobile only if repayment has no specific foreign loan_id
+        // 6. Fallback match by lead_id / mobile only if repayment has no specific foreign loan_id
         if (!rClean) {
           const matchLeadOrPhone = (leadClean && rLead && leadClean === rLead) || (lMobile && rMobile && lMobile === rMobile);
           if (matchLeadOrPhone) {
@@ -755,30 +1042,64 @@ async function getStatements(req, res, next) {
         return false;
       });
 
-      // 1. Calculate dynamic early payoff breakdown
+      // 1. Calculate dynamic early payoff / overdue penalty breakdown
+      const dueDateObj = parseDateRobust(dueDateStr, false);
+      const rawLoanSt = String(loan.loan_db_status || loan.status || '').trim().toUpperCase();
+      const rawLeadSt = (!loan.is_reloan && !loan.has_later_reloan) ? String(loan.lead_db_status || '').trim().toUpperCase() : '';
+      const closedTagList = ['CLOSED', 'PRECLOSED', 'PRE-CLOSED', 'SETTLED'];
+      const resolvedDbStatus = (rawLoanSt === 'PRECLOSED' || rawLeadSt === 'PRECLOSED')
+        ? 'PRECLOSED'
+        : (closedTagList.includes(rawLoanSt) ? rawLoanSt : (closedTagList.includes(rawLeadSt) ? rawLeadSt : (rawLoanSt || rawLeadSt)));
+
       const payoffCalc = calculateDynamicEarlyPayoff({
         principal,
         roiDaily,
         tenureDays,
         disbursalDateObj,
+        dueDateObj,
         repayments: matchingRepays,
         loanWaiverAmount: loan.loan_waiver_amount,
         loanDiscountAmount: loan.loan_discount_amount,
-        loanDbStatus: loan.loan_db_status || loan.status,
+        loanDbStatus: resolvedDbStatus,
       });
 
       const contractualInterest = payoffCalc.contractualInterest;
-      const totalRepayable = payoffCalc.totalContractualRepayable;
+      const overduePenaltyAmt = payoffCalc.overduePenalty || 0;
+      const totalRepayable = payoffCalc.totalDueWithOverdue || payoffCalc.totalContractualRepayable;
       const verifiedPaid = payoffCalc.totalPaid;
       const effectiveOutstanding = payoffCalc.effectiveOutstanding;
       const isRepaid = (effectiveOutstanding === 0 && verifiedPaid > 0);
 
-      const isDbClosed = String(loan.status || '').toUpperCase() === 'CLOSED' || String(loan.status || '').toUpperCase() === 'SETTLED';
-      let calculatedStatus = isDbClosed ? 'Closed' : (isRepaid ? 'Repaid (Pending Closure)' : (verifiedPaid > 0 ? 'Partially Paid' : (loan.status || 'Active')));
+      const isDbClosed = closedTagList.includes(resolvedDbStatus) || payoffCalc.isFullySettled;
+      let calculatedStatus = isDbClosed ? (payoffCalc.isPreclosed ? 'Preclosed' : 'Closed') : 'Active';
 
+      let realDisbursalUtr = '';
+      const leadLogs = disbursalLogsByLead.get(leadClean) || [];
+      const rCreatedTsForLog = loan.r_created_at ? new Date(loan.r_created_at).getTime() : 0;
+      let candidateLogs = leadLogs;
+      if (isReloan && rCreatedTsForLog > 0) {
+        const afterReloan = leadLogs.filter(lg => lg.createdAtTs >= (rCreatedTsForLog - 12 * 3600 * 1000));
+        if (afterReloan.length > 0) candidateLogs = afterReloan;
+      } else if (!isReloan && loan.has_later_reloan && rCreatedTsForLog > 0) {
+        const beforeReloan = leadLogs.filter(lg => lg.createdAtTs < rCreatedTsForLog);
+        if (beforeReloan.length > 0) candidateLogs = beforeReloan;
+      }
 
-
-      const realDisbursalUtr = disbursalUtrMap.get(lClean) || disbursalUtrMap.get(leadClean) || '';
+      if (candidateLogs.length > 0 && disbursalDateObj) {
+        const dTs = disbursalDateObj.getTime();
+        const sortedByClosest = [...candidateLogs].sort((a, b) => Math.abs(a.createdAtTs - dTs) - Math.abs(b.createdAtTs - dTs));
+        const exactMatch = sortedByClosest.find(lg => lg.logLoanId && lg.logLoanId === lClean);
+        if (exactMatch && Math.abs(exactMatch.createdAtTs - dTs) <= 72 * 3600 * 1000) {
+          realDisbursalUtr = exactMatch.utr;
+        } else if (sortedByClosest[0]) {
+          realDisbursalUtr = sortedByClosest[0].utr;
+        }
+      } else if (candidateLogs.length > 0) {
+        realDisbursalUtr = candidateLogs[0].utr;
+      }
+      if (!realDisbursalUtr) {
+        realDisbursalUtr = disbursalUtrMap.get(lClean) || disbursalUtrMap.get(leadClean) || '';
+      }
 
       // Construct Ledger Entries
       let runningBalance = 0;
@@ -821,6 +1142,26 @@ async function getStatements(req, res, next) {
         balance: runningBalance,
         status: 'Accrued',
       });
+
+      if (overduePenaltyAmt > 0 && payoffCalc.overdueDays > 0) {
+        runningBalance = Number((runningBalance + overduePenaltyAmt).toFixed(2));
+        ledger.push({
+          id: `TXN-OD-${loan.loan_id}`,
+          date: payoffCalc.latestPayDate ? formatDate(payoffCalc.latestPayDate) : formatDate(now),
+          description: `Overdue Penalty (${payoffCalc.overdueDays}d past due @ 2%/day on principal)`,
+          referenceNo: `OD-${loan.loan_id}`,
+          type: 'DEBIT',
+          category: 'Overdue Penalty',
+          debit: overduePenaltyAmt,
+          credit: 0,
+          principal: 0,
+          interest: 0,
+          fees: 0,
+          penalty: overduePenaltyAmt,
+          balance: runningBalance,
+          status: 'Overdue',
+        });
+      }
 
       let accruedInterestRemainingToCover = payoffCalc.accruedInterestToPayDate;
 
@@ -886,7 +1227,7 @@ async function getStatements(req, res, next) {
         ledger.push({
           id: `TXN-REBATE-${loan.loan_id}`,
           date: concessionDate,
-          description: `Early Settlement Interest Rebate (${payoffCalc.remainingDays} remaining days @ ${roiDaily}%/day unaccrued)`,
+          description: `Early Settlement Interest Rebate (${payoffCalc.remainingDays} remaining days rebated; ${payoffCalc.effectiveDaysElapsed}d billed${payoffCalc.minSevenDayFloorApplied ? ', min 7d/7% floor' : ''})`,
           referenceNo: `REB-${loan.loan_id}`,
           type: 'CREDIT',
           category: 'Rebate',
@@ -946,11 +1287,11 @@ async function getStatements(req, res, next) {
         disbursementDebit: principal,
         interestAccruedDebit: contractualInterest,
         feesAndChargesDebit: Number((processingFee + gst).toFixed(2)),
-        penaltyDebit: 0.00,
+        penaltyDebit: overduePenaltyAmt,
         repaymentsCredit: verifiedPaid,
         waiversCredit: payoffCalc.totalWaivers,
         closingOutstanding: effectiveOutstanding,
-        totalDebits: Number((principal + contractualInterest).toFixed(2)),
+        totalDebits: Number((principal + contractualInterest + overduePenaltyAmt).toFixed(2)),
         totalCredits: Number((verifiedPaid + payoffCalc.totalWaivers).toFixed(2)),
       };
 
@@ -988,6 +1329,14 @@ async function getStatements(req, res, next) {
           remarks: r.remarks || '',
         }));
 
+      const latestMatchingRepay = matchingRepays.length > 0 ? matchingRepays[matchingRepays.length - 1] : null;
+      const latestPaymentDate = latestMatchingRepay
+        ? formatDate(latestMatchingRepay.payment_time || payoffCalc.latestPayDate)
+        : (payoffCalc.latestPayDate ? formatDate(payoffCalc.latestPayDate) : '');
+      const latestPaymentTxnId = latestMatchingRepay
+        ? (latestMatchingRepay.bank_reference || latestMatchingRepay.cf_payment_id || '')
+        : '';
+
       customerLoans.push({
         id: idx + 1,
         loanId: loan.loan_id,
@@ -1023,24 +1372,31 @@ async function getStatements(req, res, next) {
         tenureUnit: loan.tenure_unit || 'Days',
         disbursedOn: disbursalDateStr,
         dueDate: dueDateStr,
+        latestPaymentDate,
+        latestPaymentTxnId,
         bankName: loan.bank_name || 'Beneficiary Bank',
         accountNo: maskedAccount,
         rawAccountNo: loan.bank_account_no,
         ifsc: loan.bank_ifsc || '—',
         status: calculatedStatus,
         isClosed: isDbClosed,
+        isPreclosed: payoffCalc.isPreclosed,
+        closureTiming: payoffCalc.closureTiming,
+        overdueDays: payoffCalc.overdueDays,
+        overduePenalty: overduePenaltyAmt,
+        overdueDailyRate: payoffCalc.overdueDailyRate || 2.0,
         canClose: !isDbClosed,
         statementPeriod,
         generatedOn: generatedOnStr,
         month: curMonthStr,
         company: {
-          name: 'Fundlelo',
-          lender: 'Friendly Salary',
+          name: 'Instant Mudra',
+          lender: 'Instant Mudra',
           cin: 'L74899DL1968PLC004962',
           rbiRegNo: 'B-14.02055',
           registeredOffice: 'D-13/4, Okhla Industrial Area, Phase-II, New Delhi - 110020',
-          supportEmail: 'support@friendlysalary.com',
-          website: 'https://friendlysalary.com',
+          supportEmail: 'support@instantmudra.net',
+          website: (process.env.FRONTEND_URL || 'http://localhost:3000'),
         },
         summary,
         ledger,
@@ -1072,6 +1428,7 @@ async function downloadStatement(req, res, next) {
       SELECT 
         la.id AS loan_pk,
         COALESCE(la.loan_account_number, l.loan_id, l.lead_number) AS loan_id,
+        la.loan_account_number AS la_loan_account_number,
         COALESCE(l.lead_number, '') AS lead_id,
         COALESCE(l.name, CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')), 'Borrower') AS customer_name,
         COALESCE(l.mobile, u.mobile_number, '') AS phone,
@@ -1083,7 +1440,11 @@ async function downloadStatement(req, res, next) {
         'Days' AS tenure_unit,
         COALESCE(la.disbursement_date, cam.disbursal_date, '') AS disbursed_on,
         COALESCE(la.maturity_date, cam.repay_date, '') AS due_date,
-        COALESCE(la.status, l.status, 'Active') AS status,
+        la.disbursement_date AS la_disbursed_on,
+        la.maturity_date AS la_due_date,
+        la.created_at AS la_created_at,
+        COALESCE(la.fees_amount, 0) AS loan_fees_amount,
+        COALESCE(NULLIF(la.status, ''), l.status, 'Active') AS status,
         COALESCE(la.total_payable, cam.total_amount_payable, 5000) AS total_repayable,
         COALESCE(b.bank_name, u.bank_name, '') AS bank_name,
         COALESCE(b.account_number, u.account_number, '') AS bank_account_no,
@@ -1094,24 +1455,72 @@ async function downloadStatement(req, res, next) {
         l.previous_loan_id,
         l.reloan_amount,
         COALESCE(la.waiver_amount, 0) AS loan_waiver_amount,
-        la.status AS loan_db_status,
+        NULLIF(la.status, '') AS loan_db_status,
+        l.status AS lead_db_status,
         COALESCE(la.created_at, l.created_at, NOW()) AS created_at,
-        l.id AS lead_record_id
+        l.id AS lead_record_id,
+        COALESCE(cam.total_amount_payable, 0) AS cam_total_payable,
+        COALESCE(cam.repay_date, '') AS cam_repay_date,
+        COALESCE(cam.disbursal_date, '') AS cam_disbursal_date,
+        r.id AS reloan_id,
+        r.reloan_number,
+        r.reloan_cycle AS r_reloan_cycle,
+        r.approved_amount AS r_approved_amount,
+        r.interest_rate AS r_interest_rate,
+        r.tenure_days AS r_tenure_days,
+        r.status AS r_status,
+        r.created_at AS r_created_at,
+        r.updated_at AS r_updated_at,
+        d.disbursed_at AS d_disbursed_at,
+        d.amount AS d_amount,
+        d_first.disbursed_at AS d_first_disbursed_at,
+        d_first.amount AS d_first_amount
       FROM leads l
       LEFT JOIN loans la ON (la.lead_id = l.id)
       LEFT JOIN users u ON (l.user_id = u.id)
+      LEFT JOIN reloans r ON (
+        r.id = (
+          SELECT id FROM reloans 
+          WHERE (lead_id = l.id OR user_id = l.user_id) 
+            AND status NOT IN ('REJECTED', 'CANCELLED') 
+          ORDER BY (status = 'DISBURSED') DESC, id DESC LIMIT 1
+        )
+      )
       LEFT JOIN cam_details cam ON (
-        cam.lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci OR 
-        cam.lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci
+        cam.id = (
+          SELECT id FROM cam_details 
+          WHERE (lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci 
+             OR lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci
+             OR user_id = l.user_id)
+          ORDER BY (lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci OR lead_id COLLATE utf8mb4_unicode_ci = CAST(l.id AS CHAR) COLLATE utf8mb4_unicode_ci) DESC, id DESC LIMIT 1
+        )
       )
       LEFT JOIN customer_bank_accounts b ON (b.lead_id = l.id OR (b.user_id = l.user_id AND b.lead_id IS NULL))
+      LEFT JOIN disbursements d ON (
+        d.id = (
+          SELECT id FROM disbursements 
+          WHERE user_id = l.user_id
+          ORDER BY id DESC LIMIT 1
+        )
+      )
+      LEFT JOIN disbursements d_first ON (
+        d_first.id = (
+          SELECT id FROM disbursements 
+          WHERE user_id = l.user_id
+          ORDER BY id ASC LIMIT 1
+        )
+      )
       WHERE la.loan_account_number COLLATE utf8mb4_unicode_ci = ? 
          OR (la.loan_account_number IS NULL AND l.loan_id COLLATE utf8mb4_unicode_ci = ?) 
+         OR r.reloan_number COLLATE utf8mb4_unicode_ci = ?
          OR CONCAT('LN-', l.id) COLLATE utf8mb4_unicode_ci = ? 
+         OR l.loan_id COLLATE utf8mb4_unicode_ci = ?
          OR l.id = ?
-      ORDER BY (la.loan_account_number COLLATE utf8mb4_unicode_ci = ?) DESC, la.id DESC
+         OR l.lead_number COLLATE utf8mb4_unicode_ci = ?
+      ORDER BY (r.reloan_number COLLATE utf8mb4_unicode_ci = ?) DESC,
+               (la.loan_account_number COLLATE utf8mb4_unicode_ci = ?) DESC, la.id DESC
       LIMIT 1;
-    `, [id, id, id, id, id]);
+    `, [id, id, id, id, id, id, id, id, id]);
 
     let loan = loans[0];
     if (!loan) {
@@ -1119,6 +1528,73 @@ async function downloadStatement(req, res, next) {
         success: false,
         message: `Loan account statement "${id}" not found.`,
       });
+    }
+
+    const cleanReqId = String(id).trim().toLowerCase();
+    const hasReloan = Boolean(loan.reloan_id || loan.reloan_number || loan.is_reloan || (loan.reloan_cycle && loan.reloan_cycle > 0));
+    const isReloanDisbursedOrActive = Boolean(
+      !loan.reloan_id ||
+      ['DISBURSED', 'ACTIVE', 'CLOSED', 'PRECLOSED', 'SETTLED', 'OVERDUE'].includes(String(loan.r_status || '').toUpperCase()) ||
+      String(loan.status || '').toUpperCase() === 'DISBURSED'
+    );
+    const prevAcctLower = String(loan.la_loan_account_number || '').toLowerCase();
+    const isReloanRequested = Boolean(
+      hasReloan &&
+      isReloanDisbursedOrActive &&
+      (!prevAcctLower || cleanReqId !== prevAcctLower)
+    );
+
+    if (isReloanRequested) {
+      const rNum = loan.reloan_number || `${loan.la_loan_account_number || loan.loan_id || loan.lead_number}-R${loan.r_reloan_cycle || loan.reloan_cycle || 1}`;
+      const rPrin = Number(loan.r_approved_amount || loan.reloan_amount || loan.loan_amount || 5000);
+      const rRoi = Number(loan.r_interest_rate || loan.interest_rate || 1.0);
+      const rTenure = Number(loan.r_tenure_days || loan.tenure || 7);
+      const rPayable = Number(loan.cam_total_payable > 0 ? loan.cam_total_payable : (rPrin * (1 + (rRoi / 100) * rTenure)).toFixed(2));
+      const rCreatedTs = loan.r_created_at ? new Date(loan.r_created_at).getTime() : 0;
+      const dDisbTs = loan.d_disbursed_at ? new Date(loan.d_disbursed_at).getTime() : 0;
+      const rDisbDate = (dDisbTs >= rCreatedTs && loan.d_disbursed_at) || loan.cam_disbursal_date || loan.r_updated_at || loan.r_created_at || '';
+      const rDueDate = loan.cam_repay_date || '';
+      const rUpper = String(loan.r_status || '').toUpperCase();
+      const rDbStatus = ['CLOSED', 'PRECLOSED', 'PRE-CLOSED', 'SETTLED'].includes(rUpper) ? rUpper : 'ACTIVE';
+      const rStatus = rDbStatus === 'ACTIVE' ? 'Active' : (rDbStatus.includes('PRECLOS') ? 'Preclosed' : 'Closed');
+
+      loan = {
+        ...loan,
+        loan_pk: loan.reloan_id || loan.loan_pk,
+        loan_id: rNum,
+        loan_amount: rPrin,
+        interest_rate: rRoi,
+        tenure: rTenure,
+        total_repayable: rPayable,
+        disbursed_on: rDisbDate,
+        due_date: rDueDate,
+        status: rStatus,
+        loan_db_status: rDbStatus,
+        is_reloan: 1,
+        reloan_cycle: loan.r_reloan_cycle || loan.reloan_cycle || 1,
+      };
+    } else if (hasReloan) {
+      // Viewing original closed loan
+      const rCreatedDay = loan.r_created_at ? new Date(loan.r_created_at).setHours(0, 0, 0, 0) : 0;
+      const laDisbTime = loan.la_disbursed_on ? new Date(loan.la_disbursed_on).getTime() : 0;
+      const laWasOverwritten = Boolean(rCreatedDay && laDisbTime >= rCreatedDay);
+      const prevDisbursedOn = loan.d_first_disbursed_at || (laWasOverwritten ? (loan.la_created_at || loan.created_at) : loan.la_disbursed_on) || loan.created_at || '';
+      const laDueTime = loan.la_due_date ? new Date(loan.la_due_date).getTime() : 0;
+      const prevDueDate = (!laDueTime || (rCreatedDay && laDueTime >= rCreatedDay)) ? '' : loan.la_due_date;
+      const prevUpper = String(loan.loan_db_status || loan.status || '').toUpperCase();
+
+      loan = {
+        ...loan,
+        loan_id: loan.la_loan_account_number || loan.loan_id,
+        disbursed_on: prevDisbursedOn,
+        due_date: prevDueDate,
+        cam_total_payable: Number(loan.total_repayable || 0),
+        status: prevUpper.includes('PRECLOS') ? 'Preclosed' : 'Closed',
+        loan_db_status: prevUpper.includes('PRECLOS') ? 'PRECLOSED' : 'CLOSED',
+        is_reloan: 0,
+        reloan_cycle: 0,
+        has_later_reloan: 1,
+      };
     }
 
     const actualLoanId = loan.loan_id;
@@ -1144,20 +1620,59 @@ async function downloadStatement(req, res, next) {
 
     const matchingRepays = allRepayments.filter(r => {
       const rClean = r.loan_id ? String(r.loan_id).trim().toLowerCase() : '';
+      const rDisplay = r.display_loan_id ? String(r.display_loan_id).trim().toLowerCase() : '';
       const rLead = r.lead_id ? String(r.lead_id) : '';
       const rMobile = clean10(r.user_mobile);
       const pDate = parseDateRobust(r.payment_time, false);
+
+      // Strict guard: if loan is a reloan, NEVER match any repayments made BEFORE reloan disbursal date!
+      if (isReloan && pDate && disbursalDateObj && pDate < disbursalDateObj) {
+        return false;
+      }
+
+      // If repayment explicitly specifies -R (reloan) and this is NOT a reloan, do NOT match
+      const isRepayReloan = Boolean((rClean && (rClean.includes('-r') || rClean.includes('reloan'))) || (rDisplay && (rDisplay.includes('-r') || rDisplay.includes('reloan'))));
+      if (!isReloan && isRepayReloan) {
+        return false;
+      }
+
+      // If this IS a reloan and repayment specifies the old base loan ID without -R, do NOT match
+      if (isReloan && rClean && !isRepayReloan && lClean.includes('-r')) {
+        return false;
+      }
 
       // 1. If repayment is explicitly tagged for another known loan
       if (rClean === 'fundlelo01' && lClean !== 'fundlelo01') return false;
       if (rClean === 'fundlelo02' && lClean !== 'fundlelo02') return false;
 
       // 2. Exact match by loan_id
-      if (lClean && rClean && (lClean === rClean || lClean.includes(rClean) || rClean.includes(lClean))) {
+      if (lClean && (lClean === rClean || lClean === rDisplay)) {
         return true;
       }
 
-      // 3. If repayment tagged by lead number
+      // 3. Primary Key match
+      if (!isReloan && loan.loan_pk && (r.raw_loan_id == loan.loan_pk || r.loan_pk == loan.loan_pk)) {
+        return true;
+      }
+      if (isReloan && loan.reloan_id && (r.raw_loan_id == loan.reloan_id || r.loan_pk == loan.reloan_id)) {
+        return true;
+      }
+
+      // 4. Substring match (ONLY if both are reloans or both are non-reloans)
+      if (!isReloan && !isRepayReloan && lClean && (
+        (rClean && (lClean === rClean || lClean.includes(rClean) || rClean.includes(lClean))) ||
+        (rDisplay && (lClean === rDisplay || lClean.includes(rDisplay) || rDisplay.includes(lClean)))
+      )) {
+        return true;
+      }
+      if (isReloan && isRepayReloan && lClean && (
+        (rClean && (lClean === rClean || lClean.includes(rClean) || rClean.includes(lClean))) ||
+        (rDisplay && (lClean === rDisplay || lClean.includes(rDisplay) || rDisplay.includes(lClean)))
+      )) {
+        return true;
+      }
+
+      // 5. If repayment tagged by lead number
       if (rClean && (rClean === String(loan.lead_id).toLowerCase() || rClean === leadClean.toLowerCase() || (loan.lead_id && rClean.includes(String(loan.lead_id).toLowerCase())))) {
         if (isReloan) {
           if (pDate && disbursalDateObj && pDate < disbursalDateObj) return false;
@@ -1166,7 +1681,7 @@ async function downloadStatement(req, res, next) {
         return true;
       }
 
-      // 4. Fallback match by lead_id / mobile only if repayment has no specific foreign loan_id
+      // 6. Fallback match by lead_id / mobile only if repayment has no specific foreign loan_id
       if (!rClean) {
         const matchLeadOrPhone = (leadClean && rLead && leadClean === rLead) || (lMobile && rMobile && lMobile === rMobile);
         if (matchLeadOrPhone) {
@@ -1181,14 +1696,24 @@ async function downloadStatement(req, res, next) {
       return false;
     });
 
+    const dueDateObj = parseDateRobust(loan.due_date || loan.cam_repay_date, false);
+    const dlRawLoanSt = String(loan.loan_db_status || loan.status || '').trim().toUpperCase();
+    const dlRawLeadSt = (!loan.is_reloan && !loan.has_later_reloan) ? String(loan.lead_db_status || '').trim().toUpperCase() : '';
+    const dlClosedTagList = ['CLOSED', 'PRECLOSED', 'PRE-CLOSED', 'SETTLED'];
+    const dlResolvedDbStatus = (dlRawLoanSt === 'PRECLOSED' || dlRawLeadSt === 'PRECLOSED')
+      ? 'PRECLOSED'
+      : (dlClosedTagList.includes(dlRawLoanSt) ? dlRawLoanSt : (dlClosedTagList.includes(dlRawLeadSt) ? dlRawLeadSt : (dlRawLoanSt || dlRawLeadSt)));
+
     const payoffCalc = calculateDynamicEarlyPayoff({
       principal,
       roiDaily: roi,
       tenureDays: tenure,
       disbursalDateObj,
+      dueDateObj,
       repayments: matchingRepays,
       loanWaiverAmount: loan.loan_waiver_amount,
-      loanDbStatus: loan.loan_db_status || loan.status,
+      loanDiscountAmount: loan.loan_discount_amount,
+      loanDbStatus: dlResolvedDbStatus,
     });
 
     const verifiedPaid = payoffCalc.totalPaid;
@@ -1199,52 +1724,65 @@ async function downloadStatement(req, res, next) {
 
     const now = new Date();
     const statementMonth = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-    const isDbClosed = String(loan.status || '').toUpperCase() === 'CLOSED' || String(loan.status || '').toUpperCase() === 'SETTLED';
+    const isDbClosed = dlClosedTagList.includes(dlResolvedDbStatus) || payoffCalc.isFullySettled;
     const isRepaid = (payoffCalc.effectiveOutstanding === 0 && verifiedPaid > 0);
-    let statusStr = isDbClosed ? 'Closed' : (isRepaid ? 'Repaid (Pending Closure)' : (verifiedPaid > 0 ? 'Partially Paid' : (loan.status || 'Active')));
+    let statusStr = isDbClosed ? (payoffCalc.isPreclosed ? 'Preclosed' : 'Closed') : 'Active';
 
 
 
-    // Fetch real disbursal UTR from panel_logs
+    // Fetch real disbursal UTR from panel_logs (date-correlated across first loan & reloan)
     const [disbursalLogs] = await pool.query(`
-      SELECT remarks, details FROM panel_logs 
-      WHERE action = 'DISBURSAL_UTR_SUBMITTED' AND lead_id = ?
+      SELECT id, action, remarks, details, created_at FROM panel_logs 
+      WHERE lead_id = ?
+        AND (
+          action IN ('DISBURSAL_UTR_SUBMITTED', 'MANUAL_DISBURSAL', 'JUSPAY_PAYOUT_SUCCESS', 'JUSPAY_DISBURSAL_COMPLETED', 'DISBURSED')
+          OR details->>'$.utr' IS NOT NULL
+          OR details->>'$.bank_utr' IS NOT NULL
+        )
       ORDER BY id DESC;
     `, [loan.lead_record_id]);
 
-    let detectedUtr = '';
-    for (const dLog of disbursalLogs) {
+    const parsedLogs = disbursalLogs.map(dLog => {
+      let utr = '';
+      let pLoanId = '';
       if (dLog.details) {
         try {
           const parsed = typeof dLog.details === 'string' ? JSON.parse(dLog.details) : dLog.details;
-          const pLoanId = parsed.loan_id ? String(parsed.loan_id).trim().toLowerCase() : '';
-          if (pLoanId && pLoanId === lClean && (parsed.utr || parsed.bank_utr)) {
-            detectedUtr = parsed.utr || parsed.bank_utr;
-            break;
-          }
-          if (!detectedUtr && (parsed.utr || parsed.bank_utr)) {
-            detectedUtr = parsed.utr || parsed.bank_utr;
-          }
+          pLoanId = parsed.loan_id ? String(parsed.loan_id).trim().toLowerCase() : '';
+          utr = parsed.utr || parsed.bank_utr || '';
         } catch {}
       }
-      if (!detectedUtr && dLog.remarks) {
-        const match = dLog.remarks.match(/UTR\s*[:=\s]\s*([A-Za-z0-9_]+)/i);
-        if (match) detectedUtr = match[1];
+      if (!utr && dLog.remarks) {
+        const match = dLog.remarks.match(/UTR\s*[:=\s]\s*([A-Za-z0-9_]{6,25})/i);
+        if (match) utr = match[1];
       }
-    }
+      return {
+        utr,
+        pLoanId,
+        createdAtTs: dLog.created_at ? new Date(dLog.created_at).getTime() : 0,
+      };
+    }).filter(x => x.utr);
 
     let realDisbursalUtr = '—';
-    if (disbursalLogs.length > 0) {
-      const log = disbursalLogs[0];
-      if (log.details) {
-        try {
-          const parsed = typeof log.details === 'string' ? JSON.parse(log.details) : log.details;
-          realDisbursalUtr = parsed.utr || parsed.bank_utr || '—';
-        } catch {}
-      }
-      if (realDisbursalUtr === '—' && log.remarks) {
-        const match = log.remarks.match(/UTR\s*[:=\s]\s*([A-Za-z0-9]+)/i);
-        if (match) realDisbursalUtr = match[1];
+    const rCreatedTsDl = loan.r_created_at ? new Date(loan.r_created_at).getTime() : 0;
+    let dlCandidateLogs = parsedLogs;
+    if (isReloan && rCreatedTsDl > 0) {
+      const afterReloan = parsedLogs.filter(lg => lg.createdAtTs >= (rCreatedTsDl - 12 * 3600 * 1000));
+      if (afterReloan.length > 0) dlCandidateLogs = afterReloan;
+    } else if (!isReloan && loan.has_later_reloan && rCreatedTsDl > 0) {
+      const beforeReloan = parsedLogs.filter(lg => lg.createdAtTs < rCreatedTsDl);
+      if (beforeReloan.length > 0) dlCandidateLogs = beforeReloan;
+    }
+
+    if (dlCandidateLogs.length > 0) {
+      if (disbursalDateObj) {
+        const dTs = disbursalDateObj.getTime();
+        const sorted = [...dlCandidateLogs].sort((a, b) => Math.abs(a.createdAtTs - dTs) - Math.abs(b.createdAtTs - dTs));
+        const exact = sorted.find(x => x.pLoanId && x.pLoanId === lClean && Math.abs(x.createdAtTs - dTs) <= 72 * 3600 * 1000);
+        realDisbursalUtr = (exact ? exact.utr : sorted[0]?.utr) || '—';
+      } else {
+        const exact = dlCandidateLogs.find(x => x.pLoanId && x.pLoanId === lClean);
+        realDisbursalUtr = (exact ? exact.utr : dlCandidateLogs[0]?.utr) || '—';
       }
     }
 
@@ -1257,6 +1795,10 @@ async function downloadStatement(req, res, next) {
       csvContent += `"${formatDate(loan.disbursed_on || loan.created_at)}","Loan Principal Disbursed","DEBIT",${principal.toFixed(2)},0.00,${runBal.toFixed(2)}\n`;
       runBal = Number((runBal + contractualInterest).toFixed(2));
       csvContent += `"${formatDate(loan.disbursed_on || loan.created_at)}","Interest Accrual (${tenure}d @ ${roi}%/d)","DEBIT",${contractualInterest.toFixed(2)},0.00,${runBal.toFixed(2)}\n`;
+      if (payoffCalc.overduePenalty > 0 && payoffCalc.overdueDays > 0) {
+        runBal = Number((runBal + payoffCalc.overduePenalty).toFixed(2));
+        csvContent += `"${formatDate(payoffCalc.latestPayDate || now)}","Overdue Penalty (${payoffCalc.overdueDays}d @ 2%/d on principal)","DEBIT",${payoffCalc.overduePenalty.toFixed(2)},0.00,${runBal.toFixed(2)}\n`;
+      }
       matchingRepays.forEach((r) => {
         const amt = Number(r.amount || 0);
         runBal = Math.max(0, Number((runBal - amt).toFixed(2)));
@@ -1286,6 +1828,10 @@ async function downloadStatement(req, res, next) {
       ledgerText += `${formatDate(loan.disbursed_on || loan.created_at).padEnd(14)} Loan Principal Disbursed           ${principal.toFixed(2).padStart(12)}           0.00  ${runBal.toFixed(2).padStart(14)}\n`;
       runBal = Number((runBal + contractualInterest).toFixed(2));
       ledgerText += `${formatDate(loan.disbursed_on || loan.created_at).padEnd(14)} Interest Accrual (${tenure}d @ ${roi}%/d)   ${contractualInterest.toFixed(2).padStart(12)}           0.00  ${runBal.toFixed(2).padStart(14)}\n`;
+      if (payoffCalc.overduePenalty > 0 && payoffCalc.overdueDays > 0) {
+        runBal = Number((runBal + payoffCalc.overduePenalty).toFixed(2));
+        ledgerText += `${formatDate(payoffCalc.latestPayDate || now).padEnd(14)} Overdue Penalty (${payoffCalc.overdueDays}d @ 2%/d)   ${payoffCalc.overduePenalty.toFixed(2).padStart(12)}           0.00  ${runBal.toFixed(2).padStart(14)}\n`;
+      }
       matchingRepays.forEach((r) => {
         const amt = Number(r.amount || 0);
         runBal = Math.max(0, Number((runBal - amt).toFixed(2)));
@@ -1306,11 +1852,11 @@ async function downloadStatement(req, res, next) {
 
       const txtContent = `
 ================================================================================
-                    FRIENDLY SALARY FINANCIAL TECHNOLOGIES
+                    INSTANT MUDRA FINANCIAL TECHNOLOGIES
                    OFFICIAL STATEMENT OF LOAN ACCOUNT
 ================================================================================
-Lender:                Friendly Salary Official System
-Digital Lending App:   Friendly Salary (https://friendlysalary.com)
+Lender:                Instant Mudra Official System
+Digital Lending App:   Instant Mudra (http://localhost:3000)
 Statement Period:      01 ${statementMonth} – 31 ${statementMonth}
 Generated On:          ${formatDate(now)}
 
@@ -1338,7 +1884,7 @@ Bank IFSC Code:        ${loan.bank_ifsc || '—'}
 Opening Balance:       INR 0.00
 (+) Sanctioned Principal: INR ${principal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
 (+) Interest Accrued:  INR ${contractualInterest.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${tenure} Days @ ${roi}%/day)
-(-) Repayments Received: INR ${verifiedPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+${payoffCalc.overduePenalty > 0 ? `(+) Overdue Penalty:   INR ${payoffCalc.overduePenalty.toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${payoffCalc.overdueDays} Days @ 2%/day on principal)\n` : ''}(-) Repayments Received: INR ${verifiedPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
 ${payoffCalc.remainingInterestRebate > 0 ? `(-) Interest Rebate (Early Pay): INR ${payoffCalc.remainingInterestRebate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n` : ''}${dlRemainingWaiverTxt > 0 ? `(-) Authorized Waiver:    INR ${dlRemainingWaiverTxt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n` : (payoffCalc.totalWaivers > 0 && !payoffCalc.remainingInterestRebate ? `(-) Rebates & Waivers:   INR ${payoffCalc.totalWaivers.toLocaleString('en-IN', { minimumFractionDigits: 2 })}\n` : '')}--------------------------------------------------------------------------------
 (=) CLOSING OUTSTANDING: INR ${outstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
 Loan Account Status:   ${statusStr}
@@ -1353,7 +1899,7 @@ ${ledgerText}-------------------------------------------------------------------
 CLOSING BALANCE: INR ${outstanding.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
 ================================================================================
 This is a computer-generated official account statement and financial ledger.
-Synchronized with Friendly Salary Core Records.
+Synchronized with Instant Mudra Core Records.
 ================================================================================
       `.trim();
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -1396,6 +1942,26 @@ Synchronized with Friendly Salary Core Records.
       </tr>
     `;
 
+    // Row 2b: Overdue Penalty (2% per day on principal past due date)
+    let overdueExtraRows = 0;
+    if (payoffCalc.overduePenalty > 0 && payoffCalc.overdueDays > 0) {
+      overdueExtraRows = 1;
+      currentBalance = Number((currentBalance + payoffCalc.overduePenalty).toFixed(2));
+      htmlLedgerRows += `
+        <tr class="row-debit">
+          <td>${formatDate(payoffCalc.latestPayDate || now)}</td>
+          <td>
+            <div class="desc-main">Overdue Penalty Charge (2%/day)</div>
+            <div class="desc-sub">${payoffCalc.overdueDays} day(s) past due date @ 2% per day on ₹${principal.toLocaleString('en-IN')} principal</div>
+          </td>
+          <td><span class="badge badge-debit">↓ DEBIT</span></td>
+          <td class="text-right text-debit">₹${payoffCalc.overduePenalty.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+          <td class="text-right text-muted">—</td>
+          <td class="text-right font-bold">₹${currentBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        </tr>
+      `;
+    }
+
     // Repayment Rows
     matchingRepays.forEach((r) => {
       const amt = Number(r.amount || 0);
@@ -1417,7 +1983,7 @@ Synchronized with Friendly Salary Core Records.
       `;
     });
 
-    let ledgerRowCount = 2 + matchingRepays.length;
+    let ledgerRowCount = 2 + overdueExtraRows + matchingRepays.length;
 
     // Row 4: Early Settlement Interest Rebate
     if (payoffCalc.remainingInterestRebate > 0) {
@@ -1805,8 +2371,8 @@ Synchronized with Friendly Salary Core Records.
       <!-- Header -->
       <div class="st-header">
         <div>
-          <h1>FRIENDLY SALARY</h1>
-          <div class="st-header-sub">In Partnership with <strong>Friendly Salary Lending Portal</strong> (https://friendlysalary.com)</div>
+          <h1>INSTANT MUDRA</h1>
+          <div class="st-header-sub">In Partnership with <strong>Instant Mudra Lending Portal</strong> (http://localhost:3000)</div>
           <span class="rbi-badge">✓ RBI Registered NBFC · Reg: B-14.02055</span>
         </div>
         <div style="text-align: right;">
@@ -1909,10 +2475,10 @@ Synchronized with Friendly Salary Core Records.
       <div class="footer-stamp">
         <div>
           <strong>Computer-Generated Official Account Statement</strong><br>
-          Generated on ${formatDate(now)} · Authenticated via Friendly Salary Core Records
+          Generated on ${formatDate(now)} · Authenticated via Instant Mudra Core Records
         </div>
         <div style="text-align: right;">
-          <strong>Friendly Salary</strong><br>
+          <strong>Instant Mudra</strong><br>
           Registered NBFC with RBI
         </div>
       </div>
@@ -2002,6 +2568,10 @@ async function closeLoanAccount(req, res, next) {
         la.status AS loan_status,
         la.principal_amount,
         la.total_payable,
+        la.disbursement_date AS la_disbursed_on,
+        la.maturity_date AS la_due_date,
+        la.interest_rate AS la_interest_rate,
+        la.tenure_days AS la_tenure_days,
         la.waiver_amount AS loan_waiver,
         la.discount_amount AS loan_discount,
         l.id AS lead_id,
@@ -2010,19 +2580,52 @@ async function closeLoanAccount(req, res, next) {
         l.application_no,
         l.loan_id AS lead_loan_id,
         l.name AS borrower_name,
-        l.status AS lead_status
+        l.status AS lead_status,
+        r.id AS reloan_id,
+        r.reloan_number,
+        r.status AS reloan_status,
+        r.approved_amount AS r_approved_amount,
+        r.interest_rate AS r_interest_rate,
+        r.tenure_days AS r_tenure_days,
+        r.created_at AS r_created_at,
+        r.updated_at AS r_updated_at,
+        c.roi_daily_percent AS cam_roi,
+        c.tenure_days AS cam_tenure,
+        c.disbursal_date AS cam_disbursal_date,
+        c.repay_date AS cam_repay_date,
+        d.disbursed_at AS d_disbursed_at
       FROM leads l
       LEFT JOIN loans la ON (la.lead_id = l.id)
+      LEFT JOIN reloans r ON (
+        r.id = (
+          SELECT id FROM reloans 
+          WHERE (lead_id = l.id OR user_id = l.user_id) 
+            AND status NOT IN ('REJECTED', 'CANCELLED') 
+          ORDER BY (status = 'DISBURSED') DESC, id DESC LIMIT 1
+        )
+      )
+      LEFT JOIN cam_details c ON (
+        c.id = (
+          SELECT id FROM cam_details
+          WHERE (lead_id = l.id OR lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci OR user_id = l.user_id)
+          ORDER BY (lead_id = l.id OR lead_id COLLATE utf8mb4_unicode_ci = l.lead_number COLLATE utf8mb4_unicode_ci) DESC, id DESC LIMIT 1
+        )
+      )
+      LEFT JOIN disbursements d ON (
+        d.id = (SELECT id FROM disbursements WHERE user_id = l.user_id ORDER BY id DESC LIMIT 1)
+      )
       WHERE la.loan_account_number COLLATE utf8mb4_unicode_ci = ?
          OR l.loan_id COLLATE utf8mb4_unicode_ci = ?
+         OR r.reloan_number COLLATE utf8mb4_unicode_ci = ?
          OR CONCAT('LN-', l.id) COLLATE utf8mb4_unicode_ci = ?
          OR l.lead_number COLLATE utf8mb4_unicode_ci = ?
          OR l.application_no COLLATE utf8mb4_unicode_ci = ?
          OR l.id = ?
          OR la.id = ?
-      ORDER BY (la.loan_account_number COLLATE utf8mb4_unicode_ci = ?) DESC, l.id DESC
+      ORDER BY (r.reloan_number COLLATE utf8mb4_unicode_ci = ?) DESC,
+               (la.loan_account_number COLLATE utf8mb4_unicode_ci = ?) DESC, l.id DESC
       LIMIT 1;
-    `, [cleanId, cleanId, cleanId, cleanId, cleanId, cleanId, cleanId, cleanId]);
+    `, [cleanId, cleanId, cleanId, cleanId, cleanId, cleanId, cleanId, cleanId, cleanId, cleanId]);
 
     // Fallback search in loan_accounts if not directly resolved
     let loanAccountRecord = null;
@@ -2032,7 +2635,7 @@ async function closeLoanAccount(req, res, next) {
         FROM loan_accounts
         WHERE id = ? OR application_id = ? 
         LIMIT 1;
-      `, [cleanId, cleanId, cleanId]);
+      `, [cleanId, cleanId]);
       if (laRows.length > 0) loanAccountRecord = laRows[0];
     } catch (laErr) {
       // Ignore if table column missing
@@ -2049,7 +2652,8 @@ async function closeLoanAccount(req, res, next) {
     const target = loans.length > 0 ? loans[0] : null;
     let loanPk = target ? target.loan_pk : null;
     const leadId = target ? target.lead_id : null;
-    const loanAccNo = target?.loan_account_number || target?.lead_loan_id || (leadId ? `LN-${leadId}` : cleanId);
+    const isReloanClose = Boolean((cleanId.includes('-R') || cleanId.includes('-r')) || (target?.reloan_number && target.reloan_number === cleanId));
+    const loanAccNo = (isReloanClose && target?.reloan_number) ? target.reloan_number : (target?.loan_account_number || target?.lead_loan_id || (leadId ? `LN-${leadId}` : cleanId));
 
     // Validate panel user ID against panel_users to prevent FK constraint failure (payments_ibfk_3)
     let validPanelUserId = null;
@@ -2097,20 +2701,83 @@ async function closeLoanAccount(req, res, next) {
       || (!closureMode && !closureType && (closureType !== 'PARTIAL_PAYMENT' && closureType !== 'PARTIALLY_CLOSE'));
 
     // Check if already closed
-    const isAlreadyClosed = target
-      ? (String(target.loan_status).toUpperCase() === 'CLOSED' && String(target.lead_status).toUpperCase() === 'CLOSED')
-      : (loanAccountRecord && String(loanAccountRecord.status).toUpperCase() === 'CLOSED');
+    const closedStatuses = ['CLOSED', 'PRECLOSED', 'PRE-CLOSED', 'SETTLED'];
+    const isAlreadyClosed = isReloanClose
+      ? closedStatuses.includes(String(target?.reloan_status || '').toUpperCase())
+      : (target
+        ? (closedStatuses.includes(String(target.loan_status || '').toUpperCase()) && closedStatuses.includes(String(target.lead_status || '').toUpperCase()))
+        : (loanAccountRecord && closedStatuses.includes(String(loanAccountRecord.status || '').toUpperCase())));
 
     if (isAlreadyClosed && isFullClosure) {
+      const existingUpper = String((isReloanClose ? target?.reloan_status : target?.loan_status) || loanAccountRecord?.status || '').toUpperCase();
+      const existingStatusLabel = existingUpper.includes('PRECLOS') ? 'Preclosed' : 'Closed';
       await connection.commit();
       return res.json({
         success: true,
         alreadyClosed: true,
-        message: `Loan account ${loanAccNo} is already officially CLOSED.`,
+        message: `Loan account ${loanAccNo} is already officially ${existingStatusLabel.toUpperCase()}.`,
         loanId: loanAccNo,
-        status: 'Closed',
+        status: existingStatusLabel,
       });
     }
+
+    // Determine authoritative closure timing: Preclosed (before due date), On-Time Closed, or Overdue (2%/day penalty)
+    const effectivePrincipal = isReloanClose
+      ? Number(target?.r_approved_amount || target?.principal_amount || loanAccountRecord?.principal_amount || 0)
+      : Number(target?.principal_amount || loanAccountRecord?.principal_amount || 0);
+    let effectiveRoi = isReloanClose
+      ? Number(target?.r_interest_rate || target?.cam_roi || target?.la_interest_rate || 1.0)
+      : Number(target?.cam_roi || target?.la_interest_rate || 1.0);
+    if (effectiveRoi > 10) effectiveRoi = Number((effectiveRoi / 365).toFixed(4));
+    const effectiveTenure = isReloanClose
+      ? Number(target?.r_tenure_days || target?.cam_tenure || target?.la_tenure_days || 30)
+      : Number(target?.cam_tenure || target?.la_tenure_days || 30);
+
+    const rCreatedTsClose = target?.r_created_at ? new Date(target.r_created_at).getTime() : 0;
+    const dDisbTsClose = target?.d_disbursed_at ? new Date(target.d_disbursed_at).getTime() : 0;
+    const rawDisbOn = isReloanClose
+      ? ((dDisbTsClose >= rCreatedTsClose && target?.d_disbursed_at) || target?.cam_disbursal_date || target?.r_updated_at || target?.r_created_at)
+      : (target?.la_disbursed_on || target?.cam_disbursal_date || target?.d_disbursed_at);
+    const disbDateParsed = parseDateRobust(rawDisbOn, false);
+
+    const rawDueOn = isReloanClose
+      ? (target?.cam_repay_date || null)
+      : (target?.la_due_date || target?.cam_repay_date || null);
+    let dueDateParsed = parseDateRobust(rawDueOn, false);
+    if (!dueDateParsed && disbDateParsed) {
+      dueDateParsed = new Date(disbDateParsed.getTime() + effectiveTenure * 86400000);
+    }
+
+    const payMid = new Date(effectivePayDate.getFullYear(), effectivePayDate.getMonth(), effectivePayDate.getDate()).getTime();
+    const disbMid = disbDateParsed ? new Date(disbDateParsed.getFullYear(), disbDateParsed.getMonth(), disbDateParsed.getDate()).getTime() : payMid;
+    const dueMid = dueDateParsed ? new Date(dueDateParsed.getFullYear(), dueDateParsed.getMonth(), dueDateParsed.getDate()).getTime() : payMid;
+
+    const rawCalendarDays = Math.max(0, Math.round((payMid - disbMid) / 86400000));
+    const computedOverdueDays = payMid > dueMid ? Math.round((payMid - dueMid) / 86400000) : 0;
+    const computedOverduePenalty = computedOverdueDays > 0 && effectivePrincipal > 0
+      ? Number((effectivePrincipal * 0.02 * computedOverdueDays).toFixed(2))
+      : (Number(req.body?.overduePenalty || 0) || 0);
+
+    let closureTiming = 'CLOSED';
+    if (isFullClosure) {
+      if (computedOverdueDays > 0) {
+        closureTiming = 'OVERDUE';
+      } else if (dueDateParsed ? (payMid < dueMid) : (disbDateParsed ? rawCalendarDays < effectiveTenure : req.body?.closureTiming === 'PRECLOSED')) {
+        closureTiming = 'PRECLOSED';
+      } else {
+        closureTiming = 'CLOSED';
+      }
+    } else {
+      closureTiming = 'PARTIAL_PAYMENT';
+    }
+    // Minimum 7 days tenure / 7% mandatory interest recorded for preclose loans
+    const computedDaysElapsed = closureTiming === 'PRECLOSED'
+      ? Math.min(effectiveTenure, Math.max(7, rawCalendarDays))
+      : (computedOverdueDays > 0 ? effectiveTenure : Math.min(effectiveTenure, rawCalendarDays));
+    const isPreclose = isFullClosure && closureTiming === 'PRECLOSED';
+    const isOverdueClose = isFullClosure && closureTiming === 'OVERDUE';
+    const responseClosedStatus = isPreclose ? 'Preclosed' : 'Closed';
+    const dbPreferredStatus = isPreclose ? 'PRECLOSED' : 'CLOSED';
 
     // Save payment proof image if provided as Data URI
     let proofUrl = null;
@@ -2259,11 +2926,15 @@ async function closeLoanAccount(req, res, next) {
         effectiveTranId,
         `Settlement & Closure Payment (${finalRemarks})`,
         effectivePayDate,
-        isFullClosure ? 'FULL_CLOSURE' : 'PARTIAL_PAYMENT',
+        isFullClosure ? (isPreclose ? 'PRECLOSED' : (isOverdueClose ? 'OVERDUE_CLOSURE' : 'FULL_CLOSURE')) : 'PARTIAL_PAYMENT',
         isFullClosure ? 0.00 : Math.max(0, Number(((target?.total_payable || 0) - (receivedAmt + waiverAmt + discountAmt)).toFixed(2))),
         JSON.stringify({
           proofUrl,
-          settlement_type: isFullClosure ? 'full_closure' : 'partial_payment',
+          settlement_type: isPreclose ? 'preclosed' : (isFullClosure ? 'full_closure' : 'partial_payment'),
+          closure_timing: closureTiming,
+          days_elapsed: computedDaysElapsed,
+          overdue_days: computedOverdueDays,
+          overdue_penalty: computedOverduePenalty,
           waiver_amount: waiverAmt,
           discount_amount: discountAmt,
           closed_by: finalClosedBy,
@@ -2276,45 +2947,74 @@ async function closeLoanAccount(req, res, next) {
 
     // 3. Update Loans, Leads, Reloans, and Loan Accounts tables
     if (isFullClosure) {
-      // Full Closure: mark CLOSED everywhere
+      // Inspect table ENUM definitions before writing 'PRECLOSED' (non-strict MySQL silently truncates unknown ENUM values to '')
+      const resolveTableSafeStatus = async (tableName, preferred) => {
+        if (preferred === 'CLOSED') return 'CLOSED';
+        try {
+          const [cols] = await connection.query(`SHOW COLUMNS FROM \`${tableName}\` LIKE 'status'`);
+          const colType = String(cols?.[0]?.Type || '').toLowerCase();
+          if (colType.startsWith('enum(') && !colType.includes(`'${preferred.toLowerCase()}'`)) {
+            return 'CLOSED';
+          }
+        } catch (e) {}
+        return preferred;
+      };
+
+      const updateWithStatusFallback = async (tableName, sql, buildParams) => {
+        const safeStatus = await resolveTableSafeStatus(tableName, dbPreferredStatus);
+        try {
+          await connection.query(sql, buildParams(safeStatus));
+        } catch (err) {
+          if (safeStatus !== 'CLOSED') {
+            try {
+              await connection.query(sql, buildParams('CLOSED'));
+            } catch (fallbackErr) {
+              console.warn(`[${tableName} status fallback notice]:`, fallbackErr.message);
+            }
+          } else {
+            throw err;
+          }
+        }
+      };
+
       if (loanPk) {
-        await connection.query(`
+        await updateWithStatusFallback('loans', `
           UPDATE loans 
-          SET status = 'CLOSED', 
+          SET status = ?, 
               waiver_amount = COALESCE(waiver_amount, 0) + ?,
               discount_amount = COALESCE(discount_amount, 0) + ?,
               updated_at = NOW() 
           WHERE id = ?;
-        `, [waiverAmt, discountAmt, loanPk]);
+        `, (st) => [st, waiverAmt, discountAmt, loanPk]);
       } else if (leadId) {
-        await connection.query(`
+        await updateWithStatusFallback('loans', `
           UPDATE loans 
-          SET status = 'CLOSED', 
+          SET status = ?, 
               waiver_amount = COALESCE(waiver_amount, 0) + ?,
               discount_amount = COALESCE(discount_amount, 0) + ?,
               updated_at = NOW() 
           WHERE lead_id = ?;
-        `, [waiverAmt, discountAmt, leadId]);
+        `, (st) => [st, waiverAmt, discountAmt, leadId]);
       }
 
       if (leadId) {
-        await connection.query(`
+        await updateWithStatusFallback('leads', `
           UPDATE leads 
-          SET status = 'CLOSED', current_stage = 'CLOSED', updated_at = NOW() 
+          SET status = ?, current_stage = ?, updated_at = NOW() 
           WHERE id = ?;
-        `, [leadId]);
+        `, (st) => [st, st, leadId]);
 
-        await connection.query(`
+        await updateWithStatusFallback('reloans', `
           UPDATE reloans 
-          SET status = 'CLOSED', updated_at = NOW() 
-          WHERE lead_id = ?;
-        `, [leadId]);
+          SET status = ?, updated_at = NOW() 
+          WHERE lead_id = ? OR reloan_number = ?;
+        `, (st) => [st, leadId, cleanId]);
       }
 
       try {
         await connection.query(`
           UPDATE loan_accounts
-          SET status = 'Closed',
+          SET status = ?,
               outstanding = 0.00,
               total_paid = COALESCE(total_paid, 0) + ?,
               waiver_amount = COALESCE(waiver_amount, 0) + ?,
@@ -2324,7 +3024,7 @@ async function closeLoanAccount(req, res, next) {
               closing_remarks = ?,
               updated_at = NOW()
           WHERE id = ? OR borrower = ?;
-        `, [receivedAmt, waiverAmt, discountAmt, finalRemarks, loanAccNo, borrower]);
+        `, [responseClosedStatus, receivedAmt, waiverAmt, discountAmt, finalRemarks, loanAccNo, borrower]);
       } catch (e) {
         console.warn('[loan_accounts update notice]:', e.message);
       }
@@ -2382,14 +3082,18 @@ async function closeLoanAccount(req, res, next) {
           leadId,
           validPanelUserId,
           finalClosedBy,
-          isFullClosure ? 'MANUAL_LOAN_CLOSED' : 'PARTIAL_PAYMENT_APPLIED',
-          `${finalRemarks} (Loan: ${loanAccNo}, Mode: ${isFullClosure ? 'Full Closure' : 'Partial Payment'}, Paid: ₹${receivedAmt}, Waiver: ₹${waiverAmt}, Discount: ₹${discountAmt})`,
+          isPreclose ? 'MANUAL_LOAN_PRECLOSED' : (isFullClosure ? 'MANUAL_LOAN_CLOSED' : 'PARTIAL_PAYMENT_APPLIED'),
+          `${finalRemarks} (Loan: ${loanAccNo}, Mode: ${isPreclose ? 'Preclosed' : (isOverdueClose ? `Overdue Close (${computedOverdueDays}d)` : (isFullClosure ? 'Full Closure' : 'Partial Payment'))}, Paid: ₹${receivedAmt}, Waiver: ₹${waiverAmt}, Discount: ₹${discountAmt}${computedOverduePenalty > 0 ? `, Overdue Penalty: ₹${computedOverduePenalty}` : ''})`,
           JSON.stringify({
             loanId: loanAccNo,
             leadId,
             applicationId: finalAppId,
             borrower,
             closureMode: isFullClosure ? 'FULL_CLOSURE' : 'PARTIALLY_CLOSE',
+            closureTiming,
+            daysElapsed: computedDaysElapsed,
+            overdueDays: computedOverdueDays,
+            overduePenalty: computedOverduePenalty,
             amountReceived: receivedAmt,
             waiverAmount: waiverAmt,
             discountAmount: discountAmt,
@@ -2411,13 +3115,17 @@ async function closeLoanAccount(req, res, next) {
     return res.json({
       success: true,
       message: isFullClosure
-        ? `Loan account ${loanAccNo} (${borrower}) has been officially CLOSED.`
+        ? `Loan account ${loanAccNo} (${borrower}) has been officially ${isPreclose ? 'PRECLOSED' : (isOverdueClose ? `CLOSED (with ${computedOverdueDays}d overdue settlement)` : 'CLOSED')}.`
         : `Partial payment of ₹${receivedAmt} (with ₹${waiverAmt} waiver and ₹${discountAmt} discount) processed successfully.`,
       loanId: loanAccNo,
       leadId,
       applicationId: finalAppId,
-      status: isFullClosure ? 'Closed' : 'Partially Paid',
+      status: isFullClosure ? responseClosedStatus : 'Partially Paid',
       closureMode: isFullClosure ? 'FULL_CLOSURE' : 'PARTIALLY_CLOSE',
+      closureTiming,
+      daysElapsed: computedDaysElapsed,
+      overdueDays: computedOverdueDays,
+      overduePenalty: computedOverduePenalty,
       amountReceived: receivedAmt,
       waiverAmount: waiverAmt,
       discountAmount: discountAmt,

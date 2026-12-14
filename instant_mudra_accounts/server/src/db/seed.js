@@ -11,9 +11,9 @@ async function seedDatabase() {
     const defaultPassword = await bcrypt.hash('admin123', 10);
 
     const accountsToSeed = [
-      { name: 'Admin User', email: 'admin@fundlelo.com', username: 'admin', role: 'admin' },
+      { name: 'Admin User', email: 'admin@instantmudra.net', username: 'admin', role: 'admin' },
       { name: 'Piyush Pandey', email: 'piyushpandey55236k@gmail.com', username: 'piyush', role: 'admin' },
-      { name: 'Ritik', email: 'ritik@fundlelo.com', username: 'ritik', role: 'Accounting' },
+      { name: 'Ritik', email: 'accounts@instantmudra.net', username: 'ritik', role: 'Accounting' },
     ];
 
     for (const acc of accountsToSeed) {

@@ -278,9 +278,7 @@ let dateCond = '';
         disbursalDateStr = rawCam;
       }
 
-      const maskedAccount = row.bank_account_no && row.bank_account_no.length > 4 
-        ? `****${row.bank_account_no.slice(-4)}` 
-        : (row.bank_account_no || '—');
+      const fullAccountNo = row.bank_account_no ? String(row.bank_account_no).trim() : '—';
 
       const loanId = row.centralized_loan_id ? String(row.centralized_loan_id).trim() : '';
 
@@ -339,7 +337,7 @@ let dateCond = '';
         pennyDropStatus: row.penny_drop_status || 'NOT_VERIFIED',
         bank: {
           name: row.bank_name || 'Bank',
-          accountNo: maskedAccount,
+          accountNo: fullAccountNo,
           rawAccountNo: row.bank_account_no || '',
           accountHolderName: row.bank_account_holder || row.borrower,
           ifsc: row.bank_ifsc || '—',

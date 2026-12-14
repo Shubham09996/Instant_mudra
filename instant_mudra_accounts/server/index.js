@@ -33,7 +33,7 @@ app.use((req, res, next) => {
     }
   }
   if (!origin) {
-    origin = '*';
+    origin = (process.env.FRONTEND_URL || 'http://localhost:3000');
   }
 
   res.setHeader('Access-Control-Allow-Origin', origin);
@@ -58,7 +58,7 @@ app.use((req, res, next) => {
 // 2. Standard CORS middleware (reflects incoming origin, never wildcard *)
 app.use(cors({
   origin: (origin, callback) => {
-    callback(null, origin || true);
+    callback(null, origin || (process.env.FRONTEND_URL || 'http://localhost:3000'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD'],
@@ -141,8 +141,8 @@ const customerDocDirs = [
   path.resolve(process.cwd(), '../customer_documents'),
   path.resolve(process.cwd(), 'customer_documents'),
   '/home/salary/public_html/customer_documents',
-  '/home/salary/public_html/account.friendlysalary.site/customer_documents',
-  '/home/salary/public_html/account.friendlysalary.site/account/customer_documents',
+  '/home/salary/public_html/instantmudra.net/customer_documents',
+  '/home/salary/public_html/instantmudra.net/account/customer_documents',
 ].filter(Boolean);
 
 for (const dir of customerDocDirs) {
@@ -194,8 +194,8 @@ const customerRepaymentDirs = [
   process.env.CUSTOMER_REPAYMENTS_PATH ? path.resolve(process.env.CUSTOMER_REPAYMENTS_PATH) : null,
   '/home/friendlysalary/customer_repayments',
   '/home/friendlysalary/public_html/customer_repayments',
-  '/home/salary/public_html/account.friendlysalary.site/customer_repayments',
-  '/home/salary/public_html/account.friendlysalary.site/account/customer_repayments',
+  '/home/salary/public_html/instantmudra.net/customer_repayments',
+  '/home/salary/public_html/instantmudra.net/account/customer_repayments',
   path.resolve(__dirname, '../../../../customer_repayments'),
   path.resolve(__dirname, '../../../customer_repayments'),
   path.resolve(__dirname, '../../customer_repayments'),
@@ -291,7 +291,7 @@ const welcomeHandler = (req, res) => {
   if (isApiUrl || explicitlyWantsJson) {
     return res.status(200).json({
       status: 'success',
-      service: 'Friendly Salary Accounting API',
+      service: 'Instant Mudra Accounting API',
       version: '1.0.0',
       timestamp: new Date().toISOString(),
       health: '/api/health',
@@ -305,7 +305,7 @@ const welcomeHandler = (req, res) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Friendly Salary Accounting API - Active</title>
+  <title>Instant Mudra Accounting API - Active</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px; max-width: 520px; width: 100%; box-shadow: 0 20px 40px rgba(0,0,0,0.4); text-align: center; }
@@ -321,13 +321,13 @@ const welcomeHandler = (req, res) => {
 <body>
   <div class="card">
     <div class="badge"><span class="dot"></span> 200 OK · ACTIVE</div>
-    <h1>Friendly Salary Accounting API</h1>
+    <h1>Instant Mudra Accounting API</h1>
     <p>Node.js backend service is online, healthy, and operational on cPanel.</p>
     <div class="links">
       <a href="/api/health">GET /api/health (System Health)</a>
       <a href="/api/documents">GET /api/documents</a>
       <a href="/api/disbursals">GET /api/disbursals</a>
-      <a href="${process.env.FRONTEND_URL || '/'}" target="_blank">Open Accounting Panel UI &rarr;</a>
+      <a href="http://localhost:3000" target="_blank">Open Accounting Panel UI &rarr;</a>
     </div>
   </div>
 </body>
@@ -344,7 +344,7 @@ app.get(['/api/health', '/health', '/account/api/health', '/account/health', '/A
     const isDbConnected = await checkConnection();
     res.status(200).json({
       status: 'healthy',
-      service: 'Friendly Salary Accounting API',
+      service: 'Instant Mudra Accounting API',
       database: isDbConnected ? 'Connected' : 'Disconnected',
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.floor(process.uptime()),
@@ -379,7 +379,7 @@ app.use((err, req, res, next) => {
 // Must bind synchronously and immediately so Phusion Passenger hooks without delay
 try {
   const server = app.listen(port, () => {
-    console.log(`🚀 Fundlelo ACC Server is running on port ${port}`);
+    console.log(`🚀 Instant Mudra Accounts Server is running on port ${port}`);
     console.log(`📡 Health Check: http://localhost:${port}/api/health`);
   });
   server.on('error', (err) => {
