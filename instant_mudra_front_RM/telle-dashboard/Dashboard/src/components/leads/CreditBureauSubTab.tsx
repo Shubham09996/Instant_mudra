@@ -1431,13 +1431,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
 
   const isLeadRejected = isRejectedLeadLocked(loan);
   const normalizedLeadStage = String(loan?.status || loan?.stage || loan?.current_stage || '').trim().toUpperCase().replace(/\s+/g, '_');
-  const isStageLockedPaidApi = isLeadRejected || [
-    'SENT_TO_CREDIT', 'SENT_TO_CREDIT_BY_FCU', 'CREDIT_IN_PROGRESS', 'CREDIT_APPROVED', 'CREDIT_HOLD',
-    'SENT_TO_SANCTION', 'SANCTION_HOLD', 'SANCTIONED', 'SANCTION_SENT', 'SANCTION_ACCEPTED',
-    'AGREEMENT_SENT', 'AGREEMENT_ACCEPTED', 'ENACH_PENDING', 'ENACH_ACTIVE', 'ENACH_COMPLETED',
-    'VIDEO_KYC', 'VIDEO_KYC_SENT', 'VIDEO_KYC_APPROVED', 'VIDEO_KYC_PENDING', 'VKYC',
-    'SENT_TO_ACCOUNTS', 'PROCEED_TO_CAM', 'CAM_SAVED', 'APPROVED', 'DISBURSED', 'REJECTED', 'CLOSED', 'COMPLETED'
-  ].includes(normalizedLeadStage);
+  const isStageLockedPaidApi = isLeadRejected || ['DISBURSED', 'REJECTED', 'CLOSED', 'COMPLETED'].includes(normalizedLeadStage);
   const isExperianUnlocked = useMemo(() => {
     if (isCibilAttemptedFailed) return true;
     if (loan?.cibil_status === 'FAILED' || loan?.transunion_status === 'FAILED' || loan?.cibil_error || loan?.tu_failed) return true;
@@ -2072,7 +2066,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
               Credit Bureau Investigation (Telecaller Bureau Selection)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Single-attempt manual fetch for CRIF High Mark and TransUnion CIBIL. TransUnion CIBIL never auto-fetches if CRIF fails.
+              Manual fetch for CRIF High Mark and TransUnion CIBIL (up to 2 attempts each per customer). Auto-fetch is disabled.
             </p>
           </div>
 

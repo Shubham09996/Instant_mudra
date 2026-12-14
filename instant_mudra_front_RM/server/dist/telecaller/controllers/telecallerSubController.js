@@ -1831,11 +1831,16 @@ const checkCibilTelecaller = async (req, res) => {
             }
         }
 
-        // 2. Stage Guard before live vendor API charge (CRIF & TransUnion CIBIL are unlocked independently)
-        if (!allowForce) {
-            const stageGuardErr = checkTelecallerPaidGuard(req, lead, { skipOwnerCheck: true });
-            if (stageGuardErr) {
-                return res.status(stageGuardErr.statusCode).json(stageGuardErr.body);
+        // 2. Final Stage Guard before live vendor API charge (allow active Credit/Sanction leads; lock only Rejected/Disbursed/Closed)
+        if (!allowForce && lead) {
+            const rawStage = String(lead.status || lead.current_stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+            if (['DISBURSED', 'REJECTED', 'CLOSED', 'COMPLETED'].includes(rawStage)) {
+                return res.status(403).json({
+                    status: 'error',
+                    locked: true,
+                    code: 'STAGE_LOCKED_PAID_API',
+                    message: `Lead stage is '${rawStage}'. Bureau pulls are locked for finalized/rejected leads.`
+                });
             }
         }
 
@@ -2208,10 +2213,15 @@ const checkCrifCibilTelecaller = async (req, res) => {
             }
         }
 
-        if (!allowForce) {
-            const stageGuardErr = checkTelecallerPaidGuard(req, lead, { skipOwnerCheck: true });
-            if (stageGuardErr) {
-                return res.status(stageGuardErr.statusCode).json(stageGuardErr.body);
+        if (!allowForce && lead) {
+            const rawStage = String(lead.status || lead.current_stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+            if (['DISBURSED', 'REJECTED', 'CLOSED', 'COMPLETED'].includes(rawStage)) {
+                return res.status(403).json({
+                    status: 'error',
+                    locked: true,
+                    code: 'STAGE_LOCKED_PAID_API',
+                    message: `Lead stage is '${rawStage}'. Bureau pulls are locked for finalized/rejected leads.`
+                });
             }
         }
 
