@@ -107,8 +107,8 @@ export const EmailService = {
     }
 
     const cleanTo = to.trim();
-    const primarySender = process.env.SMTP_USER || "noreply@friendlysalary.com";
-    const fromAddress = process.env.SMTP_FROM || `"Friendly Salary Credit Panel" <${primarySender}>`;
+    const primarySender = process.env.SMTP_USER || "noreply@instantmudra.net";
+    const fromAddress = process.env.SMTP_FROM || `"Instant Mudra Credit Panel" <${primarySender}>`;
     const mailPayload = {
       from: fromAddress,
       to: cleanTo,
@@ -152,7 +152,7 @@ export const EmailService = {
       try {
         const backupPayload = {
           ...mailPayload,
-          from: process.env.BACKUP_SMTP_FROM || `"Friendly Salary Credit Panel" <${process.env.BACKUP_SMTP_USER || "shubhamgupta0996@gmail.com"}>`,
+          from: process.env.BACKUP_SMTP_FROM || `"Instant Mudra Credit Panel" <${process.env.BACKUP_SMTP_USER || "shubhamgupta0996@gmail.com"}>`,
         };
         const info = await backupTransporter.sendMail(backupPayload);
         console.log(`[EmailService] Email sent successfully via Backup Gmail SMTP to ${cleanTo} (MessageId: ${info.messageId})`);
@@ -171,8 +171,8 @@ export const EmailService = {
         }
         const sendmailPayload = {
           ...mailPayload,
-          from: process.env.SENDMAIL_FROM || `"Friendly Salary Credit Operations" <support@friendlysalary.com>`,
-          replyTo: "support@friendlysalary.com",
+          from: process.env.SENDMAIL_FROM || `"Instant Mudra Credit Operations" <support@instantmudra.net>`,
+          replyTo: "support@instantmudra.net",
         };
         const info = await sendmailTransporter.sendMail(sendmailPayload);
         console.log(`[EmailService] Email sent successfully via /usr/sbin/sendmail to ${cleanTo}`);
@@ -200,7 +200,7 @@ export const EmailService = {
    */
   async sendOtpEmail({ to, name, otp, purpose = "Verification", expiryMinutes = 10 }) {
     const applicantName = name ? String(name).trim() : "Customer";
-    const subject = `Your Friendly Salary Verification Code: ${otp}`;
+    const subject = `Your Instant Mudra Verification Code: ${otp}`;
     const html = `
 <!DOCTYPE html>
 <html>
@@ -225,7 +225,7 @@ export const EmailService = {
 <body>
   <div class="container">
     <div class="header">
-      <div class="logo">Friendly Salary <span class="badge">Credit Security</span></div>
+      <div class="logo">Instant Mudra <span class="badge">Credit Security</span></div>
     </div>
     <div class="content">
       <div class="title">Verification Code</div>
@@ -238,21 +238,21 @@ export const EmailService = {
         <div class="otp-expiry">⏱ Valid for ${expiryMinutes} minutes</div>
       </div>
       <div class="warning">
-        🔒 <strong>Security Warning:</strong> Never share this OTP with anyone, including Friendly Salary representatives.
+        🔒 <strong>Security Warning:</strong> Never share this OTP with anyone, including Instant Mudra representatives.
       </div>
       <div class="lead-text" style="font-size: 13px; color: #78716C; margin-bottom: 0;">
-        If you did not initiate this request, please contact our support desk immediately at <a href="mailto:support@friendlysalary.com" style="color: #EA580C; text-decoration: none;">support@friendlysalary.com</a>.
+        If you did not initiate this request, please contact our support desk immediately at <a href="mailto:support@instantmudra.net" style="color: #EA580C; text-decoration: none;">support@instantmudra.net</a>.
       </div>
     </div>
     <div class="footer">
-      &copy; ${new Date().getFullYear()} Friendly Salary. All rights reserved. • Credit Underwriting & Risk Operations
+      &copy; ${new Date().getFullYear()} Instant Mudra. All rights reserved. • Credit Underwriting & Risk Operations
     </div>
   </div>
 </body>
 </html>
     `;
 
-    const text = `Hello ${applicantName},\n\nYour Friendly Salary OTP for ${purpose} is: ${otp}\n\nThis OTP is valid for ${expiryMinutes} minutes. Never share this code with anyone.\n\nFriendly Salary Credit Operations`;
+    const text = `Hello ${applicantName},\n\nYour Instant Mudra OTP for ${purpose} is: ${otp}\n\nThis OTP is valid for ${expiryMinutes} minutes. Never share this code with anyone.\n\nInstant Mudra Credit Operations`;
 
     return await this.sendMail({ to, subject, html, text });
   },
@@ -340,7 +340,7 @@ export const EmailService = {
       ? documents.map((d, i) => `<li style="padding: 6px 0; color: #1E293B; font-size: 13.5px; font-weight: 700;"><span style="color: #059669; font-weight: 900; margin-right: 6px;">${i + 1}.</span> ${d}</li>`).join("")
       : "<li style=\"padding: 6px 0; color: #1E293B; font-size: 13.5px; font-weight: 700;\"><span style=\"color: #059669; font-weight: 900; margin-right: 6px;\">1.</span> Required Loan Verification Documents</li>";
 
-    const subject = `Required Documents for Your Friendly Salary Loan Application - ${leadRef}`;
+    const subject = `Required Documents for Your Instant Mudra Loan Application - ${leadRef}`;
     const html = `
 <!DOCTYPE html>
 <html>
@@ -370,14 +370,14 @@ export const EmailService = {
 <body>
   <div class="container">
     <div class="header">
-      <div class="logo">Friendly Salary</div>
+      <div class="logo">Instant Mudra</div>
       <div class="subtitle">Credit Underwriting &amp; Appraisal Desk</div>
     </div>
     <div class="content">
       <div class="greeting">Dear ${applicantName},</div>
       
       <p class="lead-text">
-        Greetings from the Credit Underwriting Team at Friendly Salary.<br><br>
+        Greetings from the Credit Underwriting Team at Instant Mudra.<br><br>
         We are currently assessing your loan application (<strong>${leadRef}</strong>). To proceed with your credit review and finalize your loan sanction, please upload the following required documents:
       </p>
 
@@ -414,12 +414,12 @@ export const EmailService = {
       <div class="signoff">
         Warm regards,<br>
         <strong style="color: #0F172A;">Credit Underwriting &amp; Risk Operations</strong><br>
-        Friendly Salary<br>
-        Website: <a href="https://www.friendlysalary.com" style="color: #059669; text-decoration: none; font-weight: 700;">www.friendlysalary.com</a> | Email: <a href="mailto:support@friendlysalary.com" style="color: #059669; text-decoration: none; font-weight: 700;">support@friendlysalary.com</a>
+        Instant Mudra<br>
+        Website: <a href="https://www.instantmudra.net" style="color: #059669; text-decoration: none; font-weight: 700;">www.instantmudra.net</a> | Email: <a href="mailto:support@instantmudra.net" style="color: #059669; text-decoration: none; font-weight: 700;">support@instantmudra.net</a>
       </div>
     </div>
     <div class="footer">
-      &copy; ${new Date().getFullYear()} Friendly Salary. All rights reserved. • Confidential Loan Communication
+      &copy; ${new Date().getFullYear()} Instant Mudra. All rights reserved. • Confidential Loan Communication
     </div>
   </div>
 </body>
@@ -483,7 +483,7 @@ Website: www.friendlysalary.com | Email: support@friendlysalary.com`;
 <body>
   <div class="container">
     <div class="header">
-      <div class="logo">Friendly Salary</div>
+      <div class="logo">Instant Mudra</div>
     </div>
     <div class="content">
       <div class="title">Loan Application Status</div>

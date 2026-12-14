@@ -30,7 +30,7 @@ export const csrfProtection = (req: Request, res: Response, next: NextFunction):
   }
 
   // Check origin / referer validity
-  const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5175,http://localhost:5173,http://localhost:5174,http://localhost:3000')
+  const allowedOrigins = (process.env.CORS_ORIGIN || 'https://instant-mudra-kf8u.vercel.app,http://localhost:5175,http://localhost:5173,http://localhost:5174,http://localhost:3000')
     .split(',')
     .map(o => o.trim());
 

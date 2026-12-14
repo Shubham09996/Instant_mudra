@@ -116,7 +116,7 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(invalidateCacheMiddleware(["/dashboard", "/staff", "/leads", "/loans"]));
 
 // ── LAYER 2: ANTI-CACHING HEADER FOR SENSITIVE FINANCIAL & PII APIS ──
-app.use(["/api", "/credit.friendlysalary.site/api", "/allfiles/api", "/allfiles"], (req, res, next) => {
+app.use(["/api", "/allfiles/api", "/allfiles"], (req, res, next) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
@@ -201,7 +201,7 @@ const rootHealthHandler = (req, res) => {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Friendly Salary Credit Panel API Server</title>
+  <title>Instant Mudra Credit Panel API Server</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #F0FDFA; color: #042F2E; text-align: center; padding: 60px 20px; margin: 0; }
     .card { background: #FFFFFF; border: 1px solid #CCFBF1; border-radius: 24px; padding: 40px; max-width: 480px; margin: 0 auto; box-shadow: 0 10px 25px rgba(4,47,46,0.06); }
@@ -214,7 +214,7 @@ const rootHealthHandler = (req, res) => {
 <body>
   <div class="card">
     <span class="badge">● 200 OK &bull; Healthy</span>
-    <h1>Friendly Salary Credit Panel API Server</h1>
+    <h1>Instant Mudra Credit Panel API Server</h1>
     <p>Credit Operations &amp; Underwriting Engine v2.0</p>
     <p style="margin-top: 20px; font-size: 11px; color: #64748B;">Endpoints ready at <code>/api</code> &bull; <code>http://localhost:5000/api</code></p>
   </div>
@@ -251,9 +251,9 @@ app.get("/fi_documents/:subDir/:fileName", protectStaticDocs, documentDownloadLi
 app.get("/fi_documents/:userId/:fileName", protectStaticDocs, documentDownloadLimiter, LeadController.serveDocumentFile);
 
 // Static FI documents folder serving
-const fiDocsDir = process.env.FI_DOCUMENT_STORAGE_PATH || (fs.existsSync("./fi_documents") ? "./fi_documents" : "/home/salary/public_html/credit.friendlysalary.site/fi_documents");
+const fiDocsDir = process.env.FI_DOCUMENT_STORAGE_PATH || (fs.existsSync("./fi_documents") ? "./fi_documents" : "/home/salary/public_html/fi_documents");
 app.use(
-  ["/fi_documents", "/api/fi_documents", "/credit.friendlysalary.site/fi_documents", "/allfiles/fi_documents", "/allfiles/api/fi_documents"],
+  ["/fi_documents", "/api/fi_documents", "/allfiles/fi_documents", "/allfiles/api/fi_documents"],
   protectStaticDocs,
   documentDownloadLimiter,
   express.static(fiDocsDir)
@@ -279,8 +279,6 @@ app.post(["/AUTH/api/webhook/login", "/auth/api/webhook/login", "/api/webhook/lo
 // ── 5. MOUNT ROUTES (Seamless support for /api, /uploads, and prefixes) ──
 const routePrefixes = [
   "/api",
-  "/credit.friendlysalary.site/api",
-  "/credit.friendlysalary.site",
   "/allfiles/api",
   "/allfiles",
   ""
@@ -319,7 +317,7 @@ app.use((req, res) => {
     status: "error",
     code: "NOT_FOUND",
     message: `API Route not found: ${req.method} ${req.originalUrl}`,
-    hint: "If deployed on cPanel, check that routes start with /api or /credit.friendlysalary.site/api",
+    hint: "Check that API routes start with /api",
   });
 });
 
@@ -350,8 +348,8 @@ process.on("uncaughtException", (err) => {
 // ── 8. START SERVER ──
 const server = app.listen(PORT, async () => {
   console.log(`====================================================`);
-  console.log(` Friendly Salary Credit Panel Server running on port ${PORT}`);
-  console.log(` Frontend: http://localhost:5173`);
+  console.log(` Instant Mudra Credit Panel Server running on port ${PORT}`);
+  console.log(` Frontend: ${process.env.PUBLIC_UPLOAD_BASE_URL || "https://instant-mudra-kf8u.vercel.app"}`);
   console.log(` Backend:  http://localhost:${PORT}/api`);
   console.log(`====================================================`);
 

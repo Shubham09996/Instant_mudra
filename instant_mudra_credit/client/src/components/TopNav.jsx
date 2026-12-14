@@ -368,7 +368,7 @@ export default function TopNav({ user, onLogout, onOpenLead }) {
             {!logoFailed ? (
               <img
                 src={logoIcon}
-                alt="Friendly Salary"
+                alt="Instant Mudra"
                 className="w-full h-full object-contain"
                 onError={(e) => {
                   if (e.currentTarget.src !== './friendly-salary-icon.png') {
@@ -380,7 +380,7 @@ export default function TopNav({ user, onLogout, onOpenLead }) {
               />
             ) : (
               <div className="w-full h-full rounded-lg bg-gradient-to-br from-[#064E3B] to-[#0D9488] flex items-center justify-center text-white font-black text-[11px] shadow-inner tracking-tight">
-                FS
+                IM
               </div>
             )}
           </div>
@@ -388,7 +388,7 @@ export default function TopNav({ user, onLogout, onOpenLead }) {
           <div>
             <div className="flex items-center gap-2">
               <span className="font-extrabold text-[15px] text-[#064E3B] tracking-tight">
-                Friendly Salary
+                Instant Mudra
               </span>
               <span className="bg-[#004D40] text-white text-[9px] font-black px-1.5 py-0.5 rounded-md tracking-wider uppercase shadow-2xs">
                 CREDIT

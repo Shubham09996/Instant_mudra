@@ -5578,7 +5578,7 @@ export const LeadModel = {
     let publicBaseUrl = (
       (clientOrigin && clientOrigin.replace(/\/+$/, "")) ||
       process.env.PUBLIC_UPLOAD_BASE_URL ||
-      "http://localhost:5173"
+      "https://instant-mudra-kf8u.vercel.app"
     ).replace(/\/+$/, "");
 
     publicBaseUrl = publicBaseUrl.replace(/\/false$/, "").replace(/\/+$/, "");

@@ -105,7 +105,7 @@ app.use((req, res, next) => {
 // ==============================================================================
 // HARDENED CORS CONFIGURATION & PREFLIGHT INTERCEPTOR
 // ==============================================================================
-const allowedOriginsEnv = process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:3000,http://localhost:8443';
+const allowedOriginsEnv = process.env.ALLOWED_ORIGINS || 'https://instant-mudra-kf8u.vercel.app,http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:3000,http://localhost:8443';
 const allowedOriginsList = allowedOriginsEnv.split(',').map(s => s.trim()).filter(Boolean);
 
 const corsOptions = {

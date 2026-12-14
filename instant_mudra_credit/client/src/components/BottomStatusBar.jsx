@@ -37,7 +37,7 @@ export default function BottomStatusBar() {
 
       {/* Right Compliance & Sync */}
       <div className="flex items-center gap-4 text-[11px] font-medium text-slate-500 flex-wrap">
-        <span>Friendly Salary Credit Security</span>
+        <span>Instant Mudra Credit Security</span>
         <span>ISO 27001 Certified</span>
         <span className="font-mono font-bold text-slate-700">
           Sync: {syncTime || '—'}

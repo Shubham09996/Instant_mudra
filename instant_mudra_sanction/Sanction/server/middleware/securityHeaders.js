@@ -14,6 +14,7 @@ exports.allowedOrigins = [
     process.env.APP_BASE_URL,
     'https://instantmudra.net',
     'https://www.instantmudra.net',
+    'https://instant-mudra-kf8u.vercel.app',
     'http://localhost:3000',
     'http://localhost:5000',
     'http://localhost:5001',

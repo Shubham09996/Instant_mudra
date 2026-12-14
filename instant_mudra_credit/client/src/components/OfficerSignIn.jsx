@@ -46,7 +46,7 @@ export default function OfficerSignIn({ onLoginSuccess }) {
           {!logoFailed ? (
             <img
               src={logoIcon}
-              alt="Friendly Salary Logo"
+              alt="Instant Mudra Logo"
               className="w-full h-full object-contain"
               onError={(e) => {
                 if (e.currentTarget.src !== './friendly-salary-icon.png') {
@@ -58,7 +58,7 @@ export default function OfficerSignIn({ onLoginSuccess }) {
             />
           ) : (
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#064E3B] to-[#0D9488] flex items-center justify-center text-white font-black text-2xl shadow-md tracking-wider">
-              FS
+              IM
             </div>
           )}
         </div>
@@ -107,7 +107,7 @@ export default function OfficerSignIn({ onLoginSuccess }) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="officer@friendlysalary.com"
+                placeholder="credit@instantmudra.net"
                 className="w-full bg-white border border-slate-200 focus:border-[#0D9488] focus:ring-2 focus:ring-teal-100 rounded-xl px-3.5 py-2.5 text-[13.5px] text-slate-800 placeholder-slate-400 outline-none transition-all pr-10"
               />
               <Mail className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />

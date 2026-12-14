@@ -9,6 +9,7 @@ export const allowedOrigins = [
   process.env.PUBLIC_SITE_URL,
   'https://instantmudra.net',
   'https://www.instantmudra.net',
+  'https://instant-mudra-kf8u.vercel.app',
   'http://localhost:3000',
   'http://localhost:5173',
   'http://localhost:5000',

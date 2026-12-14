@@ -75,6 +75,7 @@ app.set('trust proxy', 1);
 // ZERO-CORS ERROR MIDDLEWARE (Preflight OPTIONS & headers)
 // ============================================================================
 const allowedOrigins = [
+  'https://instant-mudra-kf8u.vercel.app',
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:5175',

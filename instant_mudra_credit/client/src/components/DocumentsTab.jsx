@@ -685,12 +685,12 @@ export default function DocumentsTab({
       : '1. [Document 1: e.g., Latest 3 Months Salary Slips (PDF)]\n2. [Document 2: e.g., Last 6 Months Bank Statement with salary credits]\n3. [Document 3: e.g., Company ID Card / Cancelled Cheque]';
 
     return `Subject:
-Required Documents for Your Friendly Salary Loan Application - ${leadRef}
+Required Documents for Your Instant Mudra Loan Application - ${leadRef}
 
 Body:
 Dear ${custName},
 
-Greetings from the Credit Underwriting Team at Friendly Salary.
+Greetings from the Credit Underwriting Team at Instant Mudra.
 
 We are currently assessing your loan application (${leadRef}). To proceed with your credit review and finalize your loan sanction, please upload the following required documents:
 
@@ -708,8 +708,8 @@ If you have any questions or need assistance, feel free to reply directly to thi
 
 Warm regards,
 Credit Underwriting & Risk Operations
-Friendly Salary
-Website: www.friendlysalary.com | Email: support@friendlysalary.com`;
+Instant Mudra
+Website: www.instantmudra.net | Email: support@instantmudra.net`;
   };
 
   const copyEmailTemplate = (link) => {
@@ -722,7 +722,7 @@ Website: www.friendlysalary.com | Email: support@friendlysalary.com`;
 
   const copyWhatsAppMessage = (link) => {
     const custName = applicantName && applicantName !== '—' ? applicantName : 'Customer';
-    const leadRef = leadId && leadId !== '—' ? (String(leadId).startsWith('LEAD-') ? leadId : `LEAD-${leadId}`) : 'Friendly Salary';
+    const leadRef = leadId && leadId !== '—' ? (String(leadId).startsWith('LEAD-') ? leadId : `LEAD-${leadId}`) : 'Instant Mudra';
     const activeLink = link || reqGeneratedLink || '[PASTE_SHARE_LINK_HERE]';
 
     const docs = [...reqSelectedDocs];
@@ -733,11 +733,11 @@ Website: www.friendlysalary.com | Email: support@friendlysalary.com`;
       ? docs.map((d, i) => `${i + 1}. ${d}`).join('\n')
       : '1. Salary Slips (Last 3 Months)\n2. Bank Statement (Last 6 Months)\n3. Company ID Card / Cancelled Cheque';
 
-    const text = `*Friendly Salary - Loan Document Request*
+    const text = `*Instant Mudra - Loan Document Request*
 Application: *${leadRef}*
 Dear *${custName}*,
 
-Greetings from Credit Underwriting Team at Friendly Salary.
+Greetings from Credit Underwriting Team at Instant Mudra.
 To proceed with your loan assessment, please upload the required documents using your personalized secure link:
 
 👉 *Upload Link:* ${activeLink}
@@ -752,7 +752,7 @@ ${docItemsText}
 
 Warm regards,
 Credit Underwriting & Risk Operations
-Friendly Salary | support@friendlysalary.com`;
+Instant Mudra | support@instantmudra.net`;
 
     navigator.clipboard.writeText(text);
     setCopiedWhatsApp(true);

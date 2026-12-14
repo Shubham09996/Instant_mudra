@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 
 const defaultAllowedOrigins = [
+  'https://instant-mudra-kf8u.vercel.app',
   'http://localhost:5173',
   'http://localhost:8443',
   'http://localhost:5000',

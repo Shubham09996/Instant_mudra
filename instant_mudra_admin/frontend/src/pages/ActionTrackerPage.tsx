@@ -1046,7 +1046,7 @@ export function ActionTrackerPage() {
                   </tr>
                 ) : (
                   filteredDocs.map((d, i) => {
-                    const creditPortalBase = (import.meta.env.VITE_CREDIT_PANEL_URL || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/+$/, "");
+                    const creditPortalBase = (import.meta.env.VITE_CREDIT_PANEL_URL || "https://instant-mudra-kf8u.vercel.app").replace(/\/+$/, "");
                     const publicSiteBase = (import.meta.env.VITE_PUBLIC_SITE_URL || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/+$/, "");
                     const uploadUrl = d.token
                       ? `${creditPortalBase}/upload/${d.token}`

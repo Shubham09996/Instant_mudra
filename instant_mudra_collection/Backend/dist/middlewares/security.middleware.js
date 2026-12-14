@@ -3,10 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.clientVerificationMiddleware = exports.csrfDefenseMiddleware = exports.protectStaticDocs = exports.antiCachingMiddleware = exports.blockDirectJson = exports.wafMiddleware = exports.hasValidClientKey = exports.isAllowedReferer = exports.isAllowedOrigin = exports.allowedOrigins = void 0;
 const auth_middleware_1 = require("./auth.middleware");
 exports.allowedOrigins = [
-    'https://friendlysalary.site',
-    'https://collectionmanager.friendlysalary.site',
-    'https://friendlysalary.com',
-    'https://geetpay.in',
+    'https://instant-mudra-kf8u.vercel.app',
+    'https://instantmudra.net',
+    'https://www.instantmudra.net',
     'http://localhost:3000',
     'http://localhost:5173',
     'http://localhost:5000',

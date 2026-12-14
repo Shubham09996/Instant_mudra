@@ -10,6 +10,7 @@ const ENV_ALLOWED = (process.env.ALLOWED_ORIGINS || process.env.CORS_ORIGIN || '
 
 const ALLOWED_ORIGINS = [
   ...ENV_ALLOWED.filter(s => s !== '*'),
+  'https://instant-mudra-kf8u.vercel.app',
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:5175',

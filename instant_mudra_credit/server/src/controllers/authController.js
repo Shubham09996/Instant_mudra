@@ -35,17 +35,17 @@ function maskEmail(email) {
 
 async function dispatchEmailOtp(email, name, otp) {
   try {
-    const subject = `Your Friendly Salary Staff Verification Code: ${otp}`;
+    const subject = `Your Instant Mudra Staff Verification Code: ${otp}`;
     const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 16px; background: #FFFFFF;">
         <div style="text-align: center; margin-bottom: 24px;">
           <div style="display: inline-block; background: #F0FDFA; padding: 12px 20px; border-radius: 12px; border: 1px solid #CCFBF1;">
-            <span style="font-size: 18px; font-weight: 800; color: #0F766E;">Friendly Salary Staff Security</span>
+            <span style="font-size: 18px; font-weight: 800; color: #0F766E;">Instant Mudra Staff Security</span>
           </div>
         </div>
         <h2 style="font-size: 20px; font-weight: 800; color: #0F172A; margin: 0 0 12px 0;">2-Step Staff Authentication</h2>
         <p style="font-size: 14px; color: #475569; line-height: 1.5; margin: 0 0 20px 0;">
-          Hello <strong>${name || "Staff Member"}</strong>, your single-use verification code for logging into the Friendly Salary operations console is:
+          Hello <strong>${name || "Staff Member"}</strong>, your single-use verification code for logging into the Instant Mudra operations console is:
         </p>
         <div style="background: #F8FAFC; border: 2px dashed #0D9488; border-radius: 12px; padding: 18px; text-align: center; margin: 20px 0;">
           <span style="font-family: monospace; font-size: 32px; font-weight: 900; letter-spacing: 10px; color: #0D9488;">${otp}</span>
