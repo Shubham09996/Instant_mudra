@@ -1431,7 +1431,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
 
   const isLeadRejected = isRejectedLeadLocked(loan);
   const normalizedLeadStage = String(loan?.status || loan?.stage || loan?.current_stage || '').trim().toUpperCase().replace(/\s+/g, '_');
-  const isStageLockedPaidApi = isLeadRejected || ['DISBURSED', 'REJECTED', 'CLOSED', 'COMPLETED'].includes(normalizedLeadStage);
+  const isStageLockedPaidApi = isLeadRejected || ['REJECTED', 'CLOSED'].includes(normalizedLeadStage);
   const isExperianUnlocked = useMemo(() => {
     if (isCibilAttemptedFailed) return true;
     if (loan?.cibil_status === 'FAILED' || loan?.transunion_status === 'FAILED' || loan?.cibil_error || loan?.tu_failed) return true;
