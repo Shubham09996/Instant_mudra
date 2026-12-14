@@ -29,8 +29,11 @@ const {
     getCachedLookup,
     setCachedLookup,
     isCallerAdmin,
-    findRecentBureauLogForLead
+    findRecentBureauLogForLead,
+    countBureauLogsForLead
 } = require("../../utils/apiLookupCache");
+
+const MAX_BUREAU_PULLS = 2;
 
 const BUREAU_SUCCESS_TTL_MS = 3650 * 24 * 60 * 60 * 1000;
 const BUREAU_FAIL_COOLDOWN_MS = 3650 * 24 * 60 * 60 * 1000;
@@ -1681,43 +1684,98 @@ const checkCibilTelecaller = async (req, res) => {
         const forceRequested = req.body?.force === true || req.body?.force === 'true' || req.query?.force === 'true';
         const allowForce = isCallerAdmin(req) && forceRequested;
         const cibilCacheKeys = buildBureauCacheKeys('CIBIL', { leadId, customerId, pan });
+        const cibilApiNames = ['TransUnion CIBIL Credit Report', 'TransUnion CIBIL Advance V6', 'TransUnion CIBIL Score Hybrid'];
+        let existingAttempts = 0;
 
-        // 1. Strict DB + api_lookup_cache + recent api_logs check before incurring any vendor cost
+        // 1. Allow up to 2 live TransUnion CIBIL pulls per lead (bypassing 1st-attempt cache so attempt #2 fetches fresh)
         if (!allowForce) {
             try {
-                const memOrDbCached = await getCachedLookup(cibilCacheKeys);
-                if (memOrDbCached) {
-                    const sc = memOrDbCached.isError ? 400 : 200;
-                    return res.status(sc).json({ ...memOrDbCached.data, from_cache: true, locked: true });
-                }
+                const [logCount, memOrDbCached, r, recentLog] = await Promise.all([
+                    countBureauLogsForLead(db, { apiNames: cibilApiNames, leadId, userId: customerId, days: 3650 }),
+                    getCachedLookup(cibilCacheKeys),
+                    findLatestCreditReportRow(db, {
+                        userId: customerId,
+                        leadId,
+                        extraWhere: "(cibil_score IS NOT NULL OR cibil_pdf_url IS NOT NULL OR report_data IS NOT NULL)"
+                    }),
+                    findRecentBureauLogForLead(db, { apiNames: cibilApiNames, leadId, userId: customerId, days: 3650 })
+                ]);
+                const leadHasCibilScore = lead?.cibil_score !== null && lead?.cibil_score !== undefined && String(lead.cibil_score).trim() !== '';
+                const hasSavedOrCachedCibil = Boolean(
+                    r ||
+                    leadHasCibilScore ||
+                    lead?.cibil_pdf_url ||
+                    memOrDbCached ||
+                    recentLog
+                );
+                existingAttempts = Math.max(logCount, hasSavedOrCachedCibil ? 1 : 0);
 
-                const r = await findLatestCreditReportRow(db, {
-                    userId: customerId,
-                    leadId,
-                    extraWhere: "(cibil_score IS NOT NULL OR cibil_pdf_url IS NOT NULL OR report_data IS NOT NULL)"
-                });
-                if (r) {
-                    const rBureau = String(r.bureau || '').toUpperCase();
-                    let rawResp = parseJsonSafe(r.report_data);
-                    if (rawResp && !isTransUnionRawPayload(rawResp)) rawResp = null;
-                    if (!rawResp && lead?.crd_api_response) {
-                        const parsedLeadCrd = parseJsonSafe(lead.crd_api_response);
-                        if (isTransUnionRawPayload(parsedLeadCrd)) rawResp = parsedLeadCrd;
+                if (existingAttempts >= MAX_BUREAU_PULLS) {
+                    if (memOrDbCached) {
+                        const sc = memOrDbCached.isError ? 400 : 200;
+                        return res.status(sc).json({ ...memOrDbCached.data, from_cache: true, locked: true, attemptsUsed: MAX_BUREAU_PULLS, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: 0 });
                     }
-                    const rPdfLower = String(r.cibil_pdf_url || '').toLowerCase();
-                    const hasValidCibilPdf = Boolean(rPdfLower && !rPdfLower.includes('crif') && !rPdfLower.includes('experian'));
-                    const isPollutedCrifRow = (rBureau.includes('CRIF') || rBureau.includes('EXPERIAN')) && !hasValidCibilPdf && !rawResp;
-                    const hasScore = !isPollutedCrifRow && r.cibil_score !== null && r.cibil_score !== undefined && String(r.cibil_score).trim() !== '' && !(r.crif_score && Number(r.cibil_score) === Number(r.crif_score) && !hasValidCibilPdf && !rawResp);
-                    if (hasScore || hasValidCibilPdf || rawResp) {
-                        const score = hasScore ? Number(r.cibil_score) : -1;
-                        const reportUrl = (hasValidCibilPdf ? r.cibil_pdf_url : null) || `/api/telecaller/lead/${leadId || customerId}/transunion-pdf`;
+
+                    if (r) {
+                        const rBureau = String(r.bureau || '').toUpperCase();
+                        let rawResp = parseJsonSafe(r.report_data);
+                        if (rawResp && !isTransUnionRawPayload(rawResp)) rawResp = null;
+                        if (!rawResp && lead?.crd_api_response) {
+                            const parsedLeadCrd = parseJsonSafe(lead.crd_api_response);
+                            if (isTransUnionRawPayload(parsedLeadCrd)) rawResp = parsedLeadCrd;
+                        }
+                        const rPdfLower = String(r.cibil_pdf_url || '').toLowerCase();
+                        const hasValidCibilPdf = Boolean(rPdfLower && !rPdfLower.includes('crif') && !rPdfLower.includes('experian'));
+                        const isPollutedCrifRow = (rBureau.includes('CRIF') || rBureau.includes('EXPERIAN')) && !hasValidCibilPdf && !rawResp;
+                        const hasScore = !isPollutedCrifRow && r.cibil_score !== null && r.cibil_score !== undefined && String(r.cibil_score).trim() !== '' && !(r.crif_score && Number(r.cibil_score) === Number(r.crif_score) && !hasValidCibilPdf && !rawResp);
+                        if (hasScore || hasValidCibilPdf || rawResp) {
+                            const score = hasScore ? Number(r.cibil_score) : -1;
+                            const reportUrl = (hasValidCibilPdf ? r.cibil_pdf_url : null) || `/api/telecaller/lead/${leadId || customerId}/transunion-pdf`;
+                            const body = {
+                                status: 'success',
+                                from_cache: true,
+                                locked: true,
+                                attemptsUsed: MAX_BUREAU_PULLS,
+                                maxAttempts: MAX_BUREAU_PULLS,
+                                remainingAttempts: 0,
+                                message: score > 0
+                                    ? `TransUnion CIBIL report retrieved from record (Score: ${score})`
+                                    : 'TransUnion CIBIL report retrieved from record (No active score / NTC)',
+                                data: {
+                                    cibilScore: score,
+                                    score: score,
+                                    cibil_score: score,
+                                    cibil_pdf_url: reportUrl,
+                                    reportUrl: reportUrl,
+                                    pdfUrl: reportUrl,
+                                    webUrl: reportUrl,
+                                    totalAccounts: r.total_accounts,
+                                    activeAccounts: r.active_accounts,
+                                    closedAccounts: r.closed_accounts,
+                                    rawResponse: rawResp
+                                }
+                            };
+                            await setCachedLookup(cibilCacheKeys, 'CIBIL', body, BUREAU_SUCCESS_TTL_MS, false);
+                            console.log(`[checkCibilTelecaller] Serving cached TransUnion CIBIL for Customer ${customerId} / Lead ${leadId} (Score: ${score}, 2/2 limit)`);
+                            return res.status(200).json(body);
+                        }
+                    }
+
+                    if (leadHasCibilScore || lead?.cibil_pdf_url) {
+                        const score = leadHasCibilScore ? Number(lead.cibil_score) : -1;
+                        const reportUrl = lead.cibil_pdf_url || `/api/telecaller/lead/${leadId || customerId}/transunion-pdf`;
+                        const parsed = parseJsonSafe(lead.crd_api_response);
+                        const leadRawResp = isTransUnionRawPayload(parsed) ? parsed : null;
                         const body = {
                             status: 'success',
                             from_cache: true,
                             locked: true,
+                            attemptsUsed: MAX_BUREAU_PULLS,
+                            maxAttempts: MAX_BUREAU_PULLS,
+                            remainingAttempts: 0,
                             message: score > 0
-                                ? `TransUnion CIBIL report retrieved from record (Score: ${score})`
-                                : 'TransUnion CIBIL report retrieved from record (No active score / NTC)',
+                                ? `TransUnion CIBIL report retrieved from lead record (Score: ${score})`
+                                : 'TransUnion CIBIL report retrieved from lead record (No active score / NTC)',
                             data: {
                                 cibilScore: score,
                                 score: score,
@@ -1726,93 +1784,58 @@ const checkCibilTelecaller = async (req, res) => {
                                 reportUrl: reportUrl,
                                 pdfUrl: reportUrl,
                                 webUrl: reportUrl,
-                                totalAccounts: r.total_accounts,
-                                activeAccounts: r.active_accounts,
-                                closedAccounts: r.closed_accounts,
-                                rawResponse: rawResp
+                                rawResponse: leadRawResp
                             }
                         };
                         await setCachedLookup(cibilCacheKeys, 'CIBIL', body, BUREAU_SUCCESS_TTL_MS, false);
-                        console.log(`[checkCibilTelecaller] Serving cached TransUnion CIBIL for Customer ${customerId} / Lead ${leadId} (Score: ${score})`);
+                        console.log(`[checkCibilTelecaller] Serving cached lead CIBIL score for Customer ${customerId} / Lead ${leadId} (Score: ${score}, 2/2 limit)`);
                         return res.status(200).json(body);
                     }
-                }
-                const leadHasCibilScore = lead?.cibil_score !== null && lead?.cibil_score !== undefined && String(lead.cibil_score).trim() !== '';
-                if (leadHasCibilScore || lead?.cibil_pdf_url) {
-                    const score = leadHasCibilScore ? Number(lead.cibil_score) : -1;
-                    const reportUrl = lead.cibil_pdf_url || `/api/telecaller/lead/${leadId || customerId}/transunion-pdf`;
-                    const parsed = parseJsonSafe(lead.crd_api_response);
-                    const leadRawResp = isTransUnionRawPayload(parsed) ? parsed : null;
-                    const body = {
-                        status: 'success',
-                        from_cache: true,
-                        locked: true,
-                        message: score > 0
-                            ? `TransUnion CIBIL report retrieved from lead record (Score: ${score})`
-                            : 'TransUnion CIBIL report retrieved from lead record (No active score / NTC)',
-                        data: {
-                            cibilScore: score,
-                            score: score,
-                            cibil_score: score,
-                            cibil_pdf_url: reportUrl,
-                            reportUrl: reportUrl,
-                            pdfUrl: reportUrl,
-                            webUrl: reportUrl,
-                            rawResponse: leadRawResp
-                        }
-                    };
-                    await setCachedLookup(cibilCacheKeys, 'CIBIL', body, BUREAU_SUCCESS_TTL_MS, false);
-                    console.log(`[checkCibilTelecaller] Serving cached lead CIBIL score for Customer ${customerId} / Lead ${leadId} (Score: ${score})`);
-                    return res.status(200).json(body);
-                }
 
-                // Indexed check on api_logs to block recent duplicate attempts/failures
-                const recentLog = await findRecentBureauLogForLead(db, {
-                    apiNames: ['TransUnion CIBIL Credit Report', 'TransUnion CIBIL Advance V6', 'TransUnion CIBIL Score Hybrid'],
-                    leadId,
-                    userId: customerId,
-                    days: 3650
-                });
-                if (recentLog) {
-                    const parsedResp = parseJsonSafe(recentLog.response_payload);
-                    const isFail =
-                        recentLog.status === 'FAILED' ||
-                        Number(parsedResp?.result_code) === 102 ||
-                        parsedResp?.error === true ||
-                        parsedResp?.status === false ||
-                        parsedResp?.status?.type === 'failed' ||
-                        Number(parsedResp?.status?.code) >= 400;
-                    if (isFail) {
-                        const errDetail = parsedResp?.status?.message || parsedResp?.message || parsedResp?.status_message || 'Previous TransUnion inquiry failed';
-                        const failBody = {
-                            status: 'error',
-                            locked: true,
-                            from_cache: true,
-                            message: `TransUnion CIBIL was already attempted and returned: ${errDetail}. Locked after 1 attempt to prevent duplicate vendor charges.`
-                        };
-                        await setCachedLookup(cibilCacheKeys, 'CIBIL', failBody, BUREAU_FAIL_COOLDOWN_MS, true);
-                        return res.status(400).json(failBody);
+                    if (recentLog) {
+                        const parsedResp = parseJsonSafe(recentLog.response_payload);
+                        const isFail =
+                            recentLog.status === 'FAILED' ||
+                            Number(parsedResp?.result_code) === 102 ||
+                            parsedResp?.error === true ||
+                            parsedResp?.status === false ||
+                            parsedResp?.status?.type === 'failed' ||
+                            Number(parsedResp?.status?.code) >= 400;
+                        if (isFail) {
+                            const errDetail = parsedResp?.status?.message || parsedResp?.message || parsedResp?.status_message || 'Previous TransUnion inquiry failed';
+                            const failBody = {
+                                status: 'error',
+                                locked: true,
+                                from_cache: true,
+                                attemptsUsed: MAX_BUREAU_PULLS,
+                                maxAttempts: MAX_BUREAU_PULLS,
+                                remainingAttempts: 0,
+                                message: `TransUnion CIBIL was already attempted 2 times and returned: ${errDetail}. Locked after 2 attempts to prevent duplicate vendor charges.`
+                            };
+                            await setCachedLookup(cibilCacheKeys, 'CIBIL', failBody, BUREAU_FAIL_COOLDOWN_MS, true);
+                            return res.status(400).json(failBody);
+                        }
                     }
+
+                    return res.status(400).json({
+                        status: 'error',
+                        locked: true,
+                        attemptsUsed: existingAttempts,
+                        maxAttempts: MAX_BUREAU_PULLS,
+                        remainingAttempts: 0,
+                        message: `TransUnion CIBIL limit reached (${MAX_BUREAU_PULLS}/${MAX_BUREAU_PULLS} attempts used for this lead).`
+                    });
                 }
             } catch (dbErr) {
                 console.warn('[checkCibilTelecaller] Cache lookup notice:', dbErr.message);
             }
         }
 
-        // 2. Stage & Cross-Bureau Guards before any live vendor API charge
+        // 2. Stage Guard before live vendor API charge (CRIF & TransUnion CIBIL are unlocked independently)
         if (!allowForce) {
             const stageGuardErr = checkTelecallerPaidGuard(req, lead, { skipOwnerCheck: true });
             if (stageGuardErr) {
                 return res.status(stageGuardErr.statusCode).json(stageGuardErr.body);
-            }
-            const existingCrifScore = await hasExistingPositiveCrifScore(db, { lead, leadId, customerId });
-            if (existingCrifScore) {
-                return res.status(400).json({
-                    status: 'error',
-                    locked: true,
-                    code: 'CRIF_ALREADY_AVAILABLE',
-                    message: `CRIF High Mark score (${existingCrifScore}) is already available for this lead. TransUnion CIBIL is locked to prevent dual-bureau charges (unlocks only if CRIF fails or returns no active score).`
-                });
             }
         }
 
@@ -1825,9 +1848,9 @@ const checkCibilTelecaller = async (req, res) => {
         }
 
         const cibilExecutePromise = (async () => {
-            console.log(`[checkCibilTelecaller] Initiating Live TransUnion CIBIL check for Lead ${leadId}, PAN: ${pan}, Mobile: ${mobile}`);
+            console.log(`[checkCibilTelecaller] Initiating Live TransUnion CIBIL check #${existingAttempts + 1}/${MAX_BUREAU_PULLS} for Lead ${leadId}, PAN: ${pan}, Mobile: ${mobile}`);
             const bifrost = require('../../utils/bifrost');
-            const apiResponse = await bifrost.fetchCibilReport(pan, mobile, name, undefined, dob, gender, req, { userId: customerId || 0, leadId: leadId, req, telecaller: true });
+            const apiResponse = await bifrost.fetchCibilReport(pan, mobile, name, undefined, dob, gender, req, { userId: customerId || 0, leadId: leadId, req, telecaller: true, force: true });
 
             console.log('[checkCibilTelecaller] TransUnion CIBIL response received');
 
@@ -1917,14 +1940,24 @@ const checkCibilTelecaller = async (req, res) => {
         activeBureauRequests.set(cibilLockKey, cibilExecutePromise);
         try {
             const finalResult = await cibilExecutePromise;
+            const postLogCount = await countBureauLogsForLead(db, { apiNames: cibilApiNames, leadId, userId: customerId, days: 3650 });
+            const attemptsUsed = Math.min(MAX_BUREAU_PULLS, Math.max(existingAttempts + 1, postLogCount));
+            const attemptMeta = {
+                attemptsUsed,
+                maxAttempts: MAX_BUREAU_PULLS,
+                remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - attemptsUsed),
+                locked: attemptsUsed >= MAX_BUREAU_PULLS
+            };
+            const enrichedBody = { ...(finalResult?.body || finalResult), ...attemptMeta };
+
             if (finalResult?.statusCode === 200) {
-                await setCachedLookup(cibilCacheKeys, 'CIBIL', finalResult.body, BUREAU_SUCCESS_TTL_MS, false);
+                await setCachedLookup(cibilCacheKeys, 'CIBIL', enrichedBody, BUREAU_SUCCESS_TTL_MS, false);
             } else if (finalResult?.statusCode === 202) {
-                await setCachedLookup(cibilCacheKeys, 'CIBIL', { ...finalResult.body, locked: true, from_cache: true }, 30 * 60 * 1000, false);
+                await setCachedLookup(cibilCacheKeys, 'CIBIL', { ...enrichedBody, from_cache: true }, 30 * 60 * 1000, false);
             } else if (finalResult?.statusCode && finalResult.statusCode >= 400) {
-                await setCachedLookup(cibilCacheKeys, 'CIBIL', finalResult.body, BUREAU_FAIL_COOLDOWN_MS, true);
+                await setCachedLookup(cibilCacheKeys, 'CIBIL', enrichedBody, BUREAU_FAIL_COOLDOWN_MS, true);
             }
-            return res.status(finalResult.statusCode || 200).json(finalResult.body || finalResult);
+            return res.status(finalResult.statusCode || 200).json(enrichedBody);
         } finally {
             activeBureauRequests.delete(cibilLockKey);
         }
@@ -2038,34 +2071,87 @@ const checkCrifCibilTelecaller = async (req, res) => {
         const forceRequested = req.body?.force === true || req.body?.force === 'true' || req.query?.force === 'true';
         const allowForce = isCallerAdmin(req) && forceRequested;
         const crifCacheKeys = buildBureauCacheKeys('CRIF', { leadId, customerId, pan });
+        const crifApiNames = ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'];
+        let existingAttempts = 0;
 
-        // 1. Strict DB + api_lookup_cache + recent api_logs check before incurring any vendor cost
+        // 1. Allow up to 2 live CRIF pulls per lead (bypassing 1st-attempt cache so attempt #2 fetches fresh)
         if (!allowForce) {
             try {
-                const memOrDbCached = await getCachedLookup(crifCacheKeys);
-                if (memOrDbCached) {
-                    const sc = memOrDbCached.isError ? 400 : 200;
-                    return res.status(sc).json({ ...memOrDbCached.data, from_cache: true, locked: true });
-                }
+                const [logCount, memOrDbCached, r, recentLog] = await Promise.all([
+                    countBureauLogsForLead(db, { apiNames: crifApiNames, leadId, userId: customerId, days: 3650 }),
+                    getCachedLookup(crifCacheKeys),
+                    findLatestCreditReportRow(db, {
+                        userId: customerId,
+                        leadId,
+                        extraWhere: "(crif_score IS NOT NULL OR crif_pdf_url IS NOT NULL OR crif_data IS NOT NULL)"
+                    }),
+                    findRecentBureauLogForLead(db, { apiNames: crifApiNames, leadId, userId: customerId, days: 3650 })
+                ]);
+                const leadHasCrifScore = lead?.crif_score !== null && lead?.crif_score !== undefined && String(lead.crif_score).trim() !== '';
+                const hasSavedOrCachedCrif = Boolean(
+                    r ||
+                    leadHasCrifScore ||
+                    lead?.crif_pdf_url ||
+                    lead?.crif_data ||
+                    memOrDbCached ||
+                    recentLog
+                );
+                existingAttempts = Math.max(logCount, hasSavedOrCachedCrif ? 1 : 0);
 
-                const r = await findLatestCreditReportRow(db, {
-                    userId: customerId,
-                    leadId,
-                    extraWhere: "(crif_score IS NOT NULL OR crif_pdf_url IS NOT NULL OR crif_data IS NOT NULL)"
-                });
-                if (r) {
-                    const rawResp = parseJsonSafe(r.crif_data);
-                    const hasScore = r.crif_score !== null && r.crif_score !== undefined && String(r.crif_score).trim() !== '';
-                    if (hasScore || r.crif_pdf_url || rawResp) {
-                        const score = hasScore ? Number(r.crif_score) : -1;
-                        const reportUrl = r.crif_pdf_url || `/api/telecaller/lead/${leadId || customerId}/crif-pdf`;
+                if (existingAttempts >= MAX_BUREAU_PULLS) {
+                    if (memOrDbCached) {
+                        const sc = memOrDbCached.isError ? 400 : 200;
+                        return res.status(sc).json({ ...memOrDbCached.data, from_cache: true, locked: true, attemptsUsed: MAX_BUREAU_PULLS, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: 0 });
+                    }
+
+                    if (r) {
+                        const rawResp = parseJsonSafe(r.crif_data);
+                        const hasScore = r.crif_score !== null && r.crif_score !== undefined && String(r.crif_score).trim() !== '';
+                        if (hasScore || r.crif_pdf_url || rawResp) {
+                            const score = hasScore ? Number(r.crif_score) : -1;
+                            const reportUrl = r.crif_pdf_url || `/api/telecaller/lead/${leadId || customerId}/crif-pdf`;
+                            const body = {
+                                status: 'success',
+                                from_cache: true,
+                                locked: true,
+                                attemptsUsed: MAX_BUREAU_PULLS,
+                                maxAttempts: MAX_BUREAU_PULLS,
+                                remainingAttempts: 0,
+                                message: score > 0
+                                    ? `CRIF High Mark report retrieved from record (Score: ${score})`
+                                    : 'CRIF High Mark report retrieved from record (No active score / NTC)',
+                                data: {
+                                    crifScore: score,
+                                    score: score,
+                                    crif_score: score,
+                                    crif_pdf_url: reportUrl,
+                                    reportUrl: reportUrl,
+                                    pdfUrl: reportUrl,
+                                    webUrl: reportUrl,
+                                    totalAccounts: r.crif_total_accounts || r.total_accounts,
+                                    rawResponse: rawResp
+                                }
+                            };
+                            await setCachedLookup(crifCacheKeys, 'CRIF', body, BUREAU_SUCCESS_TTL_MS, false);
+                            console.log(`[checkCrifCibilTelecaller] Serving cached CRIF for Customer ${customerId} / Lead ${leadId} (Score: ${score}, 2/2 limit)`);
+                            return res.status(200).json(body);
+                        }
+                    }
+
+                    if (leadHasCrifScore || lead?.crif_pdf_url || lead?.crif_data) {
+                        const score = leadHasCrifScore ? Number(lead.crif_score) : -1;
+                        const reportUrl = lead.crif_pdf_url || `/api/telecaller/lead/${leadId || customerId}/crif-pdf`;
+                        const leadRawResp = parseJsonSafe(lead.crif_data);
                         const body = {
                             status: 'success',
                             from_cache: true,
                             locked: true,
+                            attemptsUsed: MAX_BUREAU_PULLS,
+                            maxAttempts: MAX_BUREAU_PULLS,
+                            remainingAttempts: 0,
                             message: score > 0
-                                ? `CRIF High Mark report retrieved from record (Score: ${score})`
-                                : 'CRIF High Mark report retrieved from record (No active score / NTC)',
+                                ? `CRIF High Mark report retrieved from lead record (Score: ${score})`
+                                : 'CRIF High Mark report retrieved from lead record (No active score / NTC)',
                             data: {
                                 crifScore: score,
                                 score: score,
@@ -2074,71 +2160,48 @@ const checkCrifCibilTelecaller = async (req, res) => {
                                 reportUrl: reportUrl,
                                 pdfUrl: reportUrl,
                                 webUrl: reportUrl,
-                                totalAccounts: r.crif_total_accounts || r.total_accounts,
-                                rawResponse: rawResp
+                                totalAccounts: lead.crif_total_accounts || 0,
+                                rawResponse: leadRawResp
                             }
                         };
                         await setCachedLookup(crifCacheKeys, 'CRIF', body, BUREAU_SUCCESS_TTL_MS, false);
-                        console.log(`[checkCrifCibilTelecaller] Serving cached CRIF for Customer ${customerId} / Lead ${leadId} (Score: ${score})`);
+                        console.log(`[checkCrifCibilTelecaller] Serving cached lead CRIF score for Customer ${customerId} / Lead ${leadId} (Score: ${score}, 2/2 limit)`);
                         return res.status(200).json(body);
                     }
-                }
-                const leadHasCrifScore = lead?.crif_score !== null && lead?.crif_score !== undefined && String(lead.crif_score).trim() !== '';
-                if (leadHasCrifScore || lead?.crif_pdf_url || lead?.crif_data) {
-                    const score = leadHasCrifScore ? Number(lead.crif_score) : -1;
-                    const reportUrl = lead.crif_pdf_url || `/api/telecaller/lead/${leadId || customerId}/crif-pdf`;
-                    const leadRawResp = parseJsonSafe(lead.crif_data);
-                    const body = {
-                        status: 'success',
-                        from_cache: true,
-                        locked: true,
-                        message: score > 0
-                            ? `CRIF High Mark report retrieved from lead record (Score: ${score})`
-                            : 'CRIF High Mark report retrieved from lead record (No active score / NTC)',
-                        data: {
-                            crifScore: score,
-                            score: score,
-                            crif_score: score,
-                            crif_pdf_url: reportUrl,
-                            reportUrl: reportUrl,
-                            pdfUrl: reportUrl,
-                            webUrl: reportUrl,
-                            totalAccounts: lead.crif_total_accounts || 0,
-                            rawResponse: leadRawResp
-                        }
-                    };
-                    await setCachedLookup(crifCacheKeys, 'CRIF', body, BUREAU_SUCCESS_TTL_MS, false);
-                    console.log(`[checkCrifCibilTelecaller] Serving cached lead CRIF score for Customer ${customerId} / Lead ${leadId} (Score: ${score})`);
-                    return res.status(200).json(body);
-                }
 
-                // Indexed check on api_logs to block repeated live charges when upstream already failed or returned non-score report
-                const recentLog = await findRecentBureauLogForLead(db, {
-                    apiNames: ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'],
-                    leadId,
-                    userId: customerId,
-                    days: 3650
-                });
-                if (recentLog) {
-                    const parsedResp = parseJsonSafe(recentLog.response_payload);
-                    const isExplicitFail =
-                        recentLog.status === 'FAILED' ||
-                        parsedResp?.status === false ||
-                        parsedResp?.status === 'error' ||
-                        Number(parsedResp?.result_code) === 102 ||
-                        parsedResp?.status?.type === 'failed' ||
-                        Number(parsedResp?.status?.code) >= 400;
-                    if (isExplicitFail) {
-                        const errDetail = parsedResp?.message || parsedResp?.status?.message || 'Previous CRIF inquiry could not be completed';
-                        const failBody = {
-                            status: 'error',
-                            locked: true,
-                            from_cache: true,
-                            message: `CRIF Bureau Error: ${errDetail}. Locked after 1 attempt — telecaller may fetch TransUnion CIBIL manually.`
-                        };
-                        await setCachedLookup(crifCacheKeys, 'CRIF', failBody, BUREAU_FAIL_COOLDOWN_MS, true);
-                        return res.status(400).json(failBody);
+                    if (recentLog) {
+                        const parsedResp = parseJsonSafe(recentLog.response_payload);
+                        const isExplicitFail =
+                            recentLog.status === 'FAILED' ||
+                            parsedResp?.status === false ||
+                            parsedResp?.status === 'error' ||
+                            Number(parsedResp?.result_code) === 102 ||
+                            parsedResp?.status?.type === 'failed' ||
+                            Number(parsedResp?.status?.code) >= 400;
+                        if (isExplicitFail) {
+                            const errDetail = parsedResp?.message || parsedResp?.status?.message || 'Previous CRIF inquiry could not be completed';
+                            const failBody = {
+                                status: 'error',
+                                locked: true,
+                                from_cache: true,
+                                attemptsUsed: MAX_BUREAU_PULLS,
+                                maxAttempts: MAX_BUREAU_PULLS,
+                                remainingAttempts: 0,
+                                message: `CRIF Bureau Error: ${errDetail}. Locked after 2 attempts for this lead.`
+                            };
+                            await setCachedLookup(crifCacheKeys, 'CRIF', failBody, BUREAU_FAIL_COOLDOWN_MS, true);
+                            return res.status(400).json(failBody);
+                        }
                     }
+
+                    return res.status(400).json({
+                        status: 'error',
+                        locked: true,
+                        attemptsUsed: existingAttempts,
+                        maxAttempts: MAX_BUREAU_PULLS,
+                        remainingAttempts: 0,
+                        message: `CRIF High Mark limit reached (${MAX_BUREAU_PULLS}/${MAX_BUREAU_PULLS} attempts used for this lead).`
+                    });
                 }
             } catch (dbErr) {
                 console.warn('[checkCrifCibilTelecaller] Cache lookup notice:', dbErr.message);
@@ -2161,9 +2224,9 @@ const checkCrifCibilTelecaller = async (req, res) => {
         }
 
         const crifExecutePromise = (async () => {
-            console.log(`[checkCrifCibilTelecaller] Initiating Live CRIF V3 check for Lead ${leadId}, Mobile: ${mobile}`);
+            console.log(`[checkCrifCibilTelecaller] Initiating Live CRIF V3 check #${existingAttempts + 1}/${MAX_BUREAU_PULLS} for Lead ${leadId}, Mobile: ${mobile}`);
             const bifrost = require('../../utils/bifrost');
-            const apiResponse = await bifrost.fetchCrifReport({ name, mobile, firstName, middleName, lastName, pan, dob, gender, userId: customerId || 0, leadId: leadId, req }, req);
+            const apiResponse = await bifrost.fetchCrifReport({ name, mobile, firstName, middleName, lastName, pan, dob, gender, userId: customerId || 0, leadId: leadId, req, force: true }, req);
 
             console.log('[checkCrifCibilTelecaller] CRIF response received');
 
@@ -2244,12 +2307,22 @@ const checkCrifCibilTelecaller = async (req, res) => {
         activeBureauRequests.set(crifLockKey, crifExecutePromise);
         try {
             const finalResult = await crifExecutePromise;
+            const postLogCount = await countBureauLogsForLead(db, { apiNames: crifApiNames, leadId, userId: customerId, days: 3650 });
+            const attemptsUsed = Math.min(MAX_BUREAU_PULLS, Math.max(existingAttempts + 1, postLogCount));
+            const attemptMeta = {
+                attemptsUsed,
+                maxAttempts: MAX_BUREAU_PULLS,
+                remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - attemptsUsed),
+                locked: attemptsUsed >= MAX_BUREAU_PULLS
+            };
+            const enrichedBody = { ...(finalResult?.body || finalResult), ...attemptMeta };
+
             if (finalResult?.statusCode === 200) {
-                await setCachedLookup(crifCacheKeys, 'CRIF', finalResult.body, BUREAU_SUCCESS_TTL_MS, false);
+                await setCachedLookup(crifCacheKeys, 'CRIF', enrichedBody, BUREAU_SUCCESS_TTL_MS, false);
             } else if (finalResult?.statusCode && finalResult.statusCode >= 400) {
-                await setCachedLookup(crifCacheKeys, 'CRIF', finalResult.body, BUREAU_FAIL_COOLDOWN_MS, true);
+                await setCachedLookup(crifCacheKeys, 'CRIF', enrichedBody, BUREAU_FAIL_COOLDOWN_MS, true);
             }
-            return res.status(finalResult.statusCode || 200).json(finalResult.body || finalResult);
+            return res.status(finalResult.statusCode || 200).json(enrichedBody);
         } finally {
             activeBureauRequests.delete(crifLockKey);
         }

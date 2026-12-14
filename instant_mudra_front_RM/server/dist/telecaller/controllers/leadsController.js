@@ -8,45 +8,61 @@ const TelecallerLeadModel_1 = require("../models/TelecallerLeadModel");
 const DocumentModel_1 = require("../../user/models/DocumentModel");
 const ApplicationModel_1 = require("../../user/models/ApplicationModel");
 const LoanRepaymentModel_1 = require("../../user/models/LoanRepaymentModel");
-const { toPositiveInt, extractNumericLeadId, isCreditReportRowValidForLead, findLatestCreditReportRow, isTransUnionRawPayload, extractTransUnionScoreFromPayload } = require("../../utils/creditReportHelper");
-const { getCachedLookup, setCachedLookup, findRecentBureauLogForLead } = require("../../utils/apiLookupCache");
+const {
+    toPositiveInt,
+    extractNumericLeadId,
+    isCreditReportRowValidForLead,
+    findLatestCreditReportRow,
+    isTransUnionRawPayload,
+    extractTransUnionScoreFromPayload
+} = require("../../utils/creditReportHelper");
+const {
+    getCachedLookup,
+    setCachedLookup,
+    findRecentBureauLogForLead,
+    countBureauLogsForLead
+} = require("../../utils/apiLookupCache");
 const { isLeadRejectedRecord } = require("../rejectedLeadLock");
+
 const AUTO_CRIF_SUCCESS_TTL_MS = 3650 * 24 * 60 * 60 * 1000;
 const AUTO_CRIF_FAIL_TTL_MS = 3650 * 24 * 60 * 60 * 1000;
+
 const autoCrifAttemptedLeads = new Set();
+
 function cleanStrictUidaiSelfie(val) {
-    if (!val || typeof val !== 'string')
-        return null;
+    if (!val || typeof val !== 'string') return null;
     const trimmed = val.trim();
-    if (!trimmed)
-        return null;
-    if (trimmed.startsWith('data:image/'))
-        return trimmed;
+    if (!trimmed) return null;
+    if (trimmed.startsWith('data:image/')) return trimmed;
     const lower = trimmed.toLowerCase();
-    if (lower.includes('front') ||
+    if (
+        lower.includes('front') ||
         lower.includes('back') ||
         lower.includes('aadhaar_card') ||
         lower.includes('aadhar_card') ||
         lower.includes('card') ||
         lower.endsWith('.pdf') ||
-        lower.includes('.pdf?')) {
+        lower.includes('.pdf?')
+    ) {
         return null;
     }
     return trimmed;
 }
+
 function isCrifSuccessPayload(apiResponse) {
-    if (!apiResponse || typeof apiResponse !== 'object')
-        return false;
-    const isExplicitFailure = (apiResponse?.status === false ||
+    if (!apiResponse || typeof apiResponse !== 'object') return false;
+    const isExplicitFailure = (
+        apiResponse?.status === false ||
         apiResponse?.status === 'error' ||
         Number(apiResponse?.result_code) === 102 ||
         apiResponse?.response?.status?.type === 'failed' ||
         apiResponse?.status?.type === 'failed' ||
         Number(apiResponse?.response?.status?.code) >= 400 ||
-        Number(apiResponse?.status?.code) >= 400);
-    if (isExplicitFailure)
-        return false;
-    const hasPayloadData = Boolean(apiResponse?.data?.result ||
+        Number(apiResponse?.status?.code) >= 400
+    );
+    if (isExplicitFailure) return false;
+    const hasPayloadData = Boolean(
+        apiResponse?.data?.result ||
         apiResponse?.response?.data?.result_json ||
         apiResponse?.response?.data?.result ||
         apiResponse?.result_json ||
@@ -58,16 +74,20 @@ function isCrifSuccessPayload(apiResponse) {
         apiResponse?.data?.score ||
         apiResponse?.data?.credit_score ||
         apiResponse?.score ||
-        apiResponse?.credit_score);
-    return Boolean(apiResponse?.status === 'success' ||
+        apiResponse?.credit_score
+    );
+    return Boolean(
+        apiResponse?.status === 'success' ||
         apiResponse?.status === 1 ||
         apiResponse?.status === '1' ||
         apiResponse?.status === true ||
         apiResponse?.statusCode === 200 ||
         apiResponse?.status_code === 200 ||
         Number(apiResponse?.result_code) === 101 ||
-        hasPayloadData);
+        hasPayloadData
+    );
 }
+
 function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
     try {
         if (isLeadRejectedRecord(lead) || isLeadRejectedRecord(formatted)) {
@@ -76,23 +96,25 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
         const resolvedLeadId = extractNumericLeadId(lead?.id || lead?.lead_id || formatted?.id);
         const resolvedLeadNumber = lead?.lead_number || formatted?.lead_number || (resolvedLeadId ? `LEAD-${resolvedLeadId}` : null);
         const customerId = toPositiveInt(lead?.customer_id || lead?.user_id || formatted?.actual_user_id);
-        if (!resolvedLeadId && !customerId)
-            return false;
+        if (!resolvedLeadId && !customerId) return false;
+
         // 1. Skip if CRIF already exists on lead / credit_report_details / customer_documents (including -1 NTC)
         const hasScoreVal = formatted?.crif_score !== null && formatted?.crif_score !== undefined && String(formatted.crif_score).trim() !== '';
-        const hasExistingCrif = Boolean(hasScoreVal ||
+        const hasExistingCrif = Boolean(
+            hasScoreVal ||
             formatted?.crif_pdf_url ||
             (formatted?.crif_data && typeof formatted.crif_data === 'object' && formatted.crif_data.status !== false && !formatted.crif_data.error) ||
             (Array.isArray(docs) && docs.some(d => {
                 const dt = String(d.doc_type || d.type || d.document_type || d.name || d.file_name || d.fileName || '').toLowerCase();
                 return dt.includes('crif');
-            })));
-        if (hasExistingCrif)
-            return false;
+            }))
+        );
+        if (hasExistingCrif) return false;
+
         // 2. Skip if already attempted / in-flight for this lead in current process
         const lockKey = `LEAD:${resolvedLeadId || customerId}`;
-        if (autoCrifAttemptedLeads.has(lockKey))
-            return false;
+        if (autoCrifAttemptedLeads.has(lockKey)) return false;
+
         // 3. Validate PAN & Mobile before initiating background fetch
         const cleanPan = String(formatted?.pan_number || formatted?.pan || lead?.pan_number || lead?.pan || '').trim().toUpperCase();
         const cleanMobile = String(formatted?.mobile || formatted?.phone || lead?.mobile || lead?.phone || '').replace(/\D/g, '').slice(-10);
@@ -100,8 +122,10 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
         if (!cleanMobile || cleanMobile.length !== 10 || !panRegex.test(cleanPan)) {
             return false;
         }
+
         // Mark synchronously before async execution so concurrent/repeat opens never re-trigger
         autoCrifAttemptedLeads.add(lockKey);
+
         const reqSnapshot = {
             headers: req?.headers || {},
             ip: req?.ip,
@@ -109,6 +133,7 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
             user: req?.user || null,
             body: { name: formatted?.name || lead?.name || '' }
         };
+
         (async () => {
             try {
                 const db = require('../../config/db').default;
@@ -117,10 +142,11 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
                     customerId ? `CRIF:USER:${customerId}` : null,
                     cleanPan ? `CRIF:PAN:${cleanPan}` : null
                 ].filter(Boolean);
+
                 // 0. Check persistent api_lookup_cache first (never retry CRIF if already succeeded or failed; never auto-fallback to TransUnion)
                 const existingCache = await getCachedLookup(crifCacheKeys);
-                if (existingCache)
-                    return;
+                if (existingCache) return;
+
                 // Persistent DB check: never re-fetch if credit_report_details or api_logs already has CRIF for this lead
                 try {
                     const existingCrd = await findLatestCreditReportRow(db, {
@@ -128,10 +154,9 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
                         leadId: resolvedLeadId,
                         extraWhere: `(crif_score IS NOT NULL OR (crif_pdf_url IS NOT NULL AND crif_pdf_url != '') OR (crif_data IS NOT NULL AND crif_data != ''))`
                     });
-                    if (existingCrd)
-                        return;
-                }
-                catch (_) { }
+                    if (existingCrd) return;
+                } catch (_) {}
+
                 try {
                     const recentCrifLog = await findRecentBureauLogForLead(db, {
                         apiNames: ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'],
@@ -143,17 +168,20 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
                         console.log(`[Telecaller Auto CRIF] CRIF already attempted previously for Lead #${resolvedLeadId}, skipping repeat fetch (no TransUnion fallback).`);
                         return;
                     }
-                }
-                catch (_) { }
+                } catch (_) {}
+
                 const fullName = String(formatted?.name || lead?.name || 'Valued Customer').trim();
                 const nameParts = fullName.split(/\s+/).filter(Boolean);
                 const firstName = formatted?.first_name || lead?.first_name || nameParts[0] || 'Valued';
                 const lastName = formatted?.last_name || lead?.last_name || (nameParts.length > 1 ? nameParts.slice(1).join(' ') : firstName);
                 const dob = formatted?.dob || lead?.dob || lead?.date_of_birth || null;
                 const gender = formatted?.gender || lead?.gender || null;
+
                 console.log(`[Telecaller Auto CRIF] Lead #${resolvedLeadId} opened in telecaller panel. Fetching CRIF automatically...`);
+
                 const { fetchCrifReport } = require('../../utils/bifrost');
                 const { generateAndStoreCrifReportPdf } = require('../../utils/crifPdfGenerator');
+
                 const apiResponse = await fetchCrifReport({
                     name: fullName,
                     firstName,
@@ -165,12 +193,20 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
                     userId: customerId || 0,
                     leadId: resolvedLeadId
                 }, reqSnapshot);
+
                 if (!isCrifSuccessPayload(apiResponse)) {
                     const errDetail = apiResponse?.message || apiResponse?.response?.status?.message || apiResponse?.error || apiResponse?.msg || 'No valid CRIF payload returned';
                     console.warn(`[Telecaller Auto CRIF] CRIF fetch unsuccessful for Lead #${resolvedLeadId} (locked; NOT hitting TransUnion): ${errDetail}`);
-                    await setCachedLookup(crifCacheKeys, 'CRIF', { status: 'error', locked: true, from_cache: true, message: `CRIF Bureau Error: ${errDetail}` }, AUTO_CRIF_FAIL_TTL_MS, true);
+                    await setCachedLookup(
+                        crifCacheKeys,
+                        'CRIF',
+                        { status: 'error', locked: true, from_cache: true, message: `CRIF Bureau Error: ${errDetail}` },
+                        AUTO_CRIF_FAIL_TTL_MS,
+                        true
+                    );
                     return;
                 }
+
                 const stored = await generateAndStoreCrifReportPdf({
                     userId: customerId || 0,
                     leadId: String(resolvedLeadId),
@@ -182,48 +218,50 @@ function triggerAutoCrifOnTelecallerLeadOpen({ lead, formatted, docs, req }) {
                     apiResponse,
                     uploadedBy: 'Telecaller Auto CRIF Engine'
                 });
+
                 const score = (stored?.score !== null && stored?.score !== undefined && !isNaN(Number(stored.score))) ? Number(stored.score) : -1;
                 const reportUrl = stored?.relativeUrl || stored?.secureUrl || `/api/telecaller/lead/${resolvedLeadId || customerId}/crif-pdf`;
-                await setCachedLookup(crifCacheKeys, 'CRIF', {
-                    status: 'success',
-                    from_cache: true,
-                    locked: true,
-                    data: { crifScore: score, score, crif_score: score, crif_pdf_url: reportUrl, reportUrl, pdfUrl: reportUrl, webUrl: reportUrl, rawResponse: apiResponse }
-                }, AUTO_CRIF_SUCCESS_TTL_MS, false);
+                await setCachedLookup(
+                    crifCacheKeys,
+                    'CRIF',
+                    {
+                        status: 'success',
+                        from_cache: true,
+                        locked: true,
+                        data: { crifScore: score, score, crif_score: score, crif_pdf_url: reportUrl, reportUrl, pdfUrl: reportUrl, webUrl: reportUrl, rawResponse: apiResponse }
+                    },
+                    AUTO_CRIF_SUCCESS_TTL_MS,
+                    false
+                );
+
                 console.log(`[Telecaller Auto CRIF] ✅ Stored CRIF report for Lead #${resolvedLeadId} (Score: ${stored?.score ?? 'N/A'})`);
-            }
-            catch (err) {
+            } catch (err) {
                 console.warn(`[Telecaller Auto CRIF] Background CRIF fetch note for Lead #${resolvedLeadId}:`, err?.message || err);
             }
         })();
+
         return true;
-    }
-    catch (_) {
+    } catch (_) {
         return false;
     }
 }
+
 function isBrokenGatewayRefUrl(url) {
-    if (!url || typeof url !== 'string')
-        return false;
+    if (!url || typeof url !== 'string') return false;
     const lower = url.toLowerCase();
     return lower.includes('apiuser.idspay.in') ||
-        lower.includes('javabackend.idspay.in') ||
-        lower.includes('idspay.in/credit-report-pdf') ||
-        lower.includes('transunion_live_report') ||
-        lower.includes('type=svc0259');
+           lower.includes('javabackend.idspay.in') ||
+           lower.includes('idspay.in/credit-report-pdf') ||
+           lower.includes('transunion_live_report') ||
+           lower.includes('type=svc0259');
 }
+
 function safeJsonParse(raw) {
-    if (!raw)
-        return null;
-    if (typeof raw !== 'string')
-        return raw;
-    try {
-        return JSON.parse(raw);
-    }
-    catch {
-        return null;
-    }
+    if (!raw) return null;
+    if (typeof raw !== 'string') return raw;
+    try { return JSON.parse(raw); } catch { return null; }
 }
+
 function sanitizeBureauPdfUrl(url, leadId) {
     if (!url) {
         return leadId ? `/api/telecaller/lead/${leadId}/transunion-pdf` : null;
@@ -237,10 +275,10 @@ function sanitizeBureauPdfUrl(url, leadId) {
     }
     return url;
 }
+
 function resolveStrictCibilScoreFromRow(cr, fallbackLeadScore, fallbackRawCrd) {
     const isValidScore = (val) => {
-        if (val === null || val === undefined || val === '')
-            return false;
+        if (val === null || val === undefined || val === '') return false;
         const n = typeof val === 'number' ? val : parseInt(String(val).replace(/[^\d]/g, ''), 10);
         return !isNaN(n) && ((n >= 300 && n <= 900) || n === 11 || n === 18);
     };
@@ -249,6 +287,7 @@ function resolveStrictCibilScoreFromRow(cr, fallbackLeadScore, fallbackRawCrd) {
     const hasOwnCibilPdf = Boolean(rowCibilPdf && !rowCibilPdf.includes('crif') && !rowCibilPdf.includes('experian'));
     const hasTuRaw = Boolean(isTransUnionRawPayload(cr?.report_data) || isTransUnionRawPayload(fallbackRawCrd));
     const isCrifOrExpPolluted = (rowBureau.includes('CRIF') || rowBureau.includes('EXPERIAN')) && !hasOwnCibilPdf && !hasTuRaw;
+
     if (!isCrifOrExpPolluted && isValidScore(cr?.cibil_score)) {
         if (cr?.crif_score && Number(cr.cibil_score) === Number(cr.crif_score) && !hasOwnCibilPdf && !hasTuRaw) {
             return null;
@@ -256,8 +295,7 @@ function resolveStrictCibilScoreFromRow(cr, fallbackLeadScore, fallbackRawCrd) {
         return Number(cr.cibil_score);
     }
     if (rowBureau.includes('CIBIL') || rowBureau.includes('TRANSUNION')) {
-        if (isValidScore(cr?.score))
-            return Number(cr.score);
+        if (isValidScore(cr?.score)) return Number(cr.score);
     }
     if (!isCrifOrExpPolluted && isValidScore(fallbackLeadScore)) {
         if (cr?.crif_score && Number(fallbackLeadScore) === Number(cr.crif_score) && !hasOwnCibilPdf && !hasTuRaw) {
@@ -265,27 +303,26 @@ function resolveStrictCibilScoreFromRow(cr, fallbackLeadScore, fallbackRawCrd) {
         }
         return Number(fallbackLeadScore);
     }
-    const extractedFromRaw = extractTransUnionScoreFromPayload(cr?.report_data) ??
+    const extractedFromRaw =
+        extractTransUnionScoreFromPayload(cr?.report_data) ??
         extractTransUnionScoreFromPayload(fallbackRawCrd);
     if (isValidScore(extractedFromRaw)) {
         return Number(extractedFromRaw);
     }
     return null;
 }
+
 function formatSingleLead(lead) {
-    if (!lead)
-        return null;
+    if (!lead) return null;
+
     const parseApi = (raw) => {
-        if (!raw)
-            return {};
+        if (!raw) return {};
         try {
             const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
             return parsed?.result || parsed?.data || parsed || {};
-        }
-        catch {
-            return {};
-        }
+        } catch { return {}; }
     };
+
     const userRefs = [];
     if (lead.reference1_name || lead.reference1_phone) {
         const api1 = parseApi(lead.reference1_api_response);
@@ -296,6 +333,7 @@ function formatSingleLead(lead) {
             api1.address[0].state,
             api1.address[0].postal_code
         ].filter(Boolean).join(', ') : null);
+
         userRefs.push({
             id: 1,
             sr: 1,
@@ -327,6 +365,7 @@ function formatSingleLead(lead) {
             api2.address[0].state,
             api2.address[0].postal_code
         ].filter(Boolean).join(', ') : null);
+
         userRefs.push({
             id: 2,
             sr: 2,
@@ -358,6 +397,7 @@ function formatSingleLead(lead) {
             api3.address[0].state,
             api3.address[0].postal_code
         ].filter(Boolean).join(', ') : null);
+
         userRefs.push({
             id: 3,
             sr: 3,
@@ -389,6 +429,7 @@ function formatSingleLead(lead) {
             api4.address[0].state,
             api4.address[0].postal_code
         ].filter(Boolean).join(', ') : null);
+
         userRefs.push({
             id: 4,
             sr: 4,
@@ -411,23 +452,20 @@ function formatSingleLead(lead) {
             status: lead.reference4_status || (lead.reference4_api_response ? 'VERIFIED' : 'PENDING')
         });
     }
+
     const rawRefs = (Array.isArray(lead.references) && lead.references.length > 0) ? lead.references : userRefs;
     const refs = rawRefs.filter((ref) => {
-        if (!ref)
-            return false;
+        if (!ref) return false;
         const idStr = String(ref.id || '').trim();
         const rel = String(ref.relationship || ref.reference || ref.relation || '').trim();
         const nm = String(ref.name || ref.reference_name || '').trim();
-        if (/^(bureau_|prefill_)/i.test(idStr))
-            return false;
-        if (/(crif|cibil|experian|bureau)\s*contact/i.test(rel))
-            return false;
-        if (/^(discovered\s*(contact|mobile(\s*record)?)|alternate\s*contact)$/i.test(rel))
-            return false;
-        if (/\((CRIF|CIBIL|EXPERIAN|Bureau)\)\s*$/i.test(nm))
-            return false;
+        if (/^(bureau_|prefill_)/i.test(idStr)) return false;
+        if (/(crif|cibil|experian|bureau)\s*contact/i.test(rel)) return false;
+        if (/^(discovered\s*(contact|mobile(\s*record)?)|alternate\s*contact)$/i.test(rel)) return false;
+        if (/\((CRIF|CIBIL|EXPERIAN|Bureau)\)\s*$/i.test(nm)) return false;
         return true;
     }).map((ref, idx) => ({ ...ref, sr: idx + 1 }));
+
     return {
         id: lead.id,
         lead_id: lead.id,
@@ -460,51 +498,39 @@ function formatSingleLead(lead) {
         gender: lead.gender ? String(lead.gender).toUpperCase() : 'MALE',
         pan_number: (() => {
             const directPan = (lead.pan_number && String(lead.pan_number).trim()) || (lead.pan && String(lead.pan).trim()) || '';
-            if (directPan)
-                return directPan.toUpperCase();
+            if (directPan) return directPan.toUpperCase();
             if (lead.pan_data) {
                 try {
                     const p = typeof lead.pan_data === 'string' ? JSON.parse(lead.pan_data) : lead.pan_data;
                     const raw = p?.data || p?.result || p?.rawApiResponse?.data || p || {};
                     const found = raw.pan || raw.pan_number || raw.panNumber || raw.pan_no || raw.id_number || p?.pan || p?.pan_number || '';
-                    if (found && String(found).trim())
-                        return String(found).trim().toUpperCase();
-                }
-                catch { }
+                    if (found && String(found).trim()) return String(found).trim().toUpperCase();
+                } catch {}
             }
             return lead.pan_number || null;
         })(),
         pan: (() => {
             const directPan = (lead.pan_number && String(lead.pan_number).trim()) || (lead.pan && String(lead.pan).trim()) || '';
-            if (directPan)
-                return directPan.toUpperCase();
+            if (directPan) return directPan.toUpperCase();
             if (lead.pan_data) {
                 try {
                     const p = typeof lead.pan_data === 'string' ? JSON.parse(lead.pan_data) : lead.pan_data;
                     const raw = p?.data || p?.result || p?.rawApiResponse?.data || p || {};
                     const found = raw.pan || raw.pan_number || raw.panNumber || raw.pan_no || raw.id_number || p?.pan || p?.pan_number || '';
-                    if (found && String(found).trim())
-                        return String(found).trim().toUpperCase();
-                }
-                catch { }
+                    if (found && String(found).trim()) return String(found).trim().toUpperCase();
+                } catch {}
             }
             return lead.pan_number || null;
         })(),
         aadhaar_number: lead.aadhaar_number,
         aadhaar_last4: lead.aadhaar_last4 || (lead.aadhaar_number ? String(lead.aadhaar_number).slice(-4) : ''),
-        aadhaar_data: lead.aadhaar_data ? (() => { try {
-            return typeof lead.aadhaar_data === 'string' ? JSON.parse(lead.aadhaar_data) : lead.aadhaar_data;
-        }
-        catch {
-            return lead.aadhaar_data;
-        } })() : null,
+        aadhaar_data: lead.aadhaar_data ? (() => { try { return typeof lead.aadhaar_data === 'string' ? JSON.parse(lead.aadhaar_data) : lead.aadhaar_data; } catch { return lead.aadhaar_data; } })() : null,
         aadhaar_profile_image: (() => {
             let parsedAadhaar = null;
             if (lead.aadhaar_data) {
                 try {
                     parsedAadhaar = typeof lead.aadhaar_data === 'string' ? JSON.parse(lead.aadhaar_data) : lead.aadhaar_data;
-                }
-                catch { }
+                } catch { }
             }
             const xmlData = parsedAadhaar?.aadhaar_xml_data || parsedAadhaar?.data?.aadhaar_xml_data || parsedAadhaar?.data || {};
             const candidate = xmlData.profile_image || xmlData.photo || xmlData.image || parsedAadhaar?.profile_image || parsedAadhaar?.photo || parsedAadhaar?.image || lead.aadhaar_profile_image || lead.aadhaar_photo_url || null;
@@ -638,10 +664,7 @@ function formatSingleLead(lead) {
         references: refs,
         mobile_prefill_data: (() => {
             if (lead.mobile_prefill_data) {
-                try {
-                    return typeof lead.mobile_prefill_data === 'string' ? JSON.parse(lead.mobile_prefill_data) : lead.mobile_prefill_data;
-                }
-                catch { }
+                try { return typeof lead.mobile_prefill_data === 'string' ? JSON.parse(lead.mobile_prefill_data) : lead.mobile_prefill_data; } catch {}
             }
             const fullAddr = [lead.current_address || lead.address, lead.city, lead.state, lead.pincode].filter(Boolean).join(', ');
             return {
@@ -653,11 +676,11 @@ function formatSingleLead(lead) {
                 email: lead.email || '',
                 father_name: lead.father_name || '',
                 address: fullAddr ? [{
-                        first_line_of_address: lead.current_address || lead.address || '',
-                        city: lead.city || '',
-                        state: lead.state || '',
-                        postal_code: lead.pincode || ''
-                    }] : []
+                    first_line_of_address: lead.current_address || lead.address || '',
+                    city: lead.city || '',
+                    state: lead.state || '',
+                    postal_code: lead.pincode || ''
+                }] : []
             };
         })(),
         loan_id: lead.loan_id || null,
@@ -684,8 +707,7 @@ function formatSingleLead(lead) {
                 return cName ? `Telecaller Referral (${cName})` : 'Telecaller Referral';
             }
             if (lead.source && lead.source !== 'N/A' && lead.source !== 'null' && !/dsa/i.test(lead.source)) {
-                if (/website|online|direct/i.test(lead.source))
-                    return 'Website (Direct Application)';
+                if (/website|online|direct/i.test(lead.source)) return 'Website (Direct Application)';
                 return lead.source;
             }
             return 'Website (Direct Application)';
@@ -699,8 +721,7 @@ function formatSingleLead(lead) {
                 return cName ? `Telecaller Referral (${cName})` : 'Telecaller Referral';
             }
             if (lead.source && lead.source !== 'N/A' && lead.source !== 'null' && !/dsa/i.test(lead.source)) {
-                if (/website|online|direct/i.test(lead.source))
-                    return 'Website (Direct Application)';
+                if (/website|online|direct/i.test(lead.source)) return 'Website (Direct Application)';
                 return lead.source;
             }
             return 'Website (Direct Application)';
@@ -747,6 +768,7 @@ function formatSingleLead(lead) {
         rm_name: (lead.officers?.rm && lead.officers.rm !== 'Unassigned') ? lead.officers.rm : ((lead.rm_name && lead.rm_name !== 'Unassigned') ? lead.rm_name : ((lead.assigned_agent_name && !/^\d+$/.test(String(lead.assigned_agent_name))) ? lead.assigned_agent_name : 'Unassigned')),
         rmName: (lead.officers?.rm && lead.officers.rm !== 'Unassigned') ? lead.officers.rm : ((lead.rm_name && lead.rm_name !== 'Unassigned') ? lead.rm_name : ((lead.assigned_agent_name && !/^\d+$/.test(String(lead.assigned_agent_name))) ? lead.assigned_agent_name : 'Unassigned')),
         assignedTo: (lead.officers?.rm && lead.officers.rm !== 'Unassigned') ? lead.officers.rm : ((lead.rm_name && lead.rm_name !== 'Unassigned') ? lead.rm_name : ((lead.assigned_agent_name && !/^\d+$/.test(String(lead.assigned_agent_name))) ? lead.assigned_agent_name : 'Unassigned')),
+
         // Custody Desk Officers (Credit, FCU, Accounts, Collection)
         credit_officer_name: lead.credit_officer_name || lead.officers?.credit || (lead.reviewed_by ? String(lead.reviewed_by).replace(/^Credit Manager:\s*/i, '').trim() : null) || 'Unassigned',
         credit_assigned_to: lead.credit_assigned_to || lead.credit_manager_id || null,
@@ -755,15 +777,18 @@ function formatSingleLead(lead) {
         creditManagerId: lead.credit_manager_id || lead.credit_assigned_to || null,
         credit_assigned_name: lead.credit_officer_name || lead.officers?.credit || null,
         reviewed_by: lead.reviewed_by || null,
+
         fcu_officer_name: lead.fcu_officer_name || lead.officers?.fcu || lead.FC_agent || 'Unassigned',
         fi_assigned_to: lead.fi_assigned_to || null,
         fiAssignedTo: lead.fi_assigned_to || null,
         fi_assigned_name: lead.fcu_officer_name || lead.officers?.fcu || null,
         FC_agent: lead.FC_agent || null,
+
         accounts_officer_name: lead.accounts_officer_name || lead.officers?.accounts || 'Pending Disbursal',
         collection_officer_name: lead.collection_officer_name || lead.officers?.collection || lead.collection_agent || 'Unassigned',
         collection_agent: lead.collection_agent || null,
         collection_agent_id: lead.collection_agent_id || null,
+
         officers: lead.officers || {
             rm: (lead.rm_name && lead.rm_name !== 'Unassigned') ? lead.rm_name : ((lead.assigned_agent_name && !/^\d+$/.test(String(lead.assigned_agent_name))) ? lead.assigned_agent_name : 'Unassigned'),
             credit: lead.credit_officer_name || (lead.reviewed_by ? String(lead.reviewed_by).replace(/^Credit Manager:\s*/i, '').trim() : null) || 'Unassigned',
@@ -813,8 +838,7 @@ function formatSingleLead(lead) {
         experian_data: safeJsonParse(lead.experian_data),
         crd_api_response: (() => {
             const directCrd = safeJsonParse(lead.crd_api_response);
-            if (isTransUnionRawPayload(directCrd))
-                return directCrd;
+            if (isTransUnionRawPayload(directCrd)) return directCrd;
             const rawRep = safeJsonParse(lead.report_data);
             return isTransUnionRawPayload(rawRep) ? rawRep : null;
         })(),
@@ -832,8 +856,7 @@ function formatSingleLead(lead) {
                 if (lead.pan_data) {
                     try {
                         parsedPan = typeof lead.pan_data === 'string' ? JSON.parse(lead.pan_data) : lead.pan_data;
-                    }
-                    catch { }
+                    } catch {}
                 }
                 const panRawObj = parsedPan?.data || parsedPan?.result || parsedPan?.rawApiResponse?.data || parsedPan || {};
                 const panNumber = (lead.pan_number && String(lead.pan_number).trim()) || (lead.pan && String(lead.pan).trim()) || panRawObj.pan || panRawObj.pan_number || panRawObj.panNumber || panRawObj.pan_no || panRawObj.id_number || null;
@@ -844,17 +867,18 @@ function formatSingleLead(lead) {
                 const panDob = panRawObj.dob || panRawObj.date_of_birth || lead.dob || null;
                 const panType = panRawObj.pan_type || panRawObj.category || panRawObj.type || null;
                 const isSalaried = panRawObj.is_salaried || panRawObj.salaried_status || panRawObj.salaried || null;
+
                 // Father's Name directly from PAN API JSON response ONLY (Strictly No Fallback)
                 const rawPanFather = panRawObj.father_name || panRawObj.father_full_name || panRawObj.fatherName;
                 const resolvedFatherName = (rawPanFather && typeof rawPanFather === 'string' && !['n/a', 'na', 'null', 'undefined', '—', '-', ''].includes(rawPanFather.trim().toLowerCase()))
                     ? rawPanFather.trim()
                     : null;
+
                 // Registered Address Object
                 let panAddress = null;
                 if (panRawObj.address && typeof panRawObj.address === 'object') {
                     panAddress = panRawObj.address;
-                }
-                else if (panRawObj.building_name || panRawObj.locality || panRawObj.city || panRawObj.state || panRawObj.pincode || panRawObj.street_name) {
+                } else if (panRawObj.building_name || panRawObj.locality || panRawObj.city || panRawObj.state || panRawObj.pincode || panRawObj.street_name) {
                     panAddress = {
                         building_name: panRawObj.building_name || null,
                         street_name: panRawObj.street_name || null,
@@ -864,6 +888,7 @@ function formatSingleLead(lead) {
                         pincode: panRawObj.pincode || null
                     };
                 }
+
                 return {
                     number: panNumber,
                     pan: panNumber,
@@ -897,8 +922,7 @@ function formatSingleLead(lead) {
                 if (lead.aadhaar_data) {
                     try {
                         parsedAadhaar = typeof lead.aadhaar_data === 'string' ? JSON.parse(lead.aadhaar_data) : lead.aadhaar_data;
-                    }
-                    catch { }
+                    } catch { }
                 }
                 const xmlData = parsedAadhaar?.aadhaar_xml_data || parsedAadhaar?.data?.aadhaar_xml_data || parsedAadhaar?.data || {};
                 const digiMeta = parsedAadhaar?.digilocker_metadata || parsedAadhaar?.data?.digilocker_metadata || {};
@@ -916,14 +940,16 @@ function formatSingleLead(lead) {
                     xmlAddr.state,
                     xmlData.zip || xmlAddr.pincode || xmlAddr.postal_code || xmlAddr.pc || digiMeta.pincode
                 ].filter(Boolean).join(', ');
-                const aadhaarFullAddress = (xmlData.full_address ||
+                const aadhaarFullAddress = (
+                    xmlData.full_address ||
                     digiMeta.full_address ||
                     parsedAadhaar?.full_address ||
                     parsedAadhaar?.permanent_address ||
                     (typeof xmlData.address === 'string' ? xmlData.address : '') ||
                     (typeof digiMeta.address === 'string' ? digiMeta.address : '') ||
                     (typeof parsedAadhaar?.address === 'string' ? parsedAadhaar.address : '') ||
-                    assembledXmlAddr).trim();
+                    assembledXmlAddr
+                ).trim();
                 const parsedPinFromAddr = aadhaarFullAddress ? (aadhaarFullAddress.match(/\b(\d{6})\b\s*$/)?.[1] || aadhaarFullAddress.match(/\b(\d{6})\b/)?.[1] || '') : '';
                 const parsedDistFromAddr = aadhaarFullAddress ? (aadhaarFullAddress.match(/\bDIST(?:RICT)?\s*[:\-]\s*([^,\-\d]+)/i)?.[1]?.trim() || '') : '';
                 const parsedStateFromAddr = aadhaarFullAddress ? (aadhaarFullAddress.match(/,\s*([A-Za-z][A-Za-z\s&]+?)\s*(?:[-–,]\s*\d{6}\b|\b\d{6}\b)\s*$/)?.[1]?.trim() || '') : '';
@@ -936,8 +962,10 @@ function formatSingleLead(lead) {
                     ? rawUidaiPhotoCandidate
                     : null;
                 const aadhaarVerifiedDate = xmlData.verified_on || xmlData.generated_date || xmlData.auth_date || digiMeta.verified_on || parsedAadhaar?.verified_at || parsedAadhaar?.timestamp || null;
+
                 const rawNum = lead.aadhaar_number || lead.aadhaar_last4;
                 const maskedNum = xmlData.masked_aadhaar || digiMeta.masked_aadhaar || (rawNum && String(rawNum).length === 12 ? `XXXX-XXXX-${String(rawNum).slice(-4)}` : (rawNum ? `XXXX-XXXX-${String(rawNum).slice(-4)}` : null));
+
                 return {
                     number: maskedNum || lead.aadhaar_number || lead.aadhaar_last4,
                     masked_aadhaar: maskedNum,
@@ -962,12 +990,7 @@ function formatSingleLead(lead) {
                 };
             })(),
             uan: (() => {
-                const parsedUan = lead.uan_data ? (() => { try {
-                    return typeof lead.uan_data === 'string' ? JSON.parse(lead.uan_data) : lead.uan_data;
-                }
-                catch {
-                    return null;
-                } })() : null;
+                const parsedUan = lead.uan_data ? (() => { try { return typeof lead.uan_data === 'string' ? JSON.parse(lead.uan_data) : lead.uan_data; } catch { return null; } })() : null;
                 const uanDataNode = parsedUan?.data || parsedUan?.result || parsedUan || {};
                 const summaryNode = uanDataNode?.summary || {};
                 const recentEmp = summaryNode?.recent_employer_data || {};
@@ -976,6 +999,7 @@ function formatSingleLead(lead) {
                 const firstUanDetail = (targetUan && allUanDetails[targetUan]) ? allUanDetails[targetUan] : (Object.values(allUanDetails)[0] || {});
                 const basicDetails = firstUanDetail?.basic_details || {};
                 const empDetails = firstUanDetail?.employment_details || {};
+
                 const employerName = recentEmp.establishment_name || empDetails.establishment_name || lead.company_name || lead.employer_name;
                 const nameInUan = basicDetails.name || lead.name;
                 const mobileInUan = basicDetails.mobile || lead.mobile;
@@ -991,6 +1015,7 @@ function formatSingleLead(lead) {
                 const establishmentId = recentEmp.establishment_id || empDetails.establishment_id || '—';
                 const leaveReason = recentEmp.leave_reason || empDetails.leave_reason || '—';
                 const officeLocation = recentEmp.establishment_address || empDetails.establishment_address || lead.city || '—';
+
                 return {
                     number: lead.uan || targetUan,
                     employer: employerName || '—',
@@ -1021,12 +1046,7 @@ function formatSingleLead(lead) {
             faceMatchScore: (lead.face_match_score !== undefined && lead.face_match_score !== null) ? Number(lead.face_match_score) : null,
             faceMatchStatus: lead.face_match_status || null,
             faceMatchConfidence: lead.face_match_confidence || null,
-            faceMatchDetails: lead.face_match_details ? (() => { try {
-                return typeof lead.face_match_details === 'string' ? JSON.parse(lead.face_match_details) : lead.face_match_details;
-            }
-            catch {
-                return null;
-            } })() : null
+            faceMatchDetails: lead.face_match_details ? (() => { try { return typeof lead.face_match_details === 'string' ? JSON.parse(lead.face_match_details) : lead.face_match_details; } catch { return null; } })() : null
         },
         banking: {
             bankName: lead.bank_name,
@@ -1096,6 +1116,7 @@ function formatSingleLead(lead) {
         }
     };
 }
+
 /**
  * 1. Get All Leads for Telecaller CRM
  */
@@ -1105,13 +1126,16 @@ const getLeads = async (req, res) => {
         const role = String(telecaller.role || '').toLowerCase();
         const email = String(telecaller.email || '').toLowerCase();
         const isAdmin = role === 'admin' || role === 'superadmin' || email === 'admin@friendlysalary.com';
+
         const rawLeads = await TelecallerLeadModel_1.TelecallerLeadModel.getLeads(telecaller, null, isAdmin);
         const leads = rawLeads.map(formatSingleLead);
+
         // Enrich all leads with credit_report_details in batch (strictly scoped by lead_id and real user_id)
         try {
             if (leads && leads.length > 0) {
                 const leadIds = [...new Set(leads.map(l => toPositiveInt(l.id || l.lead_id)).filter(Boolean))];
                 const userIds = [...new Set(leads.map(l => toPositiveInt(l.actual_user_id)).filter(Boolean))];
+
                 const whereParts = [];
                 const queryParams = [];
                 if (leadIds.length > 0) {
@@ -1122,16 +1146,20 @@ const getLeads = async (req, res) => {
                     whereParts.push(`user_id IN (${userIds.map(() => '?').join(',')})`);
                     queryParams.push(...userIds);
                 }
+
                 if (whereParts.length > 0) {
                     const db = require('../../config/db').default;
-                    const [allCreditDetails] = await db.query(`SELECT id, lead_id, user_id, bureau, cibil_score, score, crif_score, experian_score,
+                    const [allCreditDetails] = await db.query(
+                        `SELECT id, lead_id, user_id, bureau, cibil_score, score, crif_score, experian_score,
                                 cibil_pdf_url, report_url, report_pdf_path, crif_pdf_url, experian_pdf_url,
                                 crif_report_date, experian_report_date, crif_total_accounts, crif_active_accounts,
                                 experian_total_accounts, experian_active_accounts,
                                 ai_score_interpretation, ai_score_date, ai_risk_flag, updated_at
                          FROM credit_report_details
                          WHERE ${whereParts.join(' OR ')}
-                         ORDER BY (cibil_score IS NOT NULL OR crif_score IS NOT NULL OR experian_score IS NOT NULL OR cibil_pdf_url IS NOT NULL OR crif_pdf_url IS NOT NULL OR report_url IS NOT NULL) DESC, updated_at DESC, id DESC`, queryParams);
+                         ORDER BY (cibil_score IS NOT NULL OR crif_score IS NOT NULL OR experian_score IS NOT NULL OR cibil_pdf_url IS NOT NULL OR crif_pdf_url IS NOT NULL OR report_url IS NOT NULL) DESC, updated_at DESC, id DESC`,
+                        queryParams
+                    );
                     if (allCreditDetails && allCreditDetails.length > 0) {
                         const crByExactPair = new Map();
                         const crByLeadOnly = new Map();
@@ -1155,17 +1183,14 @@ const getLeads = async (req, res) => {
                             let cr = null;
                             if (lUid && lId && crByExactPair.has(`${lUid}:${lId}`)) {
                                 cr = crByExactPair.get(`${lUid}:${lId}`);
-                            }
-                            else if (lId && !lUid && crByLeadOnly.has(lId)) {
+                            } else if (lId && !lUid && crByLeadOnly.has(lId)) {
                                 cr = crByLeadOnly.get(lId);
-                            }
-                            else if (lUid && crByUserId.has(lUid)) {
+                            } else if (lUid && crByUserId.has(lUid)) {
                                 const cand = crByUserId.get(lUid);
                                 if (isCreditReportRowValidForLead(cand, lead)) {
                                     cr = cand;
                                 }
-                            }
-                            else if (lId && crByLeadOnly.has(lId)) {
+                            } else if (lId && crByLeadOnly.has(lId)) {
                                 const cand = crByLeadOnly.get(lId);
                                 if (isCreditReportRowValidForLead(cand, lead)) {
                                     cr = cand;
@@ -1205,21 +1230,21 @@ const getLeads = async (req, res) => {
                     }
                 }
             }
-        }
-        catch (crErr) {
+        } catch (crErr) {
             console.warn('[getLeads] enrichment note:', crErr.message);
         }
+
         res.status(200).json({
             status: 'success',
             data: leads
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('getLeads error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to fetch leads' });
     }
 };
 exports.getLeads = getLeads;
+
 /**
  * 2. Get Lead Details by ID
  */
@@ -1227,22 +1252,28 @@ const getLeadByIdHandler = async (req, res) => {
     try {
         const userId = req.params.userId || req.params.id;
         const lead = await TelecallerLeadModel_1.TelecallerLeadModel.getLeadById(userId);
+
         if (!lead) {
             res.status(404).json({ status: 'error', message: 'Lead not found' });
             return;
         }
+
         const formatted = formatSingleLead(lead);
+
         // Automatically mark lead as viewed in database (O(1) Primary Key Seek)
         try {
             const db = require('../../config/db').default;
             const targetLeadId = lead.id || lead.lead_id;
             if (targetLeadId) {
-                await db.query('UPDATE leads SET is_viewed = 1, viewed_at = COALESCE(viewed_at, NOW()) WHERE id = ?', [targetLeadId]);
+                await db.query(
+                    'UPDATE leads SET is_viewed = 1, viewed_at = COALESCE(viewed_at, NOW()) WHERE id = ?',
+                    [targetLeadId]
+                );
             }
-        }
-        catch (vErr) {
+        } catch (vErr) {
             console.warn('[getLeadByIdHandler] mark viewed note:', vErr.message);
         }
+
         // Fetch credit report details enrichment from credit_report_details (strictly scoped)
         try {
             const db = require('../../config/db').default;
@@ -1291,31 +1322,31 @@ const getLeadByIdHandler = async (req, res) => {
                 const parsedCrReportData = safeJsonParse(cr.report_data);
                 if (isTransUnionRawPayload(parsedLeadCrd)) {
                     formatted.crd_api_response = parsedLeadCrd;
-                }
-                else if (isTransUnionRawPayload(parsedCrReportData)) {
+                } else if (isTransUnionRawPayload(parsedCrReportData)) {
                     formatted.crd_api_response = parsedCrReportData;
                 }
             }
-        }
-        catch (crErr) {
+        } catch (crErr) {
             console.warn('[getLeadByIdHandler] credit_report_details error:', crErr.message);
         }
+
         // Fetch documents from cPanel storage & customer_documents table (never pass lead.id as userId)
         const targetCustId = toPositiveInt(lead.user_id || lead.customer_id);
         const targetLeadNumber = lead.lead_number || lead.leadId || lead.id;
         const docs = await DocumentModel_1.DocumentModel.getDocuments(targetCustId || '', targetLeadNumber);
         formatted.documents = docs;
         formatted.customer_documents = docs;
+
         // Only enrich aadhaar profile photo if it was saved from UIDAI Aadhaar JSON (doc_type: AADHAAR_PHOTO / Aadhar UIDAI Selfie)
         const uidaiPhotoDoc = (docs || []).find(d => {
             const dt = String(d.doc_type || d.type || d.document_type || d.name || d.fileName || '').toUpperCase();
             const fp = String(d.filePath || d.file_path || d.path || d.url || '').toUpperCase();
             const ub = String(d.uploadedBy || d.uploaded_by || '').toUpperCase();
             const combined = `${dt} ${fp}`;
-            if (combined.includes('FRONT') || combined.includes('BACK') || combined.includes('CARD') || combined.endsWith('.PDF'))
-                return false;
+            if (combined.includes('FRONT') || combined.includes('BACK') || combined.includes('CARD') || combined.endsWith('.PDF')) return false;
             return dt === 'AADHAAR_PHOTO' || dt === 'AADHAAR PHOTO' || dt === 'AADHAR UIDAI SELFIE' || dt === 'AADHAAR PHOTO (UIDAI)' || ub === 'UIDAI';
         });
+
         if (uidaiPhotoDoc) {
             const aadhaarFilePath = uidaiPhotoDoc.filePath || uidaiPhotoDoc.file_path || uidaiPhotoDoc.path || uidaiPhotoDoc.url;
             const fpLower = String(aadhaarFilePath || '').toLowerCase();
@@ -1333,6 +1364,7 @@ const getLeadByIdHandler = async (req, res) => {
                 }
             }
         }
+
         const selfieDoc = (docs || []).find(d => {
             const dt = String(d.doc_type || d.type || d.document_type || d.name || d.fileName || '').toUpperCase();
             return dt.includes('SELFIE') || dt.includes('PHOTO') || dt.includes('LIVE_PHOTO');
@@ -1345,22 +1377,22 @@ const getLeadByIdHandler = async (req, res) => {
                 formatted.ekyc.selfie = formatted.ekyc.selfie || selfieFilePath;
             }
         }
+
         // Strictly match ONLY TransUnion/CIBIL documents (never CRIF/Experian or synthetic URL fallback)
         const cibilDoc = (docs || []).find(d => {
             const dt = String(d.doc_type || d.type || d.document_type || d.name || d.fileName || '').toLowerCase();
-            if (dt.includes('crif') || dt.includes('experian'))
-                return false;
+            if (dt.includes('crif') || dt.includes('experian')) return false;
             return dt.includes('cibil') || dt.includes('transunion');
         });
         if (cibilDoc && (cibilDoc.url || cibilDoc.path || cibilDoc.filePath || cibilDoc.file_path)) {
             const docUrl = cibilDoc.url || cibilDoc.path || cibilDoc.filePath || cibilDoc.file_path;
             formatted.cibil_pdf_url = docUrl;
             formatted.report_url = docUrl;
-        }
-        else if (!formatted.cibil_score && !isTransUnionRawPayload(formatted.crd_api_response)) {
+        } else if (!formatted.cibil_score && !isTransUnionRawPayload(formatted.crd_api_response)) {
             formatted.cibil_pdf_url = null;
             formatted.report_url = null;
         }
+
         // Auto-fetch of Mobile Intelligence MUST ONLY happen during onboarding (2 refs) or when a telecaller adds a reference.
         // Never auto-fetch on lead open/refresh. Instead, attach persistent per-reference 1-time manual attempt lock flags.
         try {
@@ -1377,10 +1409,12 @@ const getLeadByIdHandler = async (req, res) => {
                 const attemptedKeySet = new Set();
                 if (attemptKeys.length > 0) {
                     const placeholders = attemptKeys.map(() => '?').join(',');
-                    const [attRows] = await db.query(`SELECT cache_key FROM api_lookup_cache WHERE cache_key IN (${placeholders}) AND expires_at > NOW()`, attemptKeys);
+                    const [attRows] = await db.query(
+                        `SELECT cache_key FROM api_lookup_cache WHERE cache_key IN (${placeholders}) AND expires_at > NOW()`,
+                        attemptKeys
+                    );
                     for (const row of (attRows || [])) {
-                        if (row?.cache_key)
-                            attemptedKeySet.add(row.cache_key);
+                        if (row?.cache_key) attemptedKeySet.add(row.cache_key);
                     }
                 }
                 formatted.references = formatted.references.map((r) => {
@@ -1391,40 +1425,45 @@ const getLeadByIdHandler = async (req, res) => {
                     if (r.api_response) {
                         try {
                             const pApi = typeof r.api_response === 'string' ? JSON.parse(r.api_response) : r.api_response;
-                            hasCompletedNonErrorApi = Boolean(pApi &&
+                            hasCompletedNonErrorApi = Boolean(
+                                pApi &&
                                 !pApi.isError &&
                                 !pApi.isServiceDown &&
                                 pApi.status !== 'error' &&
                                 pApi.status !== false &&
-                                !(pApi.http_response_code && Number(pApi.http_response_code) >= 400));
-                        }
-                        catch (_) { }
+                                !(pApi.http_response_code && Number(pApi.http_response_code) >= 400)
+                            );
+                        } catch (_) {}
                     }
-                    const isLocked = Boolean((attKey && attemptedKeySet.has(attKey)) ||
+                    const isLocked = Boolean(
+                        (attKey && attemptedKeySet.has(attKey)) ||
                         ['VERIFIED', 'FAILED', 'LOCKED', 'ATTEMPTED', 'NOT_FOUND'].includes(st) ||
-                        hasCompletedNonErrorApi);
+                        hasCompletedNonErrorApi
+                    );
                     return {
                         ...r,
                         prefill_attempted: isLocked
                     };
                 });
             }
-        }
-        catch (refLockErr) {
+        } catch (refLockErr) {
             console.warn('[getLeadByIdHandler] Reference attempt lock hydration warning:', refLockErr?.message);
         }
+
         // Enrich rejection & fraud status from rejected_loans table if present
         try {
             const db = require('../../config/db').default;
             const customerId = lead.customer_id || lead.user_id || lead.id;
-            const [rejRows] = await db.query('SELECT * FROM rejected_loans WHERE user_id = ? OR application_id = ? ORDER BY id DESC LIMIT 1', [customerId, lead.application_id || 0]);
+            const [rejRows] = await db.query(
+                'SELECT * FROM rejected_loans WHERE user_id = ? OR application_id = ? ORDER BY id DESC LIMIT 1',
+                [customerId, lead.application_id || 0]
+            );
             if (rejRows && rejRows.length > 0) {
                 const rej = rejRows[0];
                 let reasons = [];
                 try {
                     reasons = typeof rej.rejection_reasons === 'string' ? JSON.parse(rej.rejection_reasons) : (rej.rejection_reasons || []);
-                }
-                catch {
+                } catch {
                     reasons = [String(rej.rejection_reasons)];
                 }
                 formatted.rejection = {
@@ -1439,15 +1478,16 @@ const getLeadByIdHandler = async (req, res) => {
                 formatted.isPermanentBan = formatted.rejection.isPermanentBan;
                 formatted.canReapplyAfter = formatted.rejection.canReapplyAfter;
             }
-        }
-        catch (rejErr) {
+        } catch (rejErr) {
             console.warn('[getLeadByIdHandler] rejected_loans enrichment notice:', rejErr.message);
         }
+
         // Build persistent 1-attempt bureau lock flags so UI disables buttons even after reload or failure/pending
+        const MAX_BUREAU_PULLS = 2;
         const bureauAttempts = {
-            crif: { attempted: false, failed: false, pending: false, locked: false, message: null },
-            cibil: { attempted: false, failed: false, pending: false, locked: false, message: null },
-            experian: { attempted: false, failed: false, pending: false, locked: false, message: null }
+            crif: { attempted: false, attemptsUsed: 0, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: MAX_BUREAU_PULLS, failed: false, pending: false, locked: false, message: null },
+            cibil: { attempted: false, attemptsUsed: 0, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: MAX_BUREAU_PULLS, failed: false, pending: false, locked: false, message: null },
+            experian: { attempted: false, attemptsUsed: 0, maxAttempts: 1, remainingAttempts: 1, failed: false, pending: false, locked: false, message: null }
         };
         try {
             const db = require('../../config/db').default;
@@ -1455,87 +1495,118 @@ const getLeadByIdHandler = async (req, res) => {
             const cid = toPositiveInt(lead.user_id || lead.customer_id || formatted.actual_user_id);
             const panClean = String(formatted.pan_number || formatted.pan || lead.pan_number || lead.pan || '').trim().toUpperCase();
             const validPan = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(panClean) ? panClean : null;
-            const hasCrifSaved = Boolean((formatted.crif_score !== null && formatted.crif_score !== undefined && String(formatted.crif_score).trim() !== '') ||
+
+            const hasCrifSaved = Boolean(
+                (formatted.crif_score !== null && formatted.crif_score !== undefined && String(formatted.crif_score).trim() !== '') ||
                 formatted.crif_pdf_url ||
-                (formatted.crif_data && typeof formatted.crif_data === 'object' && formatted.crif_data.status !== false && !formatted.crif_data.error));
-            const hasCibilSaved = Boolean((formatted.cibil_score !== null && formatted.cibil_score !== undefined && String(formatted.cibil_score).trim() !== '') ||
+                (formatted.crif_data && typeof formatted.crif_data === 'object' && formatted.crif_data.status !== false && !formatted.crif_data.error)
+            );
+            const hasCibilSaved = Boolean(
+                (formatted.cibil_score !== null && formatted.cibil_score !== undefined && String(formatted.cibil_score).trim() !== '') ||
                 formatted.cibil_pdf_url ||
-                isTransUnionRawPayload(formatted.crd_api_response));
-            const hasExperianSaved = Boolean((formatted.experian_score !== null && formatted.experian_score !== undefined && String(formatted.experian_score).trim() !== '') ||
+                isTransUnionRawPayload(formatted.crd_api_response)
+            );
+            const hasExperianSaved = Boolean(
+                (formatted.experian_score !== null && formatted.experian_score !== undefined && String(formatted.experian_score).trim() !== '') ||
                 formatted.experian_pdf_url ||
-                (formatted.experian_data && typeof formatted.experian_data === 'object' && formatted.experian_data.status !== false && !formatted.experian_data.error));
-            if (hasCrifSaved)
-                bureauAttempts.crif = { attempted: true, failed: false, pending: false, locked: true, message: null };
-            if (hasCibilSaved)
-                bureauAttempts.cibil = { attempted: true, failed: false, pending: false, locked: true, message: null };
-            if (hasExperianSaved)
-                bureauAttempts.experian = { attempted: true, failed: false, pending: false, locked: true, message: null };
+                (formatted.experian_data && typeof formatted.experian_data === 'object' && formatted.experian_data.status !== false && !formatted.experian_data.error)
+            );
+
             const mkKeys = (prefix) => [
                 lid ? `${prefix}:LEAD:${lid}` : null,
                 cid ? `${prefix}:USER:${cid}` : null,
                 validPan ? `${prefix}:PAN:${validPan}` : null
             ].filter(Boolean);
-            const [crifCache, cibilCache, expCache] = await Promise.all([
-                bureauAttempts.crif.attempted ? null : getCachedLookup(mkKeys('CRIF')),
-                bureauAttempts.cibil.attempted ? null : getCachedLookup(mkKeys('CIBIL')),
-                bureauAttempts.experian.attempted ? null : getCachedLookup(mkKeys('EXPERIAN'))
+
+            const crifApiNames = ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'];
+            const cibilApiNames = ['TransUnion CIBIL Credit Report', 'TransUnion CIBIL Advance V6', 'TransUnion CIBIL Score Hybrid'];
+
+            const [crifCache, cibilCache, expCache, crifLogCount, cibilLogCount, rLog, cLog] = await Promise.all([
+                getCachedLookup(mkKeys('CRIF')),
+                getCachedLookup(mkKeys('CIBIL')),
+                hasExperianSaved ? null : getCachedLookup(mkKeys('EXPERIAN')),
+                countBureauLogsForLead(db, { apiNames: crifApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 }),
+                countBureauLogsForLead(db, { apiNames: cibilApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 }),
+                findRecentBureauLogForLead(db, { apiNames: crifApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 }),
+                findRecentBureauLogForLead(db, { apiNames: cibilApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 })
             ]);
-            if (crifCache) {
+
+            // CRIF High Mark: allow up to 2 manual fetches per lead
+            const crifAttempts = Math.min(
+                MAX_BUREAU_PULLS,
+                Math.max(crifLogCount, (hasCrifSaved || crifCache || rLog) ? 1 : 0)
+            );
+            if (crifAttempts > 0) {
+                let crifFailed = false;
+                let crifMsg = null;
+                if (rLog) {
+                    const pResp = safeJsonParse(rLog.response_payload);
+                    crifFailed = Boolean(rLog.status === 'FAILED' || pResp?.status === false || pResp?.status === 'error' || Number(pResp?.result_code) === 102 || Number(pResp?.status?.code) >= 400);
+                    crifMsg = pResp?.message || pResp?.status?.message || null;
+                } else if (!hasCrifSaved && crifCache) {
+                    crifFailed = Boolean(crifCache.isError);
+                    crifMsg = crifCache.data?.message || null;
+                }
+                if (hasCrifSaved && !crifFailed) crifMsg = null;
                 bureauAttempts.crif = {
                     attempted: true,
-                    failed: Boolean(crifCache.isError),
+                    attemptsUsed: crifAttempts,
+                    maxAttempts: MAX_BUREAU_PULLS,
+                    remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - crifAttempts),
+                    failed: crifFailed,
                     pending: false,
-                    locked: true,
-                    message: crifCache.data?.message || null
+                    locked: crifAttempts >= MAX_BUREAU_PULLS,
+                    message: crifMsg
                 };
             }
-            if (cibilCache) {
-                const isPend = !cibilCache.isError && cibilCache.data?.status === 'pending';
+
+            // TransUnion CIBIL: independently unlocked, allow up to 2 manual fetches per lead
+            const cibilAttempts = Math.min(
+                MAX_BUREAU_PULLS,
+                Math.max(cibilLogCount, (hasCibilSaved || cibilCache || cLog) ? 1 : 0)
+            );
+            if (cibilAttempts > 0) {
+                let cibilFailed = false;
+                let cibilPending = false;
+                let cibilMsg = null;
+                if (cLog) {
+                    const pResp = safeJsonParse(cLog.response_payload);
+                    cibilPending = Number(pResp?.result_code) === 100 || pResp?.status === 'pending' || pResp?.status?.type === 'pending';
+                    cibilFailed = !cibilPending && Boolean(cLog.status === 'FAILED' || Number(pResp?.result_code) === 102 || pResp?.error === true || pResp?.status === false || Number(pResp?.status?.code) >= 400);
+                    cibilMsg = pResp?.message || pResp?.status?.message || null;
+                } else if (!hasCibilSaved && cibilCache) {
+                    cibilPending = !cibilCache.isError && cibilCache.data?.status === 'pending';
+                    cibilFailed = Boolean(cibilCache.isError);
+                    cibilMsg = cibilCache.data?.message || null;
+                }
+                if (hasCibilSaved && !cibilFailed && !cibilPending) cibilMsg = null;
                 bureauAttempts.cibil = {
                     attempted: true,
-                    failed: Boolean(cibilCache.isError),
-                    pending: isPend,
-                    locked: true,
-                    message: cibilCache.data?.message || null
+                    attemptsUsed: cibilAttempts,
+                    maxAttempts: MAX_BUREAU_PULLS,
+                    remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - cibilAttempts),
+                    failed: cibilFailed,
+                    pending: cibilPending,
+                    locked: cibilAttempts >= MAX_BUREAU_PULLS,
+                    message: cibilMsg
                 };
             }
-            if (expCache) {
+
+            // Experian: remains 1-attempt unless manually extended
+            if (hasExperianSaved) {
+                bureauAttempts.experian = { attempted: true, attemptsUsed: 1, maxAttempts: 1, remainingAttempts: 0, failed: false, pending: false, locked: true, message: null };
+            } else if (expCache) {
                 bureauAttempts.experian = {
                     attempted: true,
+                    attemptsUsed: 1,
+                    maxAttempts: 1,
+                    remainingAttempts: 0,
                     failed: Boolean(expCache.isError),
                     pending: false,
                     locked: true,
                     message: expCache.data?.message || null
                 };
-            }
-            if (!bureauAttempts.crif.attempted) {
-                const rLog = await findRecentBureauLogForLead(db, {
-                    apiNames: ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'],
-                    leadId: lid || lead.lead_number,
-                    userId: cid,
-                    days: 3650
-                });
-                if (rLog) {
-                    const pResp = safeJsonParse(rLog.response_payload);
-                    const failed = Boolean(rLog.status === 'FAILED' || pResp?.status === false || pResp?.status === 'error' || Number(pResp?.result_code) === 102 || Number(pResp?.status?.code) >= 400);
-                    bureauAttempts.crif = { attempted: true, failed, pending: false, locked: true, message: pResp?.message || pResp?.status?.message || null };
-                }
-            }
-            if (!bureauAttempts.cibil.attempted) {
-                const cLog = await findRecentBureauLogForLead(db, {
-                    apiNames: ['TransUnion CIBIL Credit Report', 'TransUnion CIBIL Advance V6', 'TransUnion CIBIL Score Hybrid'],
-                    leadId: lid || lead.lead_number,
-                    userId: cid,
-                    days: 3650
-                });
-                if (cLog) {
-                    const pResp = safeJsonParse(cLog.response_payload);
-                    const isPend = Number(pResp?.result_code) === 100 || pResp?.status === 'pending' || pResp?.status?.type === 'pending';
-                    const failed = !isPend && Boolean(cLog.status === 'FAILED' || Number(pResp?.result_code) === 102 || pResp?.error === true || pResp?.status === false || Number(pResp?.status?.code) >= 400);
-                    bureauAttempts.cibil = { attempted: true, failed, pending: isPend, locked: true, message: pResp?.message || pResp?.status?.message || null };
-                }
-            }
-            if (!bureauAttempts.experian.attempted) {
+            } else {
                 const eLog = await findRecentBureauLogForLead(db, {
                     apiNames: ['Experian Credit Report Srv2', 'Experian Credit Report'],
                     leadId: lid || lead.lead_number,
@@ -1545,11 +1616,10 @@ const getLeadByIdHandler = async (req, res) => {
                 if (eLog) {
                     const pResp = safeJsonParse(eLog.response_payload);
                     const failed = Boolean(eLog.status === 'FAILED' || pResp?.status === false || pResp?.error);
-                    bureauAttempts.experian = { attempted: true, failed, pending: false, locked: true, message: pResp?.message || null };
+                    bureauAttempts.experian = { attempted: true, attemptsUsed: 1, maxAttempts: 1, remainingAttempts: 0, failed, pending: false, locked: true, message: pResp?.message || null };
                 }
             }
-        }
-        catch (baErr) {
+        } catch (baErr) {
             console.warn('[getLeadByIdHandler] bureau_attempts notice:', baErr?.message);
         }
         const isRejectedLocked = isLeadRejectedRecord(lead) || isLeadRejectedRecord(formatted);
@@ -1560,26 +1630,21 @@ const getLeadByIdHandler = async (req, res) => {
             bureauAttempts.experian.locked = true;
         }
         formatted.bureau_attempts = bureauAttempts;
-        // Auto-fetch CRIF once when a lead is opened in the telecaller/RM panel (never repeats if already attempted, and never triggers on rejected leads)
-        formatted.auto_crif_triggered = isRejectedLocked
-            ? false
-            : triggerAutoCrifOnTelecallerLeadOpen({
-                lead,
-                formatted,
-                docs,
-                req
-            });
+
+        // Auto-CRIF on lead open is disabled; telecallers manually trigger CRIF / CIBIL (up to 2 times each).
+        formatted.auto_crif_triggered = false;
+
         res.status(200).json({
             status: 'success',
             data: formatted
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('getLeadByIdHandler error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to fetch lead details' });
     }
 };
 exports.getLeadByIdHandler = getLeadByIdHandler;
+
 /**
  * 3. Get Lead Documents
  */
@@ -1589,18 +1654,20 @@ const getLeadDocumentsHandler = async (req, res) => {
         const lead = await TelecallerLeadModel_1.TelecallerLeadModel.getLeadById(userId);
         const customerId = lead ? (toPositiveInt(lead.user_id || lead.customer_id) || '') : userId;
         const targetLeadId = lead?.lead_number || lead?.leadId || lead?.id || userId;
+
         const docs = await DocumentModel_1.DocumentModel.getDocuments(customerId, targetLeadId);
+
         res.status(200).json({
             status: 'success',
             data: docs
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('getLeadDocumentsHandler error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to fetch lead documents' });
     }
 };
 exports.getLeadDocumentsHandler = getLeadDocumentsHandler;
+
 /**
  * 4. Update Lead / Application Status
  */
@@ -1610,19 +1677,21 @@ const updateLeadStatus = async (req, res) => {
         const { status, file_stage, remarks, note, rejection_reason, rejectionReason } = req.body;
         const newStatus = status || file_stage;
         const changedBy = req.telecaller?.id || null;
+
         const lead = await TelecallerLeadModel_1.TelecallerLeadModel.getLeadById(userId);
         if (!lead) {
             res.status(404).json({ status: 'error', message: 'Lead not found' });
             return;
         }
+
         const effectiveRemarks = remarks || note || rejection_reason || rejectionReason;
         await TelecallerLeadModel_1.TelecallerLeadModel.updateStatus(lead.id, newStatus, changedBy, effectiveRemarks, req.body);
+
         res.status(200).json({
             status: 'success',
             message: 'Status updated successfully'
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('updateLeadStatus error:', error);
         const statusCode = error?.statusCode || 500;
         res.status(statusCode).json({
@@ -1633,6 +1702,7 @@ const updateLeadStatus = async (req, res) => {
     }
 };
 exports.updateLeadStatus = updateLeadStatus;
+
 /**
  * 5. Add Lead Log
  */
@@ -1641,52 +1711,70 @@ const addLeadLog = async (req, res) => {
         const userId = req.params.userId || req.params.id;
         const { disposition, remarks, duration, note, action, details } = req.body;
         const agentId = req.telecaller?.id || null;
+
         const lead = await TelecallerLeadModel_1.TelecallerLeadModel.getLeadById(userId);
         if (!lead) {
             res.status(404).json({ status: 'error', message: 'Lead not found' });
             return;
         }
+
         const logRemarks = remarks || note || details || action || 'Activity logged';
         const logDisp = disposition || action || 'CONTACTED';
         const targetAppId = lead.id || lead.application_id;
+
         if (targetAppId) {
-            await TelecallerLeadModel_1.TelecallerLeadModel.addCallLog(targetAppId, agentId, logDisp, Number(duration) || 0, logRemarks);
-            await ApplicationModel_1.ApplicationModel.addNote(targetAppId, agentId, 'TELECALLER', logRemarks);
+            await TelecallerLeadModel_1.TelecallerLeadModel.addCallLog(
+                targetAppId,
+                agentId,
+                logDisp,
+                Number(duration) || 0,
+                logRemarks
+            );
+
+            await ApplicationModel_1.ApplicationModel.addNote(
+                targetAppId,
+                agentId,
+                'TELECALLER',
+                logRemarks
+            );
+
             // Record in unified panel_logs
             try {
                 const db = require('../../config/db').default;
                 let staffName = req.telecaller?.name || 'Telecaller';
                 if (!req.telecaller?.name && agentId) {
                     const [pu] = await db.query('SELECT name FROM panel_users WHERE id = ? LIMIT 1', [agentId]);
-                    if (pu.length > 0)
-                        staffName = pu[0].name;
+                    if (pu.length > 0) staffName = pu[0].name;
                 }
-                await db.query(`INSERT INTO panel_logs (
+                await db.query(
+                    `INSERT INTO panel_logs (
                         lead_id, panel_user_id, panel_name, user_name, action, remarks, details
-                    ) VALUES (?, ?, 'TELECALLER', ?, ?, ?, ?)`, [
-                    targetAppId,
-                    agentId,
-                    staffName,
-                    action || logDisp || 'NOTE_ADDED',
-                    logRemarks,
-                    JSON.stringify({ disposition: logDisp, details: details || logRemarks, panel: 'TELECALLER' })
-                ]);
-            }
-            catch (pErr) {
+                    ) VALUES (?, ?, 'TELECALLER', ?, ?, ?, ?)`,
+                    [
+                        targetAppId,
+                        agentId,
+                        staffName,
+                        action || logDisp || 'NOTE_ADDED',
+                        logRemarks,
+                        JSON.stringify({ disposition: logDisp, details: details || logRemarks, panel: 'TELECALLER' })
+                    ]
+                );
+            } catch (pErr) {
                 console.warn('[addLeadLog] panel_logs insert note:', pErr?.message);
             }
         }
+
         res.status(200).json({
             status: 'success',
             message: 'Log added successfully'
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('addLeadLog error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to add lead log' });
     }
 };
 exports.addLeadLog = addLeadLog;
+
 /**
  * 6. Get Lead Logs (Aggregates unified panel_logs, credit_panel_logs, fcu_panel_logs, lead_assignment_history, telecaller_panel_logs, panel_notes, collection_interaction_logs, loans/disbursal/repayments, and gateway api_logs)
  */
@@ -1701,150 +1789,170 @@ const getLeadLogs = async (req, res) => {
         const customerName = lead?.name || lead?.full_name || 'Applicant';
         const cleanDigits = String(userId || '').replace(/\D/g, '');
         const loanNo = lead?.loan_account_number || (leadNumber ? `LN-${leadNumber}` : null);
+
         if (!leadId && !targetAppId && !customerId && !cleanDigits) {
             res.status(200).json({ status: 'success', data: [] });
             return;
         }
+
         const formatLogDate = (d) => {
-            if (!d)
-                return new Date().toISOString();
-            if (d instanceof Date)
-                return d.toISOString();
+            if (!d) return new Date().toISOString();
+            if (d instanceof Date) return d.toISOString();
             const str = String(d).trim();
             if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(str)) {
                 return str.replace(' ', 'T') + 'Z';
             }
             return str;
         };
+
         const idList = [leadId, targetAppId, customerId].filter(Boolean);
         const numList = idList.filter(id => !isNaN(id));
         if (numList.length === 0 && cleanDigits) {
             numList.push(parseInt(cleanDigits, 10));
         }
+
         const db = require('../../config/db').default;
         const inPlaceholders = numList.map(() => '?').join(',');
+
         // Execute all 9 log queries concurrently via Promise.all
         const fetchPanelLogs = async () => {
-            if (numList.length === 0)
-                return [];
+            if (numList.length === 0) return [];
             try {
-                const [pRows] = await db.query(`SELECT pl.*, pu.name as staff_name, pu.role as staff_role
+                const [pRows] = await db.query(
+                    `SELECT pl.*, pu.name as staff_name, pu.role as staff_role
                      FROM panel_logs pl
                      LEFT JOIN panel_users pu ON pl.panel_user_id = pu.id
                      WHERE pl.lead_id IN (${inPlaceholders})
-                     ORDER BY pl.created_at DESC LIMIT 200`, numList);
+                     ORDER BY pl.created_at DESC LIMIT 200`,
+                    numList
+                );
                 return Array.isArray(pRows) ? pRows : [];
-            }
-            catch (pErr) {
+            } catch (pErr) {
                 console.warn('[getLeadLogs] Failed to fetch panel_logs:', pErr?.message);
                 return [];
             }
         };
+
         const fetchCreditLogs = async () => {
-            if (numList.length === 0)
-                return [];
+            if (numList.length === 0) return [];
             try {
-                const [cRows] = await db.query(`SELECT cpl.*, pu.name as staff_name, pu.role as staff_role
+                const [cRows] = await db.query(
+                    `SELECT cpl.*, pu.name as staff_name, pu.role as staff_role
                      FROM credit_panel_logs cpl
                      LEFT JOIN panel_users pu ON cpl.panel_user_id = pu.id
                      WHERE (cpl.lead_id IN (${inPlaceholders}) OR cpl.lead_id = ?)
                        AND cpl.action != 'CLICKED_ACTION'
-                     ORDER BY cpl.created_at DESC LIMIT 120`, [...numList, parseInt(cleanDigits, 10) || 0]);
+                     ORDER BY cpl.created_at DESC LIMIT 120`,
+                    [...numList, parseInt(cleanDigits, 10) || 0]
+                );
                 return Array.isArray(cRows) ? cRows : [];
-            }
-            catch (cErr) {
+            } catch (cErr) {
                 console.warn('[getLeadLogs] Failed to fetch credit_panel_logs:', cErr?.message);
                 return [];
             }
         };
+
         const fetchFcuLogs = async () => {
-            if (numList.length === 0)
-                return [];
+            if (numList.length === 0) return [];
             try {
-                const [fRows] = await db.query(`SELECT fpl.*, pu.name as staff_name, pu.role as staff_role
+                const [fRows] = await db.query(
+                    `SELECT fpl.*, pu.name as staff_name, pu.role as staff_role
                      FROM fcu_panel_logs fpl
                      LEFT JOIN panel_users pu ON fpl.panel_user_id = pu.id
                      WHERE fpl.lead_id IN (${inPlaceholders})
-                     ORDER BY fpl.created_at DESC LIMIT 60`, numList);
+                     ORDER BY fpl.created_at DESC LIMIT 60`,
+                    numList
+                );
                 return Array.isArray(fRows) ? fRows : [];
-            }
-            catch (fErr) {
+            } catch (fErr) {
                 console.warn('[getLeadLogs] Failed to fetch fcu_panel_logs:', fErr?.message);
                 return [];
             }
         };
+
         const fetchLahLogs = async () => {
-            if (numList.length === 0)
-                return [];
+            if (numList.length === 0) return [];
             try {
-                const [aRows] = await db.query(`SELECT lah.*
+                const [aRows] = await db.query(
+                    `SELECT lah.*
                      FROM lead_assignment_history lah
                      WHERE lah.lead_pk IN (${inPlaceholders})
                         OR lah.lead_id IN (?, ?, ?)
-                     ORDER BY lah.created_at DESC LIMIT 60`, [...numList, leadNumber || '', `LEAD-${cleanDigits}`, `GP-LEAD-${cleanDigits}`]);
+                     ORDER BY lah.created_at DESC LIMIT 60`,
+                    [...numList, leadNumber || '', `LEAD-${cleanDigits}`, `GP-LEAD-${cleanDigits}`]
+                );
                 return Array.isArray(aRows) ? aRows : [];
-            }
-            catch (aErr) {
+            } catch (aErr) {
                 console.warn('[getLeadLogs] Failed to fetch lead_assignment_history:', aErr?.message);
                 return [];
             }
         };
+
         const fetchTeleLogs = async () => {
-            if (numList.length === 0)
-                return [];
+            if (numList.length === 0) return [];
             try {
-                const [tRows] = await db.query(`SELECT tpl.*, pu.name as staff_name
+                const [tRows] = await db.query(
+                    `SELECT tpl.*, pu.name as staff_name
                      FROM telecaller_panel_logs tpl
                      LEFT JOIN panel_users pu ON tpl.panel_user_id = pu.id
                      WHERE tpl.lead_id IN (${inPlaceholders})
-                     ORDER BY tpl.created_at DESC LIMIT 100`, numList);
+                     ORDER BY tpl.created_at DESC LIMIT 100`,
+                    numList
+                );
                 return Array.isArray(tRows) ? tRows : [];
-            }
-            catch (tErr) {
+            } catch (tErr) {
                 console.warn('[getLeadLogs] Failed to fetch telecaller_panel_logs:', tErr?.message);
                 return [];
             }
         };
+
         const fetchNotes = async () => {
-            if (numList.length === 0)
-                return [];
+            if (numList.length === 0) return [];
             try {
-                const [nRows] = await db.query(`SELECT pn.*, pu.name as staff_name, pu.role as staff_role
+                const [nRows] = await db.query(
+                    `SELECT pn.*, pu.name as staff_name, pu.role as staff_role
                      FROM panel_notes pn
                      LEFT JOIN panel_users pu ON pn.panel_user_id = pu.id
                      WHERE pn.lead_id IN (${inPlaceholders})
-                     ORDER BY pn.created_at DESC LIMIT 60`, numList);
+                     ORDER BY pn.created_at DESC LIMIT 60`,
+                    numList
+                );
                 return Array.isArray(nRows) ? nRows : [];
-            }
-            catch (nErr) {
+            } catch (nErr) {
                 console.warn('[getLeadLogs] Failed to fetch panel_notes:', nErr?.message);
                 return [];
             }
         };
+
         const fetchCollectionLogs = async () => {
             try {
-                const [cilRows] = await db.query(`SELECT cil.*
+                const [cilRows] = await db.query(
+                    `SELECT cil.*
                      FROM collection_interaction_logs cil
                      WHERE cil.loan_id = ? OR (cil.borrower_name IS NOT NULL AND cil.borrower_name = ?)
-                     ORDER BY cil.created_at DESC LIMIT 50`, [loanNo || '', customerName]);
+                     ORDER BY cil.created_at DESC LIMIT 50`,
+                    [loanNo || '', customerName]
+                );
                 return Array.isArray(cilRows) ? cilRows : [];
-            }
-            catch (cilErr) {
+            } catch (cilErr) {
                 console.warn('[getLeadLogs] Failed to fetch collection_interaction_logs:', cilErr?.message);
                 return [];
             }
         };
+
         const fetchLoanLogs = async () => {
-            if (numList.length === 0)
-                return [];
+            if (numList.length === 0) return [];
             const resultLogs = [];
             try {
-                const [loans] = await db.query(`SELECT ln.* FROM loans ln WHERE ln.lead_id IN (${inPlaceholders}) OR ln.loan_account_number = ?`, [...numList, loanNo || '']);
+                const [loans] = await db.query(
+                    `SELECT ln.* FROM loans ln WHERE ln.lead_id IN (${inPlaceholders}) OR ln.loan_account_number = ?`,
+                    [...numList, loanNo || '']
+                );
                 if (Array.isArray(loans) && loans.length > 0) {
                     const loanAccNos = loans.map(ln => ln.loan_account_number).filter(Boolean);
                     const loanUserIds = loans.map(ln => ln.user_id).filter(Boolean);
-                    if (customerId)
-                        loanUserIds.push(customerId);
+                    if (customerId) loanUserIds.push(customerId);
+
                     const repWhere = [];
                     const repParams = [];
                     if (loanAccNos.length > 0) {
@@ -1855,26 +1963,29 @@ const getLeadLogs = async (req, res) => {
                         repWhere.push(`user_id IN (${loanUserIds.map(() => '?').join(',')})`);
                         repParams.push(...loanUserIds);
                     }
+
                     let allRepayments = [];
                     if (repWhere.length > 0) {
-                        const [rRows] = await db.query(`SELECT * FROM loan_repayments WHERE ${repWhere.join(' OR ')} ORDER BY created_at DESC LIMIT 60`, repParams);
-                        if (Array.isArray(rRows))
-                            allRepayments = rRows;
+                        const [rRows] = await db.query(
+                            `SELECT * FROM loan_repayments WHERE ${repWhere.join(' OR ')} ORDER BY created_at DESC LIMIT 60`,
+                            repParams
+                        );
+                        if (Array.isArray(rRows)) allRepayments = rRows;
                     }
+
                     const repaymentsByLoanAcc = new Map();
                     const repaymentsByUserId = new Map();
                     for (const rp of allRepayments) {
                         if (rp.loan_id) {
-                            if (!repaymentsByLoanAcc.has(rp.loan_id))
-                                repaymentsByLoanAcc.set(rp.loan_id, []);
+                            if (!repaymentsByLoanAcc.has(rp.loan_id)) repaymentsByLoanAcc.set(rp.loan_id, []);
                             repaymentsByLoanAcc.get(rp.loan_id).push(rp);
                         }
                         if (rp.user_id) {
-                            if (!repaymentsByUserId.has(rp.user_id))
-                                repaymentsByUserId.set(rp.user_id, []);
+                            if (!repaymentsByUserId.has(rp.user_id)) repaymentsByUserId.set(rp.user_id, []);
                             repaymentsByUserId.get(rp.user_id).push(rp);
                         }
                     }
+
                     for (const ln of loans) {
                         if (ln.disbursement_date || ['ACTIVE', 'DISBURSED', 'SANCTIONED', 'CLOSED'].includes(String(ln.status).toUpperCase())) {
                             resultLogs.push({
@@ -1893,9 +2004,9 @@ const getLeadLogs = async (req, res) => {
                             });
                         }
                         const repayments = (ln.loan_account_number && repaymentsByLoanAcc.get(ln.loan_account_number)) ||
-                            (ln.user_id && repaymentsByUserId.get(ln.user_id)) ||
-                            (customerId && repaymentsByUserId.get(customerId)) ||
-                            [];
+                                           (ln.user_id && repaymentsByUserId.get(ln.user_id)) ||
+                                           (customerId && repaymentsByUserId.get(customerId)) ||
+                                           [];
                         for (const rp of repayments.slice(0, 30)) {
                             resultLogs.push({
                                 id: `REPAY-${rp.id}`,
@@ -1914,17 +2025,18 @@ const getLeadLogs = async (req, res) => {
                         }
                     }
                 }
-            }
-            catch (loanErr) {
+            } catch (loanErr) {
                 console.warn('[getLeadLogs] Failed to fetch loans/repayments:', loanErr?.message);
             }
             return resultLogs;
         };
+
         const fetchApiLogs = async () => {
             try {
                 const numUserId = parseInt(String(userId).replace(/\D/g, ''), 10);
                 const leadStr = String(userId);
-                const [rows] = await db.query(`SELECT id, request_id, module_stage, api_category, api_name, service_provider, 
+                const [rows] = await db.query(
+                    `SELECT id, request_id, module_stage, api_category, api_name, service_provider, 
                             caller_name, caller_role, caller_ip, http_method, response_status_code, 
                             status, error_message, base_cost, unit_cost, execution_time_ms, created_at 
                      FROM api_logs 
@@ -1934,15 +2046,27 @@ const getLeadLogs = async (req, res) => {
                         OR lead_id = ?
                         OR application_id = ?
                         OR application_id = ?
-                     ORDER BY id DESC LIMIT 40`, [isNaN(numUserId) ? null : numUserId, leadStr, `FL-LEAD-${numUserId}`, `GP-LEAD-${numUserId}`, targetAppId || null, leadId || null]);
+                     ORDER BY id DESC LIMIT 40`,
+                    [isNaN(numUserId) ? null : numUserId, leadStr, `FL-LEAD-${numUserId}`, `GP-LEAD-${numUserId}`, targetAppId || null, leadId || null]
+                );
                 return Array.isArray(rows) ? rows : [];
-            }
-            catch (apiErr) {
+            } catch (apiErr) {
                 console.warn('[getLeadLogs] Failed to fetch api_logs:', apiErr?.message);
                 return [];
             }
         };
-        const [panelLogs, creditLogs, fcuLogs, lahLogs, teleLogs, notes, collectionLogs, loanLogs, apiLogs] = await Promise.all([
+
+        const [
+            panelLogs,
+            creditLogs,
+            fcuLogs,
+            lahLogs,
+            teleLogs,
+            notes,
+            collectionLogs,
+            loanLogs,
+            apiLogs
+        ] = await Promise.all([
             fetchPanelLogs(),
             fetchCreditLogs(),
             fetchFcuLogs(),
@@ -1953,63 +2077,64 @@ const getLeadLogs = async (req, res) => {
             fetchLoanLogs(),
             fetchApiLogs()
         ]);
+
         // Assemble unified list
         const rawEntries = [
             ...panelLogs
                 .filter(p => p.action !== 'METADATA_RECORDED' && p.action !== 'DEVICE_METADATA_SAVED' && (p.remarks || (p.details && p.details !== '{}')))
                 .map(p => {
-                const logDate = formatLogDate(p.created_at);
-                let detailsStr = p.remarks || p.action || '-';
-                if (p.details) {
-                    try {
-                        const parsedDetails = typeof p.details === 'string' ? JSON.parse(p.details) : p.details;
-                        if (Array.isArray(parsedDetails?.changes) && parsedDetails.changes.length > 0) {
-                            const changeDetails = parsedDetails.changes.map(c => `${c.label || c.field}: "${c.oldValue || '—'}" ➔ "${c.newValue || '—'}"`).join(', ');
-                            detailsStr = p.remarks ? `${p.remarks} (${changeDetails})` : changeDetails;
+                    const logDate = formatLogDate(p.created_at);
+                    let detailsStr = p.remarks || p.action || '-';
+                    if (p.details) {
+                        try {
+                            const parsedDetails = typeof p.details === 'string' ? JSON.parse(p.details) : p.details;
+                            if (Array.isArray(parsedDetails?.changes) && parsedDetails.changes.length > 0) {
+                                const changeDetails = parsedDetails.changes.map(c => `${c.label || c.field}: "${c.oldValue || '—'}" ➔ "${c.newValue || '—'}"`).join(', ');
+                                detailsStr = p.remarks ? `${p.remarks} (${changeDetails})` : changeDetails;
+                            }
+                        } catch (_) {}
+                    }
+
+                    let staffUser = p.user_name || p.staff_name || (p.panel_name ? `${p.panel_name} Staff` : 'System');
+                    let panelRole = p.panel_name || p.staff_role || 'OPERATIONS';
+
+                    // In FriendlySalary workflow, FCU is strictly Credit Desk
+                    if (String(panelRole).toUpperCase() === 'FCU' || String(p.panel_name).toUpperCase() === 'FCU') {
+                        panelRole = 'CREDIT';
+                        staffUser = String(staffUser).replace(/\bFCU\b/gi, 'Credit');
+                        detailsStr = String(detailsStr).replace(/\[FCU\]/gi, '[CREDIT]');
+                    }
+
+                    // Normalize Onboarding / Customer actions
+                    const isCustomerAction = ['PAN_VERIFIED', 'BASIC_DETAILS_SAVED', 'PERSONAL_DETAILS_SAVED', 'BANK_STATEMENT_UPLOAD', 'KYC Selfie and Full Onboarding Completed'].includes(p.action) ||
+                                             (p.panel_name === 'ADMIN' && (!p.user_name || p.user_name === 'System') && (p.action.includes('DETAILS') || p.action.includes('VERIFIED')));
+                    if (isCustomerAction) {
+                        staffUser = customerName ? `${customerName} (Applicant)` : 'Customer (Self)';
+                        panelRole = 'CUSTOMER';
+                        if (!p.remarks) {
+                            if (p.action === 'PAN_VERIFIED') detailsStr = 'PAN card verified successfully via verification API';
+                            else if (p.action === 'BASIC_DETAILS_SAVED') detailsStr = 'Basic profile & KYC data submitted by applicant';
+                            else if (p.action === 'PERSONAL_DETAILS_SAVED') detailsStr = 'Personal, employment & residential details saved';
+                            else if (p.action === 'BANK_STATEMENT_UPLOAD') detailsStr = 'Bank statement uploaded and financial statement analyzed';
                         }
                     }
-                    catch (_) { }
-                }
-                let staffUser = p.user_name || p.staff_name || (p.panel_name ? `${p.panel_name} Staff` : 'System');
-                let panelRole = p.panel_name || p.staff_role || 'OPERATIONS';
-                // In FriendlySalary workflow, FCU is strictly Credit Desk
-                if (String(panelRole).toUpperCase() === 'FCU' || String(p.panel_name).toUpperCase() === 'FCU') {
-                    panelRole = 'CREDIT';
-                    staffUser = String(staffUser).replace(/\bFCU\b/gi, 'Credit');
-                    detailsStr = String(detailsStr).replace(/\[FCU\]/gi, '[CREDIT]');
-                }
-                // Normalize Onboarding / Customer actions
-                const isCustomerAction = ['PAN_VERIFIED', 'BASIC_DETAILS_SAVED', 'PERSONAL_DETAILS_SAVED', 'BANK_STATEMENT_UPLOAD', 'KYC Selfie and Full Onboarding Completed'].includes(p.action) ||
-                    (p.panel_name === 'ADMIN' && (!p.user_name || p.user_name === 'System') && (p.action.includes('DETAILS') || p.action.includes('VERIFIED')));
-                if (isCustomerAction) {
-                    staffUser = customerName ? `${customerName} (Applicant)` : 'Customer (Self)';
-                    panelRole = 'CUSTOMER';
-                    if (!p.remarks) {
-                        if (p.action === 'PAN_VERIFIED')
-                            detailsStr = 'PAN card verified successfully via verification API';
-                        else if (p.action === 'BASIC_DETAILS_SAVED')
-                            detailsStr = 'Basic profile & KYC data submitted by applicant';
-                        else if (p.action === 'PERSONAL_DETAILS_SAVED')
-                            detailsStr = 'Personal, employment & residential details saved';
-                        else if (p.action === 'BANK_STATEMENT_UPLOAD')
-                            detailsStr = 'Bank statement uploaded and financial statement analyzed';
-                    }
-                }
-                return {
-                    id: `PANEL-${p.id}`,
-                    action: p.action || 'ACTIVITY',
-                    status: p.new_status || p.action || 'ACTIVITY',
-                    disposition: p.new_status || p.action,
-                    remarks: p.remarks || detailsStr,
-                    details: detailsStr,
-                    performed_by: staffUser,
-                    user: staffUser,
-                    role: panelRole,
-                    department: p.panel_name || 'OPERATIONS',
-                    date: logDate,
-                    created_at: logDate
-                };
-            }),
+
+                    return {
+                        id: `PANEL-${p.id}`,
+                        action: p.action || 'ACTIVITY',
+                        status: p.new_status || p.action || 'ACTIVITY',
+                        disposition: p.new_status || p.action,
+                        remarks: p.remarks || detailsStr,
+                        details: detailsStr,
+                        performed_by: staffUser,
+                        user: staffUser,
+                        role: panelRole,
+                        department: p.panel_name || 'OPERATIONS',
+                        date: logDate,
+                        created_at: logDate
+                    };
+                }),
+
             ...creditLogs.map(c => {
                 const logDate = formatLogDate(c.created_at);
                 let detailsStr = c.remarks || c.action || 'Credit action logged';
@@ -2019,9 +2144,11 @@ const getLeadLogs = async (req, res) => {
                 if (c.risk_grade && !detailsStr.includes('Risk Grade')) {
                     detailsStr += ` | Risk Grade: ${c.risk_grade}`;
                 }
+
                 const isCustomer = c.user_name === 'Customer' || (c.action && c.action.includes('VIDEO_KYC_SUBMITTED'));
                 const staffUser = isCustomer ? (customerName ? `${customerName} (Applicant)` : 'Customer (Self)') : (c.user_name || c.staff_name || 'Credit Manager');
                 const role = isCustomer ? 'CUSTOMER' : 'CREDIT';
+
                 return {
                     id: `CREDIT-${c.id}`,
                     action: c.action || 'CREDIT_DECISION',
@@ -2037,16 +2164,15 @@ const getLeadLogs = async (req, res) => {
                     created_at: logDate
                 };
             }),
+
             ...fcuLogs.map(f => {
                 const logDate = formatLogDate(f.created_at);
                 const detailsStr = `${f.verification_type ? `[${f.verification_type}] ` : ''}${f.remarks || f.verification_status || 'Credit verification logged'}`.replace(/\bFCU\b/gi, 'Credit');
                 const staffUser = (f.user_name || f.staff_name || 'Credit Officer').replace(/\bFCU\b/gi, 'Credit');
                 let act = f.action || f.verification_type || 'CREDIT_VERIFICATION';
-                if (act.includes('FCU'))
-                    act = act.replace(/FCU/g, 'CREDIT');
+                if (act.includes('FCU')) act = act.replace(/FCU/g, 'CREDIT');
                 let st = f.new_status || f.verification_status || f.action || 'CREDIT_PROCESSED';
-                if (st.includes('FCU'))
-                    st = st.replace(/FCU/g, 'CREDIT');
+                if (st.includes('FCU')) st = st.replace(/FCU/g, 'CREDIT');
                 return {
                     id: `CREDIT-FCU-${f.id}`,
                     action: act,
@@ -2062,6 +2188,7 @@ const getLeadLogs = async (req, res) => {
                     created_at: logDate
                 };
             }),
+
             ...lahLogs.map(a => {
                 const logDate = formatLogDate(a.created_at || a.assigned_at);
                 const assignBy = a.assigned_by_name || (a.assigned_by === 0 ? 'System Auto-Assign' : 'Supervisor');
@@ -2083,6 +2210,7 @@ const getLeadLogs = async (req, res) => {
                     created_at: logDate
                 };
             }),
+
             ...teleLogs.map(t => {
                 const logDate = formatLogDate(t.created_at);
                 const isCall = t.call_disposition || t.action === 'CALL_LOG' || t.action === 'CALL_ATTEMPT' || (t.call_duration_seconds > 0);
@@ -2107,6 +2235,7 @@ const getLeadLogs = async (req, res) => {
                     created_at: logDate
                 };
             }),
+
             ...notes.map(n => {
                 const logDate = formatLogDate(n.created_at);
                 const noteDept = (n.panel_name || n.department || 'OPERATIONS').toUpperCase() === 'FCU' ? 'CREDIT' : (n.panel_name || n.department || 'OPERATIONS');
@@ -2126,13 +2255,12 @@ const getLeadLogs = async (req, res) => {
                     created_at: logDate
                 };
             }),
+
             ...collectionLogs.map(c => {
                 const logDate = formatLogDate(c.created_at);
                 let detailsStr = c.notes || c.outcome || 'Collection interaction logged';
-                if (c.ptp_date)
-                    detailsStr += ` | PTP Date: ${new Date(c.ptp_date).toLocaleDateString('en-IN')}`;
-                if (c.ptp_amount)
-                    detailsStr += ` | PTP Amount: ₹${Number(c.ptp_amount).toLocaleString('en-IN')}`;
+                if (c.ptp_date) detailsStr += ` | PTP Date: ${new Date(c.ptp_date).toLocaleDateString('en-IN')}`;
+                if (c.ptp_amount) detailsStr += ` | PTP Amount: ₹${Number(c.ptp_amount).toLocaleString('en-IN')}`;
                 const staffUser = c.officer_name || 'Collection Officer';
                 return {
                     id: `COLL-${c.id}`,
@@ -2149,73 +2277,71 @@ const getLeadLogs = async (req, res) => {
                     created_at: logDate
                 };
             }),
+
             ...loanLogs,
+
             ...apiLogs.map(a => {
                 const logDate = formatLogDate(a.created_at);
                 const isSuccess = a.status === 'SUCCESS';
                 const rawName = String(a.api_name || 'Verification API').trim();
                 const lower = rawName.toLowerCase();
+
                 let cleanAction = 'KYC_VERIFICATION';
                 let performedBy = 'System Verification';
                 let cleanRole = 'KYC';
                 let cleanDetails = '';
+
                 if (lower.includes('digilocker') || lower.includes('aadhar') || lower.includes('aadhaar')) {
                     cleanAction = isSuccess ? 'AADHAAR_VERIFIED' : 'AADHAAR_FAILED';
                     performedBy = 'DigiLocker System';
                     cleanDetails = isSuccess
                         ? 'Aadhaar identity verification completed successfully via DigiLocker'
                         : `Aadhaar verification failed: ${a.error_message || 'Verification could not be completed'}`;
-                }
-                else if (lower.includes('pan')) {
+                } else if (lower.includes('pan')) {
                     cleanAction = isSuccess ? 'PAN_VERIFIED' : 'PAN_FAILED';
                     performedBy = 'NSDL / Income Tax Verification';
                     cleanDetails = isSuccess
                         ? 'PAN card verified successfully via verification API'
                         : `PAN verification failed: ${a.error_message || 'Verification could not be completed'}`;
-                }
-                else if (lower.includes('uan') || lower.includes('epfo')) {
+                } else if (lower.includes('uan') || lower.includes('epfo')) {
                     cleanAction = isSuccess ? 'UAN_VERIFIED' : 'UAN_FAILED';
                     performedBy = 'EPFO Gateway';
                     cleanDetails = isSuccess
                         ? 'EPFO employment & UAN profile verified successfully'
                         : `UAN verification failed: ${a.error_message || 'UAN not found or unverifiable'}`;
-                }
-                else if (lower.includes('ckyc')) {
+                } else if (lower.includes('ckyc')) {
                     cleanAction = isSuccess ? 'CKYC_VERIFIED' : 'CKYC_FAILED';
                     performedBy = 'Central KYC Registry';
                     cleanDetails = isSuccess
                         ? 'Central KYC (CKYC) record fetched and verified successfully'
                         : `Central KYC verification failed: ${a.error_message || 'CKYC record not found'}`;
-                }
-                else if (lower.includes('bank') || lower.includes('penny')) {
+                } else if (lower.includes('bank') || lower.includes('penny')) {
                     cleanAction = isSuccess ? 'BANK_VERIFIED' : 'BANK_FAILED';
                     performedBy = 'NPCI / Bank Gateway';
                     cleanRole = 'BANKING';
                     cleanDetails = isSuccess
                         ? 'Bank account verified successfully via penny drop'
                         : `Bank account verification failed: ${a.error_message || 'Bank account invalid'}`;
-                }
-                else if (lower.includes('face') || lower.includes('selfie')) {
+                } else if (lower.includes('face') || lower.includes('selfie')) {
                     cleanAction = isSuccess ? 'FACE_MATCH_VERIFIED' : 'FACE_MATCH_FAILED';
                     performedBy = 'Face Match Engine';
                     cleanDetails = isSuccess
                         ? 'Applicant live selfie and KYC photo match verified'
                         : `Face match verification failed: ${a.error_message || 'Match score below policy threshold'}`;
-                }
-                else if (lower.includes('bureau') || lower.includes('cibil') || lower.includes('crif')) {
+                } else if (lower.includes('bureau') || lower.includes('cibil') || lower.includes('crif')) {
                     cleanAction = isSuccess ? 'BUREAU_PULLED' : 'BUREAU_FAILED';
                     performedBy = 'TransUnion CIBIL / CRIF';
                     cleanRole = 'CREDIT';
                     cleanDetails = isSuccess
                         ? 'Credit Bureau CIR report generated successfully'
                         : `Credit Bureau fetch failed: ${a.error_message || 'Service unavailable'}`;
-                }
-                else {
+                } else {
                     cleanAction = isSuccess ? 'API_VERIFICATION_SUCCESS' : 'API_VERIFICATION_FAILED';
                     cleanDetails = isSuccess
                         ? `${rawName} verification completed successfully`
                         : `${rawName} verification failed: ${a.error_message || 'Verification error'}`;
                 }
+
                 return {
                     id: `API-${a.id}`,
                     action: cleanAction,
@@ -2232,17 +2358,18 @@ const getLeadLogs = async (req, res) => {
                 };
             })
         ];
+
         // Smart deduplication across merged multi-panel tables (60-second window per action)
         const seen = new Map();
         const merged = [];
+
         for (const log of rawEntries) {
             let normAction = String(log.action || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-            if (normAction === 'LEADFIELDEDIT')
-                normAction = 'FIELDEDITED';
-            if (normAction === 'STATUSUPDATED')
-                normAction = 'STATUSUPDATE';
+            if (normAction === 'LEADFIELDEDIT') normAction = 'FIELDEDITED';
+            if (normAction === 'STATUSUPDATED') normAction = 'STATUSUPDATE';
             const timeBucket = Math.floor(new Date(log.created_at).getTime() / 60000);
             const key = `${normAction}_${timeBucket}`;
+
             if (seen.has(key)) {
                 const existing = seen.get(key);
                 if ((log.details?.length || 0) > (existing.details?.length || 0)) {
@@ -2251,21 +2378,24 @@ const getLeadLogs = async (req, res) => {
                 }
                 continue;
             }
+
             seen.set(key, log);
             merged.push(log);
         }
+
         merged.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
         res.status(200).json({
             status: 'success',
             data: merged
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('getLeadLogs error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to fetch lead logs' });
     }
 };
 exports.getLeadLogs = getLeadLogs;
+
 /**
  * 7. Verify Document
  */
@@ -2275,18 +2405,26 @@ const verifyCustomerDocHandler = async (req, res) => {
         const fileName = req.body.fileName || req.body.name || (typeof docId === 'string' && docId.includes('.') ? docId : null);
         const { status, remarks, rejectionReason } = req.body;
         const verifiedBy = req.telecaller?.id || null;
-        await DocumentModel_1.DocumentModel.verifyDocument(docId, verifiedBy, status || 'VERIFIED', remarks || rejectionReason, fileName);
+
+        await DocumentModel_1.DocumentModel.verifyDocument(
+            docId,
+            verifiedBy,
+            status || 'VERIFIED',
+            remarks || rejectionReason,
+            fileName
+        );
+
         res.status(200).json({
             status: 'success',
             message: 'Document verified successfully on server'
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('verifyCustomerDocHandler error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to verify document' });
     }
 };
 exports.verifyCustomerDocHandler = verifyCustomerDocHandler;
+
 /**
  * 8. Fraud & Rejection Remarks
  */
@@ -2298,39 +2436,44 @@ const updateLeadFraudStatus = async (req, res) => {
         const isPermanent = fraudStatus === 'REPORT_FRAUD' || fraudStatus === 'PERMANENT_REJECT';
         const reasonPrefix = isPermanent ? 'Permanent Reject' : 'Reject (45-Day Cooling Period)';
         const reasonText = remarks ? `${reasonPrefix}: ${remarks}` : reasonPrefix;
+
         await TelecallerLeadModel_1.TelecallerLeadModel.updateStatus(leadId, 'REJECTED', changedBy, reasonText, {
             fraudStatus: isPermanent ? 'REPORT_FRAUD' : 'NOT_FRAUD',
             rejectionReason: reasonText,
             remarks: remarks || reasonText
         });
+
         try {
             const db = require('../../config/db').default;
             const lead = await TelecallerLeadModel_1.TelecallerLeadModel.getLeadById(leadId);
             const customerId = lead?.customer_id || lead?.user_id;
             const canReapply = !isPermanent ? new Date(Date.now() + 45 * 24 * 60 * 60 * 1000) : null;
             if (customerId) {
-                await db.query(`INSERT INTO rejected_loans (user_id, application_id, rejection_reasons, remarks, fraud_status, is_permanent_ban, can_reapply_after)
+                await db.query(
+                    `INSERT INTO rejected_loans (user_id, application_id, rejection_reasons, remarks, fraud_status, is_permanent_ban, can_reapply_after)
                      VALUES (?, ?, ?, ?, ?, ?, ?)
-                     ON DUPLICATE KEY UPDATE rejection_reasons = VALUES(rejection_reasons), remarks = VALUES(remarks), fraud_status = VALUES(fraud_status), is_permanent_ban = VALUES(is_permanent_ban), can_reapply_after = VALUES(can_reapply_after)`, [
-                    customerId,
-                    lead?.application_id || null,
-                    JSON.stringify([reasonText]),
-                    remarks || reasonText,
-                    isPermanent ? 'REPORT_FRAUD' : 'NOT_FRAUD',
-                    isPermanent ? 1 : 0,
-                    canReapply
-                ]).catch(() => { });
+                     ON DUPLICATE KEY UPDATE rejection_reasons = VALUES(rejection_reasons), remarks = VALUES(remarks), fraud_status = VALUES(fraud_status), is_permanent_ban = VALUES(is_permanent_ban), can_reapply_after = VALUES(can_reapply_after)`,
+                    [
+                        customerId,
+                        lead?.application_id || null,
+                        JSON.stringify([reasonText]),
+                        remarks || reasonText,
+                        isPermanent ? 'REPORT_FRAUD' : 'NOT_FRAUD',
+                        isPermanent ? 1 : 0,
+                        canReapply
+                    ]
+                ).catch(() => {});
             }
-        }
-        catch (_) { }
+        } catch (_) {}
+
         res.status(200).json({ status: 'success', message: 'Fraud status updated' });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('updateLeadFraudStatus error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to update fraud status' });
     }
 };
 exports.updateLeadFraudStatus = updateLeadFraudStatus;
+
 const updateLeadRejectionRemarks = async (req, res) => {
     try {
         const leadId = req.params.id || req.body.leadId;
@@ -2338,18 +2481,20 @@ const updateLeadRejectionRemarks = async (req, res) => {
         const changedBy = req.telecaller?.id || null;
         const reasonText = rejectionReason || (Array.isArray(rejectionReasons) ? rejectionReasons.join('; ') : rejectionReasons) || remarks || 'Rejected by Telecaller';
         const finalRemarks = remarks ? `${reasonText} - ${remarks}` : reasonText;
+
         await TelecallerLeadModel_1.TelecallerLeadModel.updateStatus(leadId, 'REJECTED', changedBy, finalRemarks, {
             rejectionReason: reasonText,
             remarks: finalRemarks
         });
+
         res.status(200).json({ status: 'success', message: 'Rejection remarks recorded' });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('updateLeadRejectionRemarks error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to record rejection remarks' });
     }
 };
 exports.updateLeadRejectionRemarks = updateLeadRejectionRemarks;
+
 const getRejectionReportStats = async (req, res) => {
     res.status(200).json({
         status: 'success',
@@ -2357,6 +2502,7 @@ const getRejectionReportStats = async (req, res) => {
     });
 };
 exports.getRejectionReportStats = getRejectionReportStats;
+
 /**
  * 9. Lead Loans & Manual Repayments
  */
@@ -2368,32 +2514,36 @@ const getLeadLoansHandler = async (req, res) => {
             res.status(200).json({ status: 'success', data: [] });
             return;
         }
+
         const loan = await LoanRepaymentModel_1.LoanRepaymentModel.getLoanByApplication(lead.application_id);
         if (!loan) {
             res.status(200).json({ status: 'success', data: [] });
             return;
         }
+
         const schedules = await LoanRepaymentModel_1.LoanRepaymentModel.getRepaymentSchedule(loan.id);
         const payments = await LoanRepaymentModel_1.LoanRepaymentModel.getPayments(loan.id);
+
         res.status(200).json({
             status: 'success',
             data: [{
-                    ...loan,
-                    repayment_schedules: schedules,
-                    payments
-                }]
+                ...loan,
+                repayment_schedules: schedules,
+                payments
+            }]
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('getLeadLoansHandler error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to fetch loans' });
     }
 };
 exports.getLeadLoansHandler = getLeadLoansHandler;
+
 const recordManualRepaymentHandler = async (req, res) => {
     try {
         const { loanId, repaymentScheduleId, amount, paymentMethod = 'UPI', transactionReference, remarks } = req.body;
         const agentId = req.telecaller?.id || null;
+
         const paymentId = await LoanRepaymentModel_1.LoanRepaymentModel.recordPayment({
             loanId,
             repaymentScheduleId,
@@ -2404,18 +2554,19 @@ const recordManualRepaymentHandler = async (req, res) => {
             remarks,
             createdBy: agentId
         });
+
         res.status(200).json({
             status: 'success',
             message: 'Repayment recorded successfully',
             paymentId
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('recordManualRepaymentHandler error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to record repayment' });
     }
 };
 exports.recordManualRepaymentHandler = recordManualRepaymentHandler;
+
 const updateLeadLoanId = async (req, res) => {
     try {
         const userId = req.params.userId;
@@ -2429,13 +2580,13 @@ const updateLeadLoanId = async (req, res) => {
             message: cleanVal ? `Loan ID ${cleanVal} assigned successfully` : 'Loan ID cleared successfully',
             loan_id: cleanVal || null
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('updateLeadLoanId error:', error);
         res.status(500).json({ status: 'error', message: 'Failed to update Loan ID' });
     }
 };
 exports.updateLeadLoanId = updateLeadLoanId;
+
 const markLeadViewedHandler = async (req, res) => {
     try {
         const userId = req.params.userId || req.params.id;
@@ -2447,7 +2598,8 @@ const markLeadViewedHandler = async (req, res) => {
         const isNum = /^\d+$/.test(clean);
         const numericVal = isNum ? parseInt(clean, 10) : (/^\d+$/.test(cleanNum) ? parseInt(cleanNum, 10) : 0);
         const db = require('../../config/db').default;
-        await db.query(`UPDATE leads 
+        await db.query(
+            `UPDATE leads 
              SET is_viewed = 1,
                  viewed_at = COALESCE(viewed_at, NOW()),
                  status = CASE 
@@ -2459,15 +2611,17 @@ const markLeadViewedHandler = async (req, res) => {
                 OR lead_number = ? 
                 OR lead_number = CONCAT('LEAD-', ?) 
                 OR lead_number = CONCAT('GP-LEAD-', ?)
-                OR (? > 0 AND id = ?)`, [clean, cleanNum, cleanNum, cleanNum, numericVal, numericVal]);
+                OR (? > 0 AND id = ?)`,
+            [clean, cleanNum, cleanNum, cleanNum, numericVal, numericVal]
+        );
         res.status(200).json({ status: 'success', message: 'Lead marked as viewed' });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('markLeadViewedHandler error:', error);
         res.status(500).json({ status: 'error', message: error.message });
     }
 };
 exports.markLeadViewedHandler = markLeadViewedHandler;
+
 /**
  * Universal RM Lead Details Update Handler (Direct DB Edit for Any Field)
  */
@@ -2477,21 +2631,24 @@ const updateLeadDetailsHandler = async (req, res) => {
         if (!userId) {
             return res.status(400).json({ status: 'error', message: 'Lead / User ID is required' });
         }
+
         const editorInfo = {
             id: req.telecaller?.id || null,
             name: req.telecaller?.name || req.telecaller?.email || 'RM Telecaller',
             email: req.telecaller?.email || '',
             role: req.telecaller?.role || 'TELECALLER'
         };
+
         const updatedLead = await TelecallerLeadModel_1.TelecallerLeadModel.updateLeadFields(userId, req.body, editorInfo);
+
         const formattedLead = formatSingleLead(updatedLead);
+
         res.status(200).json({
             status: 'success',
             message: 'Lead details updated successfully in database',
             data: formattedLead || updatedLead
         });
-    }
-    catch (error) {
+    } catch (error) {
         console.error('updateLeadDetailsHandler error:', error);
         const statusCode = error?.statusCode || 500;
         res.status(statusCode).json({

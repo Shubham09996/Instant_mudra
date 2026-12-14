@@ -19,7 +19,8 @@ const {
 const {
     getCachedLookup,
     setCachedLookup,
-    findRecentBureauLogForLead
+    findRecentBureauLogForLead,
+    countBureauLogsForLead
 } = require("../../utils/apiLookupCache");
 const { isLeadRejectedRecord } = require("../rejectedLeadLock");
 
@@ -1482,10 +1483,11 @@ const getLeadByIdHandler = async (req, res) => {
         }
 
         // Build persistent 1-attempt bureau lock flags so UI disables buttons even after reload or failure/pending
+        const MAX_BUREAU_PULLS = 2;
         const bureauAttempts = {
-            crif: { attempted: false, failed: false, pending: false, locked: false, message: null },
-            cibil: { attempted: false, failed: false, pending: false, locked: false, message: null },
-            experian: { attempted: false, failed: false, pending: false, locked: false, message: null }
+            crif: { attempted: false, attemptsUsed: 0, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: MAX_BUREAU_PULLS, failed: false, pending: false, locked: false, message: null },
+            cibil: { attempted: false, attemptsUsed: 0, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: MAX_BUREAU_PULLS, failed: false, pending: false, locked: false, message: null },
+            experian: { attempted: false, attemptsUsed: 0, maxAttempts: 1, remainingAttempts: 1, failed: false, pending: false, locked: false, message: null }
         };
         try {
             const db = require('../../config/db').default;
@@ -1510,79 +1512,101 @@ const getLeadByIdHandler = async (req, res) => {
                 (formatted.experian_data && typeof formatted.experian_data === 'object' && formatted.experian_data.status !== false && !formatted.experian_data.error)
             );
 
-            if (hasCrifSaved) bureauAttempts.crif = { attempted: true, failed: false, pending: false, locked: true, message: null };
-            if (hasCibilSaved) bureauAttempts.cibil = { attempted: true, failed: false, pending: false, locked: true, message: null };
-            if (hasExperianSaved) bureauAttempts.experian = { attempted: true, failed: false, pending: false, locked: true, message: null };
-
             const mkKeys = (prefix) => [
                 lid ? `${prefix}:LEAD:${lid}` : null,
                 cid ? `${prefix}:USER:${cid}` : null,
                 validPan ? `${prefix}:PAN:${validPan}` : null
             ].filter(Boolean);
 
-            const [crifCache, cibilCache, expCache] = await Promise.all([
-                bureauAttempts.crif.attempted ? null : getCachedLookup(mkKeys('CRIF')),
-                bureauAttempts.cibil.attempted ? null : getCachedLookup(mkKeys('CIBIL')),
-                bureauAttempts.experian.attempted ? null : getCachedLookup(mkKeys('EXPERIAN'))
+            const crifApiNames = ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'];
+            const cibilApiNames = ['TransUnion CIBIL Credit Report', 'TransUnion CIBIL Advance V6', 'TransUnion CIBIL Score Hybrid'];
+
+            const [crifCache, cibilCache, expCache, crifLogCount, cibilLogCount, rLog, cLog] = await Promise.all([
+                getCachedLookup(mkKeys('CRIF')),
+                getCachedLookup(mkKeys('CIBIL')),
+                hasExperianSaved ? null : getCachedLookup(mkKeys('EXPERIAN')),
+                countBureauLogsForLead(db, { apiNames: crifApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 }),
+                countBureauLogsForLead(db, { apiNames: cibilApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 }),
+                findRecentBureauLogForLead(db, { apiNames: crifApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 }),
+                findRecentBureauLogForLead(db, { apiNames: cibilApiNames, leadId: lid || lead.lead_number, userId: cid, days: 3650 })
             ]);
 
-            if (crifCache) {
+            // CRIF High Mark: allow up to 2 manual fetches per lead
+            const crifAttempts = Math.min(
+                MAX_BUREAU_PULLS,
+                Math.max(crifLogCount, (hasCrifSaved || crifCache || rLog) ? 1 : 0)
+            );
+            if (crifAttempts > 0) {
+                let crifFailed = false;
+                let crifMsg = null;
+                if (rLog) {
+                    const pResp = safeJsonParse(rLog.response_payload);
+                    crifFailed = Boolean(rLog.status === 'FAILED' || pResp?.status === false || pResp?.status === 'error' || Number(pResp?.result_code) === 102 || Number(pResp?.status?.code) >= 400);
+                    crifMsg = pResp?.message || pResp?.status?.message || null;
+                } else if (!hasCrifSaved && crifCache) {
+                    crifFailed = Boolean(crifCache.isError);
+                    crifMsg = crifCache.data?.message || null;
+                }
+                if (hasCrifSaved && !crifFailed) crifMsg = null;
                 bureauAttempts.crif = {
                     attempted: true,
-                    failed: Boolean(crifCache.isError),
+                    attemptsUsed: crifAttempts,
+                    maxAttempts: MAX_BUREAU_PULLS,
+                    remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - crifAttempts),
+                    failed: crifFailed,
                     pending: false,
-                    locked: true,
-                    message: crifCache.data?.message || null
+                    locked: crifAttempts >= MAX_BUREAU_PULLS,
+                    message: crifMsg
                 };
             }
-            if (cibilCache) {
-                const isPend = !cibilCache.isError && cibilCache.data?.status === 'pending';
+
+            // TransUnion CIBIL: independently unlocked, allow up to 2 manual fetches per lead
+            const cibilAttempts = Math.min(
+                MAX_BUREAU_PULLS,
+                Math.max(cibilLogCount, (hasCibilSaved || cibilCache || cLog) ? 1 : 0)
+            );
+            if (cibilAttempts > 0) {
+                let cibilFailed = false;
+                let cibilPending = false;
+                let cibilMsg = null;
+                if (cLog) {
+                    const pResp = safeJsonParse(cLog.response_payload);
+                    cibilPending = Number(pResp?.result_code) === 100 || pResp?.status === 'pending' || pResp?.status?.type === 'pending';
+                    cibilFailed = !cibilPending && Boolean(cLog.status === 'FAILED' || Number(pResp?.result_code) === 102 || pResp?.error === true || pResp?.status === false || Number(pResp?.status?.code) >= 400);
+                    cibilMsg = pResp?.message || pResp?.status?.message || null;
+                } else if (!hasCibilSaved && cibilCache) {
+                    cibilPending = !cibilCache.isError && cibilCache.data?.status === 'pending';
+                    cibilFailed = Boolean(cibilCache.isError);
+                    cibilMsg = cibilCache.data?.message || null;
+                }
+                if (hasCibilSaved && !cibilFailed && !cibilPending) cibilMsg = null;
                 bureauAttempts.cibil = {
                     attempted: true,
-                    failed: Boolean(cibilCache.isError),
-                    pending: isPend,
-                    locked: true,
-                    message: cibilCache.data?.message || null
+                    attemptsUsed: cibilAttempts,
+                    maxAttempts: MAX_BUREAU_PULLS,
+                    remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - cibilAttempts),
+                    failed: cibilFailed,
+                    pending: cibilPending,
+                    locked: cibilAttempts >= MAX_BUREAU_PULLS,
+                    message: cibilMsg
                 };
             }
-            if (expCache) {
+
+            // Experian: remains 1-attempt unless manually extended
+            if (hasExperianSaved) {
+                bureauAttempts.experian = { attempted: true, attemptsUsed: 1, maxAttempts: 1, remainingAttempts: 0, failed: false, pending: false, locked: true, message: null };
+            } else if (expCache) {
                 bureauAttempts.experian = {
                     attempted: true,
+                    attemptsUsed: 1,
+                    maxAttempts: 1,
+                    remainingAttempts: 0,
                     failed: Boolean(expCache.isError),
                     pending: false,
                     locked: true,
                     message: expCache.data?.message || null
                 };
-            }
-
-            if (!bureauAttempts.crif.attempted) {
-                const rLog = await findRecentBureauLogForLead(db, {
-                    apiNames: ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'],
-                    leadId: lid || lead.lead_number,
-                    userId: cid,
-                    days: 3650
-                });
-                if (rLog) {
-                    const pResp = safeJsonParse(rLog.response_payload);
-                    const failed = Boolean(rLog.status === 'FAILED' || pResp?.status === false || pResp?.status === 'error' || Number(pResp?.result_code) === 102 || Number(pResp?.status?.code) >= 400);
-                    bureauAttempts.crif = { attempted: true, failed, pending: false, locked: true, message: pResp?.message || pResp?.status?.message || null };
-                }
-            }
-            if (!bureauAttempts.cibil.attempted) {
-                const cLog = await findRecentBureauLogForLead(db, {
-                    apiNames: ['TransUnion CIBIL Credit Report', 'TransUnion CIBIL Advance V6', 'TransUnion CIBIL Score Hybrid'],
-                    leadId: lid || lead.lead_number,
-                    userId: cid,
-                    days: 3650
-                });
-                if (cLog) {
-                    const pResp = safeJsonParse(cLog.response_payload);
-                    const isPend = Number(pResp?.result_code) === 100 || pResp?.status === 'pending' || pResp?.status?.type === 'pending';
-                    const failed = !isPend && Boolean(cLog.status === 'FAILED' || Number(pResp?.result_code) === 102 || pResp?.error === true || pResp?.status === false || Number(pResp?.status?.code) >= 400);
-                    bureauAttempts.cibil = { attempted: true, failed, pending: isPend, locked: true, message: pResp?.message || pResp?.status?.message || null };
-                }
-            }
-            if (!bureauAttempts.experian.attempted) {
+            } else {
                 const eLog = await findRecentBureauLogForLead(db, {
                     apiNames: ['Experian Credit Report Srv2', 'Experian Credit Report'],
                     leadId: lid || lead.lead_number,
@@ -1592,7 +1616,7 @@ const getLeadByIdHandler = async (req, res) => {
                 if (eLog) {
                     const pResp = safeJsonParse(eLog.response_payload);
                     const failed = Boolean(eLog.status === 'FAILED' || pResp?.status === false || pResp?.error);
-                    bureauAttempts.experian = { attempted: true, failed, pending: false, locked: true, message: pResp?.message || null };
+                    bureauAttempts.experian = { attempted: true, attemptsUsed: 1, maxAttempts: 1, remainingAttempts: 0, failed, pending: false, locked: true, message: pResp?.message || null };
                 }
             }
         } catch (baErr) {
@@ -1607,15 +1631,8 @@ const getLeadByIdHandler = async (req, res) => {
         }
         formatted.bureau_attempts = bureauAttempts;
 
-        // Auto-fetch CRIF once when a lead is opened in the telecaller/RM panel (never repeats if already attempted, and never triggers on rejected leads)
-        formatted.auto_crif_triggered = isRejectedLocked
-            ? false
-            : triggerAutoCrifOnTelecallerLeadOpen({
-                lead,
-                formatted,
-                docs,
-                req
-            });
+        // Auto-CRIF on lead open is disabled; telecallers manually trigger CRIF / CIBIL (up to 2 times each).
+        formatted.auto_crif_triggered = false;
 
         res.status(200).json({
             status: 'success',

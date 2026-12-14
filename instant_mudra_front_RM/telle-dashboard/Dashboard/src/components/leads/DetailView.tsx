@@ -245,30 +245,9 @@ export function DetailView({ loan: initialLoan, onBack }: { loan: Loan; onBack: 
       setSavedRemarks(initialLoan.rejection.remarks || '');
     }
     let cancelled = false;
-    const timers: ReturnType<typeof setTimeout>[] = [];
 
     const leadIdentifier = initialLoan?.lead_number || initialLoan?.leadId || initialLoan?.id;
     if (leadIdentifier) {
-      const pollAutoCrif = (delayMs: number, isFinalPoll = false) => {
-        const t = setTimeout(() => {
-          if (cancelled) return;
-          apiFetch(`/telecaller/lead/${leadIdentifier}`)
-            .then(r => r.json())
-            .then(res => {
-              if (cancelled || res?.status !== 'success' || !res?.data) return;
-              const d = res.data;
-              if (d.crif_score || d.crif_pdf_url || d.crif_data) {
-                setLoan(d);
-                window.dispatchEvent(new CustomEvent('refresh-leads'));
-              } else if (!isFinalPoll) {
-                pollAutoCrif(5000, true);
-              }
-            })
-            .catch(() => {});
-        }, delayMs);
-        timers.push(t);
-      };
-
       apiFetch(`/telecaller/lead/${leadIdentifier}`)
         .then(r => r.json())
         .then(data => {
@@ -284,9 +263,6 @@ export function DetailView({ loan: initialLoan, onBack }: { loan: Loan; onBack: 
               setRemarks(data.data.rejection.remarks || '');
               setSavedRemarks(data.data.rejection.remarks || '');
             }
-            if (data.data.auto_crif_triggered && !isRejectedLeadLocked(data.data) && !data.data.crif_score && !data.data.crif_data) {
-              pollAutoCrif(3500, false);
-            }
           }
         })
         .catch(err => {
@@ -296,7 +272,6 @@ export function DetailView({ loan: initialLoan, onBack }: { loan: Loan; onBack: 
 
     return () => {
       cancelled = true;
-      timers.forEach(clearTimeout);
     };
   }, [initialLoan]);
 

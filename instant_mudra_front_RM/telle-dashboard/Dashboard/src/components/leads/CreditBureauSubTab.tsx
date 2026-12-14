@@ -1308,11 +1308,12 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
   activeLeadIdRef.current = loan?.id;
   const [selectedBureau, setSelectedBureau] = useState<'CRIF' | 'EXPERIAN' | 'TRANSUNION'>('CRIF');
   
+  const MAX_BUREAU_PULLS = 2;
   const [isCrifFailed, setIsCrifFailed] = useState(false);
   const [isTransUnionFailed, setIsTransUnionFailed] = useState(false);
   const [isCibilPendingLocal, setIsCibilPendingLocal] = useState(false);
-  const [attemptedCrifLeads, setAttemptedCrifLeads] = useState<Set<string>>(() => new Set());
-  const [attemptedCibilLeads, setAttemptedCibilLeads] = useState<Set<string>>(() => new Set());
+  const [crifAttemptCounts, setCrifAttemptCounts] = useState<Record<string, number>>(() => ({}));
+  const [cibilAttemptCounts, setCibilAttemptCounts] = useState<Record<string, number>>(() => ({}));
 
   // Search, Filter & Pagination state for Tradelines table (20 per page)
   const [filterTab, setFilterTab] = useState<'ALL' | 'ACTIVE' | 'CLOSED'>('ACTIVE');
@@ -1407,9 +1408,8 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
   const tuSummary = useMemo(() => extractBureauData(loan, 'TRANSUNION', liveCrif, liveExperian, liveTu), [loan, liveCrif, liveExperian, liveTu]);
 
   // Lock logic hierarchy:
-  // 1. CRIF High Mark is the default primary bureau.
-  // 2. TransUnion CIBIL stays locked if CRIF has a valid score, and unlocks ONLY if CRIF fails/has no score (or if TransUnion already exists).
-  // 3. Experian is STRICTLY LOCKED by default. Auto-unlocks ONLY if TransUnion check fails.
+  // 1. Both CRIF High Mark and TransUnion CIBIL are unlocked independently (up to 2 live attempts each per lead).
+  // 2. Experian stays hidden/locked by default unless already present or TransUnion fails.
   const isCrifAttemptedFailed = Boolean(isCrifFailed || loan?.bureau_attempts?.crif?.failed);
   const isCibilAttemptedPending = Boolean(isCibilPendingLocal || loan?.bureau_attempts?.cibil?.pending || loan?.cibil_status === 'PENDING');
   const isCibilAttemptedFailed = Boolean(isTransUnionFailed || loan?.bureau_attempts?.cibil?.failed);
@@ -1417,10 +1417,6 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     loan?.cibil_pdf_url &&
     !String(loan.cibil_pdf_url).toLowerCase().includes('crif') &&
     !String(loan.cibil_pdf_url).toLowerCase().includes('experian')
-  );
-  const hasCrifValidScore = Boolean(
-    (Number(loan?.crif_score || 0) > 0 && Number(loan?.crif_score) !== -1) ||
-    Number(crifSummary?.score || 0) > 0
   );
   const hasExistingTuRecord = Boolean(
     isCibilAttemptedFailed ||
@@ -1431,11 +1427,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     hasCleanCibilPdf ||
     (loan?.cibil_score !== null && loan?.cibil_score !== undefined && String(loan?.cibil_score).trim() !== '' && String(loan?.cibil_score) !== 'N/A')
   );
-  const isCrifAttemptedWithoutScore = Boolean(
-    isCrifAttemptedFailed ||
-    ((crifSummary.telecallerStatus === 'Fetched ✓' || loan?.bureau_attempts?.crif?.attempted || loan?.crif_pdf_url) && !hasCrifValidScore)
-  );
-  const isTransUnionUnlocked = Boolean(hasExistingTuRecord || isCrifAttemptedWithoutScore);
+  const isTransUnionUnlocked = true;
 
   const isLeadRejected = isRejectedLeadLocked(loan);
   const normalizedLeadStage = String(loan?.status || loan?.stage || loan?.current_stage || '').trim().toUpperCase().replace(/\s+/g, '_');
@@ -1578,21 +1570,30 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
   const dpdRangeStart = filteredDpdHistory.length === 0 ? 0 : (dpdPage - 1) * DPD_PER_PAGE + 1;
   const dpdRangeEnd = Math.min(dpdPage * DPD_PER_PAGE, filteredDpdHistory.length);
 
-  // Strict 1-attempt lock flags persisted via backend bureau_attempts + scores/PDFs/pending/failures
+  // 2-attempt quota per lead for CRIF & TransUnion CIBIL (persisted via backend bureau_attempts + local session counts)
   const currentLeadKey = loan?.id ? String(loan.id) : '';
-  const isCrifLocked = Boolean(
-    (currentLeadKey && attemptedCrifLeads.has(currentLeadKey)) ||
+  const hasExistingCrifRecord = Boolean(
     isCrifAttemptedFailed ||
     loan?.bureau_attempts?.crif?.attempted ||
-    loan?.bureau_attempts?.crif?.locked ||
     crifSummary.telecallerStatus === 'Fetched ✓' ||
     loan?.crif_pdf_url ||
     (loan?.crif_score !== null && loan?.crif_score !== undefined && String(loan?.crif_score).trim() !== '' && String(loan?.crif_score) !== 'N/A')
   );
-  const isCibilLocked = Boolean(
-    (currentLeadKey && attemptedCibilLeads.has(currentLeadKey)) ||
-    hasExistingTuRecord
+  const backendCrifCount = Number(
+    loan?.bureau_attempts?.crif?.attemptsUsed ??
+    (loan?.bureau_attempts?.crif?.locked ? MAX_BUREAU_PULLS : (hasExistingCrifRecord ? 1 : 0))
   );
+  const localCrifCount = currentLeadKey ? (crifAttemptCounts[currentLeadKey] ?? 0) : 0;
+  const crifAttemptsUsed = Math.min(MAX_BUREAU_PULLS, Math.max(backendCrifCount, localCrifCount));
+  const isCrifLocked = Boolean(isLeadRejected || loan?.bureau_attempts?.crif?.locked || crifAttemptsUsed >= MAX_BUREAU_PULLS);
+
+  const backendCibilCount = Number(
+    loan?.bureau_attempts?.cibil?.attemptsUsed ??
+    (loan?.bureau_attempts?.cibil?.locked ? MAX_BUREAU_PULLS : (hasExistingTuRecord ? 1 : 0))
+  );
+  const localCibilCount = currentLeadKey ? (cibilAttemptCounts[currentLeadKey] ?? 0) : 0;
+  const cibilAttemptsUsed = Math.min(MAX_BUREAU_PULLS, Math.max(backendCibilCount, localCibilCount));
+  const isCibilLocked = Boolean(isLeadRejected || loan?.bureau_attempts?.cibil?.locked || cibilAttemptsUsed >= MAX_BUREAU_PULLS);
   const isExperianLockedByExisting = Boolean(
     loan?.bureau_attempts?.experian?.attempted ||
     loan?.bureau_attempts?.experian?.locked ||
@@ -1606,7 +1607,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     (loan?.experian_score !== null && loan?.experian_score !== undefined && String(loan?.experian_score).trim() !== '' && String(loan?.experian_score) !== 'N/A')
   );
 
-  // 1. Fetch CRIF High Mark (Primary Default Gateway Query - Strictly Locked once fetched/failed)
+  // 1. Fetch CRIF High Mark (Manual query — up to 2 attempts per customer)
   const handleFetchCrif = async () => {
     if (!loan?.id) return;
 
@@ -1617,7 +1618,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     }
 
     if (isCrifLocked) {
-      toast.info("CRIF High Mark is already locked for this customer. Re-pulling is disabled to prevent duplicate bureau charges.");
+      toast.info(`CRIF High Mark limit reached (${MAX_BUREAU_PULLS}/${MAX_BUREAU_PULLS} attempts used) for this customer.`);
       return;
     }
     if (isStageLockedPaidApi) {
@@ -1636,14 +1637,18 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
       });
       const data = await res.json();
       if (activeLeadIdRef.current !== requestLeadId) return;
-      setAttemptedCrifLeads((prev) => {
-        const next = new Set(prev);
-        next.add(String(requestLeadId));
-        return next;
-      });
+      const nextAttempts = Math.min(
+        MAX_BUREAU_PULLS,
+        Number(data?.attemptsUsed ?? Math.max(crifAttemptCounts[String(requestLeadId)] ?? 0, crifAttemptsUsed) + 1)
+      );
+      const isNowLocked = Boolean(data?.locked ?? (nextAttempts >= MAX_BUREAU_PULLS));
+      setCrifAttemptCounts((prev) => ({
+        ...prev,
+        [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
+      }));
       if (res.ok && data.status === 'success') {
         setIsCrifFailed(false);
-        toast.success(data.from_cache ? "CRIF report loaded from records!" : "CRIF High Mark report fetched successfully!");
+        toast.success(data.from_cache ? "CRIF report loaded from records!" : `CRIF High Mark report fetched (${nextAttempts}/${MAX_BUREAU_PULLS} used)!`);
         setLiveCrif(data.data);
         setSelectedBureau('CRIF');
         setLoan((prev: any) => ({
@@ -1653,7 +1658,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
           crif_data: data.data?.rawResponse || prev?.crif_data || data.data,
           bureau_attempts: {
             ...(prev?.bureau_attempts || {}),
-            crif: { attempted: true, failed: false, pending: false, locked: true, message: null }
+            crif: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: false, pending: false, locked: isNowLocked, message: null }
           }
         }));
         if (onReload) onReload();
@@ -1663,28 +1668,29 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
           ...prev,
           bureau_attempts: {
             ...(prev?.bureau_attempts || {}),
-            crif: { attempted: true, failed: true, pending: false, locked: true, message: data?.message || null }
+            crif: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: data?.message || null }
           }
         }));
-        toast.error(data.message || "CRIF High Mark check failed. TransUnion CIBIL can be fetched manually if needed.");
+        toast.error(data.message || "CRIF High Mark check failed.");
       }
     } catch (e: any) {
       if (activeLeadIdRef.current !== requestLeadId) return;
       console.error(e);
-      setAttemptedCrifLeads((prev) => {
-        const next = new Set(prev);
-        next.add(String(requestLeadId));
-        return next;
-      });
+      const nextAttempts = Math.min(MAX_BUREAU_PULLS, Math.max(crifAttemptCounts[String(requestLeadId)] ?? 0, crifAttemptsUsed) + 1);
+      const isNowLocked = nextAttempts >= MAX_BUREAU_PULLS;
+      setCrifAttemptCounts((prev) => ({
+        ...prev,
+        [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
+      }));
       setIsCrifFailed(true);
       setLoan((prev: any) => ({
         ...prev,
         bureau_attempts: {
           ...(prev?.bureau_attempts || {}),
-          crif: { attempted: true, failed: true, pending: false, locked: true, message: e?.message || null }
+          crif: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: e?.message || null }
         }
       }));
-      toast.error(`Error fetching live CRIF report: ${e?.message || 'Network error'}. Button is now locked.`);
+      toast.error(`Error fetching live CRIF report: ${e?.message || 'Network error'}.`);
     } finally {
       if (activeLeadIdRef.current === requestLeadId) {
         setIsCheckingCrif(false);
@@ -1693,7 +1699,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     }
   };
 
-  // 2. Fetch TransUnion CIBIL (Strictly Manual & Locked after 1 attempt)
+  // 2. Fetch TransUnion CIBIL (Independently unlocked — up to 2 attempts per customer)
   const handleFetchServer2Cibil = async () => {
     if (!loan?.id) return;
 
@@ -1704,13 +1710,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     }
 
     if (isCibilLocked) {
-      toast.info("TransUnion CIBIL is already locked for this customer. Re-pulling is disabled to prevent duplicate bureau charges.");
-      return;
-    }
-    if (!isTransUnionUnlocked) {
-      toast.info(hasCrifValidScore
-        ? "CRIF High Mark score is already available. TransUnion CIBIL is locked to prevent dual-bureau charges."
-        : "TransUnion CIBIL is locked by default. Fetch CRIF High Mark first.");
+      toast.info(`TransUnion CIBIL limit reached (${MAX_BUREAU_PULLS}/${MAX_BUREAU_PULLS} attempts used) for this customer.`);
       return;
     }
     if (isStageLockedPaidApi) {
@@ -1729,11 +1729,15 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
       });
       const data = await res.json();
       if (activeLeadIdRef.current !== requestLeadId) return;
-      setAttemptedCibilLeads((prev) => {
-        const next = new Set(prev);
-        next.add(String(requestLeadId));
-        return next;
-      });
+      const nextAttempts = Math.min(
+        MAX_BUREAU_PULLS,
+        Number(data?.attemptsUsed ?? Math.max(cibilAttemptCounts[String(requestLeadId)] ?? 0, cibilAttemptsUsed) + 1)
+      );
+      const isNowLocked = Boolean(data?.locked ?? (nextAttempts >= MAX_BUREAU_PULLS));
+      setCibilAttemptCounts((prev) => ({
+        ...prev,
+        [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
+      }));
       if (res.status === 202 || data.status === 'pending') {
         setIsCibilPendingLocal(true);
         setLoan((prev: any) => ({
@@ -1741,14 +1745,14 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
           cibil_status: 'PENDING',
           bureau_attempts: {
             ...(prev?.bureau_attempts || {}),
-            cibil: { attempted: true, failed: false, pending: true, locked: true, message: data?.message || null }
+            cibil: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: false, pending: true, locked: isNowLocked, message: data?.message || null }
           }
         }));
-        toast.info(data.message || "TransUnion CIBIL V6 request queued; callback will update this lead automatically.");
+        toast.info(data.message || `TransUnion CIBIL V6 request queued (${nextAttempts}/${MAX_BUREAU_PULLS} used); callback will update this lead automatically.`);
         if (onReload) onReload();
       } else if (res.ok && data.status === 'success') {
         setIsTransUnionFailed(false);
-        toast.success(data.from_cache ? "TransUnion CIBIL loaded from records!" : "TransUnion CIBIL report fetched successfully!");
+        toast.success(data.from_cache ? "TransUnion CIBIL loaded from records!" : `TransUnion CIBIL report fetched (${nextAttempts}/${MAX_BUREAU_PULLS} used)!`);
         setLiveTu(data.data);
         setSelectedBureau('TRANSUNION');
         setLoan((prev: any) => ({
@@ -1758,7 +1762,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
           crd_api_response: data.data?.rawResponse || prev?.crd_api_response || data.data,
           bureau_attempts: {
             ...(prev?.bureau_attempts || {}),
-            cibil: { attempted: true, failed: false, pending: false, locked: true, message: null }
+            cibil: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: false, pending: false, locked: isNowLocked, message: null }
           }
         }));
         if (onReload) onReload();
@@ -1768,28 +1772,29 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
           ...prev,
           bureau_attempts: {
             ...(prev?.bureau_attempts || {}),
-            cibil: { attempted: true, failed: true, pending: false, locked: true, message: data?.message || null }
+            cibil: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: data?.message || null }
           }
         }));
-        toast.error(data.message || "TransUnion CIBIL check failed. Button is now locked for this customer.");
+        toast.error(data.message || "TransUnion CIBIL check failed.");
       }
     } catch (e: any) {
       if (activeLeadIdRef.current !== requestLeadId) return;
       console.error(e);
-      setAttemptedCibilLeads((prev) => {
-        const next = new Set(prev);
-        next.add(String(requestLeadId));
-        return next;
-      });
+      const nextAttempts = Math.min(MAX_BUREAU_PULLS, Math.max(cibilAttemptCounts[String(requestLeadId)] ?? 0, cibilAttemptsUsed) + 1);
+      const isNowLocked = nextAttempts >= MAX_BUREAU_PULLS;
+      setCibilAttemptCounts((prev) => ({
+        ...prev,
+        [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
+      }));
       setIsTransUnionFailed(true);
       setLoan((prev: any) => ({
         ...prev,
         bureau_attempts: {
           ...(prev?.bureau_attempts || {}),
-          cibil: { attempted: true, failed: true, pending: false, locked: true, message: e?.message || null }
+          cibil: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: e?.message || null }
         }
       }));
-      toast.error(`TransUnion CIBIL query error: ${e?.message || 'Network error'}. Button is now locked.`);
+      toast.error(`TransUnion CIBIL query error: ${e?.message || 'Network error'}.`);
     } finally {
       if (activeLeadIdRef.current === requestLeadId) {
         setIsCheckingCibil(false);
@@ -2084,14 +2089,14 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
                 ? 'border-pink-200 bg-pink-50 text-pink-700'
                 : 'border-emerald-200 bg-emerald-50 text-emerald-700'
             }`}>
-              {isCrifAttemptedFailed ? 'CRIF Attempted (Locked)' : isCrifLocked ? 'CRIF Fetched (Locked)' : 'CRIF Ready'}
+              {isCrifLocked ? `CRIF Locked (${crifAttemptsUsed}/${MAX_BUREAU_PULLS})` : `CRIF Unlocked (${crifAttemptsUsed}/${MAX_BUREAU_PULLS})`}
             </span>
             <span className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${
               isCibilLocked
                 ? 'border-slate-200 bg-slate-100 text-slate-600'
                 : 'border-teal-200 bg-teal-50 text-teal-700'
             }`}>
-              {isCibilAttemptedFailed ? 'CIBIL Failed (Locked)' : isCibilAttemptedPending ? 'CIBIL Pending (Locked)' : isCibilLocked ? 'CIBIL Fetched (Locked)' : 'CIBIL Ready (Manual)'}
+              {isCibilLocked ? `CIBIL Locked (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS})` : isCibilAttemptedPending ? `CIBIL Pending (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS})` : `CIBIL Unlocked (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS})`}
             </span>
           </div>
         </div>
@@ -2179,47 +2184,33 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
             </div>
           </div>
 
-          {/* Bureau 2: TransUnion (CIBIL) - Locked by default, auto-unlocks on CRIF fail */}
+          {/* Bureau 2: TransUnion (CIBIL) - Independently unlocked, up to 2 attempts */}
           <div
             onClick={() => {
               if (isCheckingCibil) return;
-              if (!isTransUnionUnlocked) {
-                toast.info("TransUnion CIBIL is locked by default. It unlocks automatically if CRIF High Mark check fails.");
-                return;
-              }
               setSelectedBureau('TRANSUNION');
             }}
-            className={`rounded-xl border p-3.5 transition-all flex flex-col justify-between relative overflow-hidden ${
-              !isTransUnionUnlocked
-                ? 'border-slate-200 bg-slate-50/75 opacity-70 cursor-not-allowed'
-                : selectedBureau === 'TRANSUNION'
-                ? 'border-teal-500 bg-teal-50/30 ring-1 ring-teal-400 shadow-xs cursor-pointer'
-                : 'border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/50 cursor-pointer'
+            className={`rounded-xl border p-3.5 transition-all flex flex-col justify-between relative overflow-hidden cursor-pointer ${
+              selectedBureau === 'TRANSUNION'
+                ? 'border-teal-500 bg-teal-50/30 ring-1 ring-teal-400 shadow-xs'
+                : 'border-slate-200/80 bg-white hover:border-slate-300 hover:bg-slate-50/50'
             }`}
-            title={!isTransUnionUnlocked ? "Locked: CRIF High Mark is the default bureau. TransUnion unlocks automatically if CRIF check fails." : "View TransUnion CIBIL details"}
+            title="View TransUnion CIBIL details"
           >
             {isCheckingCibil && (
               <div className="absolute top-0 left-0 right-0 h-0.5 bg-teal-500 animate-pulse" />
             )}
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className={`flex h-9 w-9 items-center justify-center rounded-lg font-bold text-white text-xs shrink-0 shadow-2xs ${
-                  !isTransUnionUnlocked ? 'bg-slate-400' : 'bg-gradient-to-tr from-teal-600 via-teal-700 to-emerald-800'
-                }`}>
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg font-bold text-white text-xs shrink-0 shadow-2xs bg-gradient-to-tr from-teal-600 via-teal-700 to-emerald-800">
                   TU
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h4 className="text-xs font-bold text-slate-900 leading-snug">TransUnion</h4>
-                    {!isTransUnionUnlocked ? (
-                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 border border-slate-300">
-                        <Lock size={9} /> Locked
-                      </span>
-                    ) : (
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700 border border-emerald-200">
-                        Unlocked
-                      </span>
-                    )}
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700 border border-emerald-200">
+                      Unlocked ({cibilAttemptsUsed}/{MAX_BUREAU_PULLS})
+                    </span>
                   </div>
                   <p className="text-[11px] text-slate-500 font-medium">CIBIL Report</p>
                 </div>
@@ -2248,23 +2239,19 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
                   <span className="w-1.5 h-1.5 rounded-full bg-teal-600 animate-ping inline-block" />
                   <span>Connecting TransUnion...</span>
                 </span>
-              ) : !isTransUnionUnlocked ? (
-                <span className="text-slate-400 font-medium text-[10px] flex items-center gap-1">
-                  <Lock size={10} /> Auto-unlocks on CRIF fail
-                </span>
-              ) : isCibilAttemptedFailed ? (
+              ) : isCibilAttemptedFailed && isCibilLocked ? (
                 <span className="text-amber-700 font-bold flex items-center gap-1">
                   <AlertTriangle size={12} className="text-amber-600" />
-                  <span>TransUnion Failed (Locked)</span>
+                  <span>TransUnion Failed ({cibilAttemptsUsed}/{MAX_BUREAU_PULLS} Locked)</span>
                 </span>
               ) : isCibilAttemptedPending ? (
                 <span className="text-teal-700 font-bold flex items-center gap-1">
                   <Clock size={12} className="text-teal-600" />
-                  <span>Pending V6 Callback (Locked)</span>
+                  <span>Pending V6 Callback ({cibilAttemptsUsed}/{MAX_BUREAU_PULLS})</span>
                 </span>
               ) : (
-                <span className={tuSummary.telecallerStatus.includes('✓') ? "text-teal-700 font-bold" : "text-slate-500 font-semibold"}>
-                  {tuSummary.telecallerStatus.includes('✓') ? '✓ Fetched by Telecaller' : 'Manual Telecaller Check'}
+                <span className={tuSummary.telecallerStatus.includes('✓') ? "text-teal-700 font-bold" : "text-teal-600 font-semibold"}>
+                  {tuSummary.telecallerStatus.includes('✓') ? `✓ Fetched (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS})` : '● Manual Check Ready (0/2)'}
                 </span>
               )}
               <span className="text-slate-500 font-mono text-[10px]">
@@ -2323,15 +2310,15 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
           )}
         </div>
 
-        {/* Live Bureau Action Row: Exactly 1 CRIF button and 1 TransUnion CIBIL button (each disabled after 1st fetch) */}
+        {/* Live Bureau Action Row: CRIF & TransUnion CIBIL buttons (up to 2 manual fetches each) */}
         <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            {/* 1. Fetch CRIF Button (Disabled permanently after 1st attempt/fetch or post-telecaller stage) */}
+            {/* 1. Fetch CRIF Button (Disabled after 2 attempts or post-telecaller stage) */}
             <button
               type="button"
               onClick={() => handleFetchCrif()}
               disabled={isCrifLocked || isStageLockedPaidApi || isCheckingCrif || isCheckingCibil || isAnalyzing}
-              title={isCrifLocked ? "CRIF High Mark is already attempted/locked for this customer." : isStageLockedPaidApi ? "Lead moved past Telecaller review — live bureau pulls are locked." : "Fetch CRIF High Mark credit report (1 attempt)"}
+              title={isCrifLocked ? `CRIF High Mark limit reached (${crifAttemptsUsed}/${MAX_BUREAU_PULLS}) for this customer.` : isStageLockedPaidApi ? "Lead moved past Telecaller review — live bureau pulls are locked." : `Fetch CRIF High Mark credit report (${crifAttemptsUsed}/${MAX_BUREAU_PULLS} used)`}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                 (isCrifLocked || isStageLockedPaidApi)
                   ? 'border border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed'
@@ -2346,7 +2333,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
               ) : isCrifLocked ? (
                 <>
                   <Lock size={13} className="text-slate-400" />
-                  <span>{isCrifAttemptedFailed ? 'CRIF Attempted (Locked)' : '✓ CRIF Locked'}</span>
+                  <span>{isCrifAttemptedFailed ? `CRIF Locked (${crifAttemptsUsed}/${MAX_BUREAU_PULLS})` : `✓ CRIF Locked (${crifAttemptsUsed}/${MAX_BUREAU_PULLS})`}</span>
                 </>
               ) : isStageLockedPaidApi ? (
                 <>
@@ -2356,29 +2343,27 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
               ) : (
                 <>
                   <Zap size={14} className="text-amber-300 fill-amber-300" />
-                  <span>Fetch CRIF</span>
+                  <span>Fetch CRIF ({crifAttemptsUsed}/{MAX_BUREAU_PULLS})</span>
                 </>
               )}
             </button>
 
-            {/* 2. Fetch TransUnion CIBIL Button (Unlocks only on CRIF fail/no-score, disabled permanently after 1st attempt) */}
+            {/* 2. Fetch TransUnion CIBIL Button (Independently unlocked, disabled after 2 attempts or post-telecaller stage) */}
             <button
               type="button"
               onClick={() => handleFetchServer2Cibil()}
-              disabled={isCibilLocked || !isTransUnionUnlocked || isStageLockedPaidApi || isCheckingCibil || isCheckingCrif || isAnalyzing}
+              disabled={isCibilLocked || isStageLockedPaidApi || isCheckingCibil || isCheckingCrif || isAnalyzing}
               className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all ${
-                (isCibilLocked || !isTransUnionUnlocked || isStageLockedPaidApi)
+                (isCibilLocked || isStageLockedPaidApi)
                   ? 'border border-slate-200 bg-slate-100 text-slate-400 opacity-75 cursor-not-allowed'
                   : 'border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 cursor-pointer active:scale-95'
               }`}
               title={
                 isCibilLocked
-                  ? "TransUnion CIBIL is already attempted/locked for this customer."
-                  : !isTransUnionUnlocked
-                    ? (hasCrifValidScore ? "Locked: CRIF High Mark score already exists for this lead." : "Locked: Run CRIF High Mark first. TransUnion unlocks only if CRIF fails or has no score.")
-                    : isStageLockedPaidApi
-                      ? "Lead moved past Telecaller review — live bureau pulls are locked."
-                      : "Fetch live TransUnion CIBIL report manually (1 attempt)"
+                  ? `TransUnion CIBIL limit reached (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS}) for this customer.`
+                  : isStageLockedPaidApi
+                    ? "Lead moved past Telecaller review — live bureau pulls are locked."
+                    : `Fetch live TransUnion CIBIL report manually (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS} used)`
               }
             >
               {isCheckingCibil ? (
@@ -2389,12 +2374,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
               ) : isCibilLocked ? (
                 <>
                   <Lock size={13} className="text-slate-400" />
-                  <span>{isCibilAttemptedFailed ? 'TransUnion Failed (Locked)' : isCibilAttemptedPending ? 'TransUnion Pending (Locked)' : '✓ TransUnion Locked'}</span>
-                </>
-              ) : !isTransUnionUnlocked ? (
-                <>
-                  <Lock size={13} className="text-slate-400" />
-                  <span>{hasCrifValidScore ? 'TransUnion Locked (CRIF Available)' : 'TransUnion Locked (Fetch CRIF First)'}</span>
+                  <span>{isCibilAttemptedFailed ? `TransUnion Failed (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS})` : `✓ TransUnion Locked (${cibilAttemptsUsed}/${MAX_BUREAU_PULLS})`}</span>
                 </>
               ) : isStageLockedPaidApi ? (
                 <>
@@ -2404,7 +2384,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
               ) : (
                 <>
                   <RefreshCw size={13} className="text-teal-600" />
-                  <span>Fetch TransUnion CIBIL</span>
+                  <span>Fetch TransUnion CIBIL ({cibilAttemptsUsed}/{MAX_BUREAU_PULLS})</span>
                 </>
               )}
             </button>

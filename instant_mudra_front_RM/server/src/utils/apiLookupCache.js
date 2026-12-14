@@ -206,10 +206,55 @@ async function findRecentBureauLogForLead(db, { apiNames, leadId, userId, days =
     }
 }
 
+async function countBureauLogsForLead(db, { apiNames, leadId, userId, days = 3650 }) {
+    if (!Array.isArray(apiNames) || apiNames.length === 0) return 0;
+    const leadVariants = [];
+    if (leadId !== null && leadId !== undefined && String(leadId).trim()) {
+        const clean = String(leadId).trim();
+        leadVariants.push(clean);
+        if (/^\d+$/.test(clean)) {
+            leadVariants.push(`LEAD-${clean}`, `FL-LEAD-${clean}`, `GP-LEAD-${clean}`);
+        }
+    }
+
+    const namePlaceholders = apiNames.map(() => "?").join(",");
+    try {
+        if (leadVariants.length > 0) {
+            const leadPh = leadVariants.map(() => "?").join(",");
+            const [rows] = await db.query(
+                `SELECT COUNT(*) AS cnt
+                 FROM api_logs
+                 WHERE lead_id IN (${leadPh})
+                   AND api_name IN (${namePlaceholders})
+                   AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+                [...leadVariants, ...apiNames, Number(days) || 3650]
+            );
+            const cnt = Number(rows?.[0]?.cnt || 0);
+            if (cnt > 0) return cnt;
+        }
+        if (userId && Number(userId) > 0) {
+            const [rows] = await db.query(
+                `SELECT COUNT(*) AS cnt
+                 FROM api_logs
+                 WHERE user_id = ?
+                   AND api_name IN (${namePlaceholders})
+                   AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
+                [Number(userId), ...apiNames, Number(days) || 3650]
+            );
+            return Number(rows?.[0]?.cnt || 0);
+        }
+        return 0;
+    } catch (err) {
+        console.warn("[apiLookupCache] countBureauLogsForLead notice:", err?.message || err);
+        return 0;
+    }
+}
+
 module.exports = {
     ensureApiLookupCacheTable,
     getCachedLookup,
     setCachedLookup,
     isCallerAdmin,
-    findRecentBureauLogForLead
+    findRecentBureauLogForLead,
+    countBureauLogsForLead
 };
