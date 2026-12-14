@@ -102,6 +102,7 @@ const envOrigins = (process.env.CORS_ORIGIN || process.env.CLIENT_URL || '')
 const allowedOrigins = [
     ...envOrigins,
     'https://instant-mudra.onrender.com',
+    'https://instant-mudra-tmrg.vercel.app',
     'https://instantmudra.net',
     'https://www.instantmudra.net',
     'http://localhost:3000',
@@ -186,7 +187,7 @@ const protectStaticDocs = (req, res, next) => {
     const referer = String(req.headers.referer || req.headers.origin || '').toLowerCase();
     const cleanPath = (rawUrl || '').split('?')[0].toLowerCase();
     const isDocOrImage = /\.(webp|jpg|jpeg|png|gif|svg|ico|pdf|doc|docx|csv|xlsx?)$/i.test(cleanPath);
-    const isAuthorizedOrigin = referer.includes('friendlysalary.com') || referer.includes('friendlysalary.site') || referer.includes('localhost') || referer.includes('127.0.0.1');
+    const isAuthorizedOrigin = referer.includes('.vercel.app') || referer.includes('.onrender.com') || referer.includes('localhost') || referer.includes('127.0.0.1') || envOrigins.some(o => referer.includes(o.toLowerCase()));
     const userAgent = String(req.headers['user-agent'] || '').toLowerCase();
     const isBotOrScraper = userAgent.includes('curl') || userAgent.includes('python') || userAgent.includes('postman') || userAgent.includes('wget') || userAgent.includes('bot') || userAgent.includes('crawl') || userAgent.includes('spider');
     const isStandardBrowser = (userAgent.includes('mozilla') || userAgent.includes('chrome') || userAgent.includes('safari') || userAgent.includes('edge') || userAgent.includes('firefox')) && !isBotOrScraper;

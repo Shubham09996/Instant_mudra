@@ -93,16 +93,14 @@ class CreditAnalysisService {
                     }
                     catch (_) { }
                 }
-                // 7. Remote mirror fallback URLs
-                const remoteUrls = [
-                    `https://friendlysalary.com/customer_documents/${fileName}`,
-                    `https://tlc.friendlysalary.com/customer_documents/${fileName}`,
-                    `https://friendlysalary.com/${cleanPath}`,
-                    `https://friendlysalary.com/customer_documents/${fileName}`,
-                    `https://friendlysalary.com/${cleanPath}`,
-                    `https://api.friendlysalary.com/TLCNEW/customer_documents/${fileName}`,
-                    `https://api.friendlysalary.com/TLCNEW/${cleanPath}`
-                ];
+                // 7. Optional configured remote mirror fallback URLs
+                const configuredMirrors = [process.env.REMOTE_DOCS_BASE_URL, process.env.BACKEND_URL]
+                    .map((u) => String(u || '').trim().replace(/\/+$/, ''))
+                    .filter(Boolean);
+                const remoteUrls = configuredMirrors.flatMap((base) => [
+                    `${base}/customer_documents/${fileName}`,
+                    `${base}/${cleanPath}`
+                ]);
                 for (const url of remoteUrls) {
                     if (url === trimmed)
                         continue;
