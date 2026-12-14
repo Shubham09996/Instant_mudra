@@ -47,7 +47,7 @@ app.use((0, helmet_1.default)({
     frameguard: false
 }));
 // CORS setup
-const allowedOrigins = (process.env.CORS_ORIGIN || 'https://instant-mudra-kf8u.vercel.app,http://localhost:5175,http://localhost:5173,http://localhost:5174,http://localhost:3000')
+const allowedOrigins = (process.env.CORS_ORIGIN || 'https://instant-mudra-a7w5.vercel.app,https://instant-mudra-ceno.vercel.app,https://instant-mudra-kf8u.vercel.app,http://localhost:5175,http://localhost:5173,http://localhost:5174,http://localhost:3000')
     .split(',')
     .map(o => o.trim());
 const corsOptions = {
@@ -55,7 +55,8 @@ const corsOptions = {
         if (!origin)
             return callback(null, true);
         const cleanOrigin = origin.toLowerCase().trim();
-        if (cleanOrigin.includes('friendlysalary.') ||
+        if (cleanOrigin.includes('.vercel.app') ||
+            cleanOrigin.includes('.onrender.com') ||
             cleanOrigin.includes('localhost') ||
             cleanOrigin.includes('127.0.0.1') ||
             allowedOrigins.includes(cleanOrigin)) {
