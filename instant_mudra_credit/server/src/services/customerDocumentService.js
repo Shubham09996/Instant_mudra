@@ -750,6 +750,24 @@ export async function updateCustomerDocumentStatus(docId, { status, rejectionRea
   return res.affectedRows > 0;
 }
 
+let ensureDocColsPromise = null;
+async function ensureCustomerDocumentsColumns() {
+  if (ensureDocColsPromise) return ensureDocColsPromise;
+  ensureDocColsPromise = (async () => {
+    const alters = [
+      "ALTER TABLE customer_documents ADD COLUMN application_id INT NULL AFTER lead_id",
+      "ALTER TABLE customer_documents ADD COLUMN file_size BIGINT NULL",
+      "ALTER TABLE customer_documents ADD COLUMN mime_type VARCHAR(100) NULL",
+      "ALTER TABLE customer_documents ADD COLUMN panel_source VARCHAR(50) NULL",
+      "ALTER TABLE customer_documents ADD COLUMN metadata LONGTEXT NULL",
+    ];
+    for (const sql of alters) {
+      await pool.query(sql).catch(() => {});
+    }
+  })();
+  return ensureDocColsPromise;
+}
+
 /**
  * Upload and link a new customer document with full lead metadata
  */
@@ -768,6 +786,7 @@ export async function recordCustomerDocument({
   panelSource = "CREDIT_PANEL",
   metadata = null,
 }) {
+  await ensureCustomerDocumentsColumns();
   const numericId = userId ? String(userId).replace(/\D/g, "") : null;
   const leadRef = leadId ? String(leadId) : null;
   const appId = applicationId ? Number(applicationId) : (leadRef ? Number(leadRef.replace(/\D/g, "")) : null);
