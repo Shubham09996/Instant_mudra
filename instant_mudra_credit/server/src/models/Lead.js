@@ -6,7 +6,7 @@ import { getCustomerDocuments, recordCustomerDocument } from "../services/custom
 import { EmailService } from "../services/emailService.js";
 
 const CPANEL_DOC_BASE = (process.env.DOCUMENT_BASE_URL || "").replace(/\/+$/, "");
-const API_BASE_URL = (process.env.API_URL || process.env.API_BASE_URL || "http://localhost:5002/api").replace(/\/+$/, "");
+const API_BASE_URL = (process.env.API_URL || process.env.API_BASE_URL || "https://instant-mudra-2.onrender.com/api").replace(/\/+$/, "");
 
 async function getValidPanelUserId(client, panelUserId) {
   if (!panelUserId || isNaN(Number(panelUserId)) || Number(panelUserId) <= 0) return null;
@@ -3630,7 +3630,7 @@ export const LeadModel = {
       logRows = [];
     }
 
-    const cleanApiBase = (process.env.API_URL || process.env.API_BASE_URL || "http://localhost:5002/api")
+    const cleanApiBase = (process.env.API_URL || process.env.API_BASE_URL || "https://instant-mudra-2.onrender.com/api")
       .replace(/\/+$/, "")
       .replace(/\/api$/, "");
 

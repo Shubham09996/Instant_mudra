@@ -14,16 +14,16 @@ const getApiBaseUrl = () => {
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
       return '/api';
     }
-    return `${window.location.origin}/api`;
+    return 'https://instant-mudra-2.onrender.com/api';
   }
-  return '/api';
+  return 'https://instant-mudra-2.onrender.com/api';
 };
 
 export const API_BASE_URL = getApiBaseUrl();
 export const DOC_BASE_URL = (
   import.meta.env.VITE_DOC_BASE_URL ||
   API_BASE_URL.replace(/\/api$/i, '') ||
-  (typeof window !== 'undefined' ? window.location.origin : '')
+  'https://instant-mudra-2.onrender.com'
 ).replace(/\/+$/, '');
 
 const api = axios.create({

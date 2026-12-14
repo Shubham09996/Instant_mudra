@@ -6,7 +6,7 @@ import { isCloudinaryConfigured, uploadBufferToCloudinary } from "./cloudinarySe
 const CPANEL_BASE_URL = (process.env.DOCUMENT_BASE_URL || "").replace(/\/+$/, "");
 const CPANEL_PHYSICAL_DIR =
   process.env.DOCUMENT_STORAGE_PATH || "./customer_documents";
-const API_BASE_URL = (process.env.API_URL || process.env.API_BASE_URL || "http://localhost:5002/api").replace(/\/+$/, "");
+const API_BASE_URL = (process.env.API_URL || process.env.API_BASE_URL || "https://instant-mudra-2.onrender.com/api").replace(/\/+$/, "");
 
 /**
  * Fetch all customer uploaded documents with fully resolved cPanel URLs, metadata cross-checks, and passwords.

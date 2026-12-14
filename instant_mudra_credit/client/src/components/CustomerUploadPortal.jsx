@@ -60,10 +60,11 @@ export default function CustomerUploadPortal({ token: propToken, onBackToPanel, 
       setLoading(true);
       setError(null);
 
-      // Candidate API endpoints to try (configured API_BASE_URL first, then relative)
+      // Candidate API endpoints to try (configured API_BASE_URL first, then production Render, then relative)
       const apiRoot = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').replace(/\/+$/, '').replace(/\/api$/i, '');
       const candidates = Array.from(new Set([
         apiRoot ? `${apiRoot}/api/leads/public-upload/${resolvedToken}` : '',
+        !isLocal ? `https://instant-mudra-2.onrender.com/api/leads/public-upload/${resolvedToken}` : '',
         `/api/leads/public-upload/${resolvedToken}`,
         isLocal ? `http://localhost:5002/api/leads/public-upload/${resolvedToken}` : '',
       ].filter(Boolean)));
@@ -158,10 +159,11 @@ export default function CustomerUploadPortal({ token: propToken, onBackToPanel, 
       });
       formData.append('passwords', JSON.stringify(passwords));
 
-      // Try uploading to configured API endpoint or relative endpoint
+      // Try uploading to configured API endpoint, production Render, or relative endpoint
       const uploadApiRoot = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').replace(/\/+$/, '').replace(/\/api$/i, '');
       const uploadCandidates = Array.from(new Set([
         uploadApiRoot ? `${uploadApiRoot}/api/leads/public-upload/${resolvedToken}` : '',
+        !isLocal ? `https://instant-mudra-2.onrender.com/api/leads/public-upload/${resolvedToken}` : '',
         `/api/leads/public-upload/${resolvedToken}`,
         isLocal ? `http://localhost:5002/api/leads/public-upload/${resolvedToken}` : '',
       ].filter(Boolean)));
