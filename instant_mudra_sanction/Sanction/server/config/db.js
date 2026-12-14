@@ -7,6 +7,8 @@ exports.ensureApplicationLogsTable = exports.ensureCamTable = exports.testConnec
 const promise_1 = __importDefault(require("mysql2/promise"));
 const dotenv_1 = __importDefault(require("dotenv"));
 const path_1 = __importDefault(require("path"));
+const dns_1 = __importDefault(require("dns"));
+try { dns_1.default.setDefaultResultOrder('ipv4first'); } catch {}
 const { optimizeDatabaseConcurrency } = require("../utils/dbOptimizer");
 
 // Load .env from server/.env, root/.env, and process.cwd()
@@ -40,7 +42,7 @@ function createPoolForHost(targetHost) {
         maxIdle: 10,
         idleTimeout: 20000,
         queueLimit: 100,
-        connectTimeout: 15000,
+        connectTimeout: 25000,
         enableKeepAlive: true,
         keepAliveInitialDelay: 5000,
         timezone: '+05:30',
@@ -159,42 +161,29 @@ function executeMockQuery(sql, params = []) {
         return [[localLeadRecord ? [localLeadRecord] : []][0]];
     }
 
-    // 4. SELECT FROM PANEL_USERS / CREDIT_MANAGERS (Mock Fallback Store)
+    // 4. SELECT FROM PANEL_USERS / CREDIT_MANAGERS (Localhost Fallback Store)
     if (upper.includes('FROM PANEL_USERS') || upper.includes('FROM CREDIT_MANAGERS') || upper.includes('FROM ADMINS')) {
         const defaultStaff = [
             {
-                id: 221,
-                name: 'Joti Jaipal',
-                email: 'joti.jaipal@friendlysalary.com',
+                id: 24,
+                name: 'Sanction Head',
+                email: 'sanctionhead@instantmudra.net',
                 role: 'SANCTION_HEAD',
                 is_universal: 1,
                 branch_id: null,
                 status: 'ACTIVE',
                 phone: '9876543210',
-                password_hash: '$2b$10$w0uW8Z8w5E5qgV4u2o5kheqM5i3E1tH/d2T0rKz5p0F5G2M1N6K1e',
-                password: 'sanction@123',
+                password: 'mudra@123',
                 created_at: new Date().toISOString()
             },
             {
-                id: 222,
-                name: 'Sanction Desk',
-                email: 'sanction@friendlysalary.com',
+                id: 23,
+                name: 'Sanction Officer',
+                email: 'sanction@instantmudra.net',
                 role: 'SANCTION',
                 status: 'ACTIVE',
                 phone: '9876543210',
-                password_hash: '$2b$10$w0uW8Z8w5E5qgV4u2o5kheqM5i3E1tH/d2T0rKz5p0F5G2M1N6K1e',
-                password: 'sanction@123',
-                created_at: new Date().toISOString()
-            },
-            {
-                id: 223,
-                name: 'Rajesh Mishra',
-                email: 'rajesh.mishra@friendlysalary.com',
-                role: 'SANCTION',
-                status: 'ACTIVE',
-                phone: '9876543210',
-                password_hash: '$2b$10$w0uW8Z8w5E5qgV4u2o5kheqM5i3E1tH/d2T0rKz5p0F5G2M1N6K1e',
-                password: 'sanction@123',
+                password: 'mudra@123',
                 created_at: new Date().toISOString()
             }
         ];
@@ -202,20 +191,6 @@ function executeMockQuery(sql, params = []) {
             const queryEmail = String(params[0]).toLowerCase();
             const matched = defaultStaff.filter(u => u.email.toLowerCase() === queryEmail);
             if (matched.length > 0) return [matched];
-            // If checking any @friendlysalary account
-            if (queryEmail.includes('friendlysalary')) {
-                return [[{
-                    id: 224,
-                    name: queryEmail.split('@')[0],
-                    email: queryEmail,
-                    role: 'SANCTION',
-                    status: 'ACTIVE',
-                    phone: '9876543210',
-                    password_hash: '$2b$10$w0uW8Z8w5E5qgV4u2o5kheqM5i3E1tH/d2T0rKz5p0F5G2M1N6K1e',
-                    password: 'sanction@123',
-                    created_at: new Date().toISOString()
-                }]];
-            }
         }
         return [defaultStaff];
     }
@@ -254,66 +229,107 @@ class MockConnection {
     release() {}
 }
 
+const isRemoteDbConfigured = Boolean(dbHost && dbHost !== '127.0.0.1' && dbHost !== 'localhost');
+let activeReconnectPromise = null;
+
+async function ensureLivePoolReady() {
+    if (!realPool && dbHost) {
+        realPool = createPoolForHost(dbHost);
+    }
+    if (isRealMysqlConnectedState && realPool) return true;
+    if (!activeReconnectPromise) {
+        activeReconnectPromise = testConnection().finally(() => {
+            activeReconnectPromise = null;
+        });
+    }
+    return await activeReconnectPromise;
+}
+
 const pool = {
     async query(sql, params) {
-        if (isRealMysqlConnectedState && realPool) {
+        if (!isRealMysqlConnectedState && realPool && isRemoteDbConfigured) {
+            await ensureLivePoolReady().catch(() => {});
+        }
+        if (realPool && (isRealMysqlConnectedState || isRemoteDbConfigured)) {
             try {
-                return await realPool.query(sql, params);
+                const res = await realPool.query(sql, params);
+                isRealMysqlConnectedState = true;
+                lastConnectionError = null;
+                return res;
             } catch (err) {
-                if (['ECONNRESET', 'PROTOCOL_CONNECTION_LOST', 'ETIMEDOUT', 'EPIPE'].includes(err.code)) {
-                    console.warn(`[DB] Transient socket reset (${err.code}). Retrying query...`);
+                if (isTransientNetworkError(err)) {
+                    console.warn(`[DB] Transient socket/network error (${err.code}). Retrying query...`);
                     try {
-                        return await realPool.query(sql, params);
+                        const resRetry = await realPool.query(sql, params);
+                        isRealMysqlConnectedState = true;
+                        lastConnectionError = null;
+                        return resRetry;
                     } catch (retryErr) {
                         err = retryErr;
                     }
-                }
-                if (isTransientNetworkError(err)) {
-                    console.warn('[db.js] Real MySQL connection issue:', err.code || err.message);
                     lastConnectionError = err.message;
-                    setTimeout(() => { testConnection().catch(() => {}); }, 2000);
+                    isRealMysqlConnectedState = false;
+                    setTimeout(() => { ensureLivePoolReady().catch(() => {}); }, 2000);
+                    if (isRemoteDbConfigured) {
+                        throw err;
+                    }
                 } else {
                     console.error('[db.js] MySQL Query Error:', err.message);
                     throw err;
                 }
-                return executeMockQuery(sql, params);
             }
         }
         return executeMockQuery(sql, params);
     },
 
     async execute(sql, params) {
-        if (isRealMysqlConnectedState && realPool) {
+        if (!isRealMysqlConnectedState && realPool && isRemoteDbConfigured) {
+            await ensureLivePoolReady().catch(() => {});
+        }
+        if (realPool && (isRealMysqlConnectedState || isRemoteDbConfigured)) {
             try {
-                return await realPool.execute(sql, params);
+                const res = await realPool.execute(sql, params);
+                isRealMysqlConnectedState = true;
+                lastConnectionError = null;
+                return res;
             } catch (err) {
-                if (['ECONNRESET', 'PROTOCOL_CONNECTION_LOST', 'ETIMEDOUT', 'EPIPE'].includes(err.code)) {
-                    console.warn(`[DB] Transient socket reset (${err.code}). Retrying execute...`);
+                if (isTransientNetworkError(err)) {
+                    console.warn(`[DB] Transient socket/network error (${err.code}). Retrying execute...`);
                     try {
-                        return await realPool.execute(sql, params);
+                        const resRetry = await realPool.execute(sql, params);
+                        isRealMysqlConnectedState = true;
+                        lastConnectionError = null;
+                        return resRetry;
                     } catch (retryErr) {
                         err = retryErr;
                     }
-                }
-                if (isTransientNetworkError(err)) {
-                    console.warn('[db.js] Real MySQL connection issue:', err.code || err.message);
                     lastConnectionError = err.message;
-                    setTimeout(() => { testConnection().catch(() => {}); }, 2000);
+                    isRealMysqlConnectedState = false;
+                    setTimeout(() => { ensureLivePoolReady().catch(() => {}); }, 2000);
+                    if (isRemoteDbConfigured) {
+                        throw err;
+                    }
                 } else {
                     console.error('[db.js] MySQL Execute Error:', err.message);
                     throw err;
                 }
-                return executeMockQuery(sql, params);
             }
         }
         return executeMockQuery(sql, params);
     },
 
     async getConnection() {
-        if (isRealMysqlConnectedState && realPool) {
+        if (!isRealMysqlConnectedState && realPool && isRemoteDbConfigured) {
+            await ensureLivePoolReady().catch(() => {});
+        }
+        if (realPool && (isRealMysqlConnectedState || isRemoteDbConfigured)) {
             try {
-                return await realPool.getConnection();
+                const conn = await realPool.getConnection();
+                isRealMysqlConnectedState = true;
+                lastConnectionError = null;
+                return conn;
             } catch (err) {
+                if (isRemoteDbConfigured) throw err;
                 return new MockConnection();
             }
         }
@@ -338,6 +354,7 @@ const isTransientNetworkError = (err) => {
            code === 'ETIMEDOUT' ||
            code === 'EPIPE' ||
            code === 'ECONNREFUSED' ||
+           code === 'ENETUNREACH' ||
            msg.includes('ECONNREFUSED') ||
            msg.includes('ECONNRESET') ||
            msg.includes('PROTOCOL_CONNECTION_LOST') ||
@@ -354,7 +371,7 @@ const testConnection = async () => {
         for (let attempt = 1; attempt <= 3; attempt++) {
             try {
                 console.log(`[db.js] Attempting MySQL connection to ${host}:${dbPort} (attempt ${attempt}/3, User: ${dbUser}, DB: ${dbName})...`);
-                const poolCandidate = createPoolForHost(host);
+                const poolCandidate = realPool || createPoolForHost(host);
                 const connection = await poolCandidate.getConnection();
                 isRealMysqlConnectedState = true;
                 realPool = poolCandidate;
