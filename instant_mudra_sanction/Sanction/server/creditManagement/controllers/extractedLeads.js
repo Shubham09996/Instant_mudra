@@ -762,12 +762,19 @@ const getLeadById = async (req, res) => {
             || userRow?.aadhaar_image
             || userRow?.aadhar_image
             || userRow?.ekyc_photo;
-        if (candidateAadhaarImg && typeof candidateAadhaarImg === 'string' && candidateAadhaarImg.trim().length > 20) {
-            aadhaarProfileImg = candidateAadhaarImg.startsWith('data:')
-                ? candidateAadhaarImg
-                : (candidateAadhaarImg.startsWith('http') || candidateAadhaarImg.startsWith('/')
-                    ? candidateAadhaarImg
-                    : `data:image/jpeg;base64,${candidateAadhaarImg.replace(/^data:image\/[a-z]+;base64,/, '')}`);
+        const trimmedImg = typeof candidateAadhaarImg === 'string' ? candidateAadhaarImg.trim() : '';
+        if (trimmedImg.length > 20) {
+            const isBase64Payload = trimmedImg.startsWith('data:') ||
+                trimmedImg.startsWith('/9j/') ||
+                trimmedImg.startsWith('iVBOR') ||
+                trimmedImg.startsWith('R0lGOD') ||
+                trimmedImg.startsWith('UklGR') ||
+                (!trimmedImg.startsWith('http') && !trimmedImg.startsWith('/'));
+            aadhaarProfileImg = trimmedImg.startsWith('data:')
+                ? trimmedImg
+                : (isBase64Payload
+                    ? `data:image/jpeg;base64,${trimmedImg.replace(/^data:image\/[a-z]+;base64,/, '')}`
+                    : trimmedImg);
         }
 
         // Extract and sanitize Care Of / Father's Name (prevent self-referencing applicant name)
@@ -1333,12 +1340,8 @@ const getLeadById = async (req, res) => {
                 }
             }
 
-            // 4. If still not found and customer has live selfie, use this customer's selfie
-            if (!leadData.aadhaar_photo && (leadData.selfie_url || userRow?.selfie_url)) {
-                const cSelfie = leadData.selfie_url || userRow?.selfie_url;
-                leadData.aadhaar_photo = cSelfie;
-                leadData.aadhaar_profile_image = cSelfie;
-            } else if (!leadData.aadhaar_photo && leadData.user_id) {
+            // 4. Do NOT substitute live selfie as official Aadhaar eKYC photo; keep explicit Aadhaar fallback path only
+            if (!leadData.aadhaar_photo && leadData.user_id) {
                 leadData.aadhaar_photo = `/customer_documents/${leadData.user_id}_aadhaar_photo.jpg`;
                 leadData.aadhaar_profile_image = `/customer_documents/${leadData.user_id}_aadhaar_photo.jpg`;
             }
@@ -2743,7 +2746,7 @@ const getLeadById = async (req, res) => {
         }
 
         leadData.selfie = leadData.selfie_path || leadData.selfie || null;
-        leadData.aadhaar_photo = leadData.aadhaar_profile_image || leadData.profile_image || null;
+        leadData.aadhaar_photo = leadData.aadhaar_profile_image || leadData.aadhaar_photo || null;
         leadData.ekyc = {
             aadhaar: {
                 number: leadData.aadhaar_number || null,
@@ -2752,8 +2755,8 @@ const getLeadById = async (req, res) => {
                 gender: leadData.aadhaar_gender || leadData.gender || null,
                 verified: Boolean(leadData.aadhaar_verified || leadData.is_verified),
                 verifiedOn: leadData.aadhaar_verified_on || null,
-                photo: leadData.aadhaar_profile_image || leadData.profile_image || null,
-                profileImage: leadData.aadhaar_profile_image || leadData.profile_image || null
+                photo: leadData.aadhaar_profile_image || leadData.aadhaar_photo || null,
+                profileImage: leadData.aadhaar_profile_image || leadData.aadhaar_photo || null
             },
             pan: {
                 number: leadData.pan_number || null,

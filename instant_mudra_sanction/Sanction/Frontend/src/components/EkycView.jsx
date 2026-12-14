@@ -17,9 +17,21 @@ import { toast } from './Toast';
 import { resolveBackendUrl, updateLeadField, fetchLeadDocuments } from '../services/api';
 import { isLeadReadOnly } from '../utils/leadLock';
 
+const normalizeBase64Image = (val) => {
+  if (!val || typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed;
+  if (trimmed.startsWith('/9j/') || trimmed.startsWith('iVBOR') || trimmed.startsWith('R0lGOD') || trimmed.startsWith('UklGR')) {
+    return `data:image/jpeg;base64,${trimmed}`;
+  }
+  return '';
+};
+
 const makeSecureDocUrl = (urlOrPath) => {
   if (!urlOrPath) return '';
-  if (urlOrPath.startsWith('data:') || urlOrPath.startsWith('blob:')) return urlOrPath;
+  const asBase64 = normalizeBase64Image(urlOrPath);
+  if (asBase64) return asBase64;
   const resolved = resolveBackendUrl(urlOrPath);
   const delim = resolved.includes('?') ? '&' : '?';
   return `${resolved}${delim}client_key=FriendlySalarySecureClient2026!`;
@@ -219,11 +231,21 @@ export default function EkycView({ leadData, onRefreshLead, onUpdateField, isRea
     return () => { isMounted = false; };
   }, [activeUserId]);
 
-  const rawAadhaarPhoto = (leadData?.aadhaar_photo && leadData.aadhaar_photo.startsWith('data:'))
-    ? leadData.aadhaar_photo
-    : ((leadData?.aadhaar_profile_image && leadData.aadhaar_profile_image.startsWith('data:'))
-      ? leadData.aadhaar_profile_image
-      : (customerAadhaarDoc || leadData?.aadhaar_photo || leadData?.aadhaar_profile_image || leadData?.aadhaar_doc_path || (leadData?.user_id ? `/customer_documents/${leadData.user_id}_aadhaar_photo.jpg` : '/assets/ekyc-aadhaar.jpg')));
+  const directAadhaarDataUri =
+    normalizeBase64Image(leadData?.aadhaar_photo) ||
+    normalizeBase64Image(leadData?.aadhaar_profile_image) ||
+    normalizeBase64Image(leadData?.ekyc?.aadhaar?.photo) ||
+    normalizeBase64Image(leadData?.ekyc?.aadhaar?.profileImage);
+
+  const cloudAadhaarDoc = (customerAadhaarDoc && String(customerAadhaarDoc).startsWith('http')) ? customerAadhaarDoc : '';
+  const rawAadhaarPhoto =
+    directAadhaarDataUri ||
+    cloudAadhaarDoc ||
+    (leadData?.aadhaar_photo && !String(leadData.aadhaar_photo).toLowerCase().includes('selfie') ? leadData.aadhaar_photo : '') ||
+    (leadData?.aadhaar_profile_image && !String(leadData.aadhaar_profile_image).toLowerCase().includes('selfie') ? leadData.aadhaar_profile_image : '') ||
+    customerAadhaarDoc ||
+    leadData?.aadhaar_doc_path ||
+    (leadData?.user_id ? `/customer_documents/${leadData.user_id}_aadhaar_photo.jpg` : '/assets/ekyc-aadhaar.jpg');
   const aadhaarPhotoUrl = makeSecureDocUrl(rawAadhaarPhoto);
 
   const rawSelfie = leadData?.selfie_url || leadData?.selfie_path || leadData?.selfie || leadData?.profile_image || (leadData?.user_id ? `/customer_documents/${leadData.user_id}_selfie.webp` : '/assets/ekyc-selfie.jpg');
@@ -350,10 +372,7 @@ export default function EkycView({ leadData, onRefreshLead, onUpdateField, isRea
                 alt="Aadhaar Photo"
                 className="w-full h-full object-cover"
                 onError={(e) => {
-                  if (selfieUrl && !e.target.dataset.triedSelfie && !selfieUrl.includes('ekyc-selfie.jpg')) {
-                    e.target.dataset.triedSelfie = 'true';
-                    e.target.src = selfieUrl;
-                  } else {
+                  if (e.target.src !== window.location.origin + '/assets/ekyc-aadhaar.jpg') {
                     e.target.src = '/assets/ekyc-aadhaar.jpg';
                   }
                 }}
@@ -634,10 +653,7 @@ export default function EkycView({ leadData, onRefreshLead, onUpdateField, isRea
                 alt="Aadhaar eKYC Photo"
                 className="w-full h-full object-cover"
                 onError={(e) => {
-                  if (selfieUrl && !e.target.dataset.triedSelfie && !selfieUrl.includes('ekyc-selfie.jpg')) {
-                    e.target.dataset.triedSelfie = 'true';
-                    e.target.src = selfieUrl;
-                  } else {
+                  if (e.target.src !== window.location.origin + '/assets/ekyc-aadhaar.jpg') {
                     e.target.src = '/assets/ekyc-aadhaar.jpg';
                   }
                 }}
