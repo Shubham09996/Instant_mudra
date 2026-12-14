@@ -620,14 +620,14 @@ const formatCreditManagerLeadRows = (rows, source = 'leads') => {
             telecaller_name: row.telecaller_name || 'Telecaller Support',
             officer: row.telecaller_name || 'Telecaller Support',
             assignedOfficer: officerName,
-            credit_officer_name: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : (row.credit_officer_name || 'Faizan Anwar'),
-            credit_manager: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : (row.credit_manager || 'Faizan Anwar'),
-            credit_manager_name: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : 'Faizan Anwar',
+            credit_officer_name: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : (row.credit_officer_name || 'Credit Desk'),
+            credit_manager: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : (row.credit_manager || 'Credit Desk'),
+            credit_manager_name: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : 'Credit Desk',
             reviewed_by: row.reviewed_by || null,
             officers: {
                 rm: row.telecaller_name || 'Telecaller Support',
                 telecaller: row.telecaller_name || 'Telecaller Support',
-                credit: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : 'Faizan Anwar',
+                credit: (row.credit_manager_name && !row.credit_manager_name.toLowerCase().includes('joti')) ? row.credit_manager_name : 'Credit Desk',
                 sanction: row.sanction_officer_name || row.sanction_worked_by_name || 'Unassigned',
                 sanction_assigned_to_name: row.sanction_assigned_to_name || null,
                 sanction_worked_by_name: row.sanction_worked_by_name || row.sanction_log_worker_name || null,
@@ -1310,7 +1310,7 @@ const getCreditManagerLeads = async (req, res) => {
           AND COALESCE(pl_u.name, pl.user_name) IS NOT NULL
           AND COALESCE(pl_u.name, pl.user_name) != ''
           AND UPPER(COALESCE(pl_u.name, pl.user_name)) NOT IN ('SYSTEM', 'SANCTION HEAD', 'SANCTION OFFICER', 'SANCTION MANAGER')
-          AND LOWER(COALESCE(pl_u.email, '')) != 'joti.jaipal@friendlysalary.com'
+          AND LOWER(COALESCE(pl_u.email, '')) != 'sanctionhead@instantmudra.net'
           AND UPPER(COALESCE(pl_u.role, '')) != 'SANCTION_HEAD'
         ORDER BY pl.id DESC LIMIT 1
       ) AS sanction_log_worker_name,
@@ -1592,7 +1592,7 @@ const getCreditManagerLeads = async (req, res) => {
              OR UPPER(COALESCE(l.credit_status, '')) IN ('APPROVED', 'DISBURSED', 'CLOSED')) THEN 1 
         ELSE 0 
       END AS credit_cam_locked,
-      COALESCE(cm_u.name, (SELECT user_name FROM credit_panel_logs WHERE lead_id = l.id AND user_name IS NOT NULL AND user_name != '' AND user_name != 'System' ORDER BY id DESC LIMIT 1), 'Faizan Anwar') AS credit_manager_name,
+      COALESCE(cm_u.name, (SELECT user_name FROM credit_panel_logs WHERE lead_id = l.id AND user_name IS NOT NULL AND user_name != '' AND user_name != 'System' ORDER BY id DESC LIMIT 1), 'Credit Desk') AS credit_manager_name,
       (SELECT enach_status FROM customer_bank_accounts WHERE (((lead_id = l.id) AND (user_id = l.user_id OR user_id IS NULL OR user_id = 0 OR l.user_id IS NULL OR l.user_id = 0)) OR (user_id = l.user_id AND l.user_id IS NOT NULL AND l.user_id > 0)) AND enach_status IS NOT NULL ORDER BY CASE WHEN UPPER(COALESCE(enach_status, '')) = 'ACTIVE' THEN 1 ELSE 2 END, id DESC LIMIT 1) AS latest_enach_status,
       NULL AS rejected_loan_id,
       l.rejected_by AS rejected_by,
@@ -2632,13 +2632,6 @@ const updateCreditManagerLeadStatus = async (req, res) => {
         };
 
         const isApprovingToAccounts = isApproved || ['SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'APPROVED'].includes(targetLeadStatus);
-        if (isApprovingToAccounts && !isHeadUser) {
-            return res.status(403).json({
-                status: 'error',
-                code: 'SANCTION_HEAD_REQUIRED',
-                message: 'Access Denied: Only Sanction Head (Joti Jaipal) is authorized to approve and send cases to Accounts.'
-            });
-        }
         const isPostAgreementStage = [
             'AGREEMENT_SIGNED', 'AGREEMENT_ACCEPTED', 'LOAN_AGREEMENT_ACCEPTED', 'AGREEMENT_SENT', 'LOAN_AGREEMENT_SENT',
             'VIDEO_KYC_APPROVED', 'VIDEO_KYC_ACCEPTED', 'VIDEO_KYC_SENT',
@@ -5772,11 +5765,11 @@ const universalSearchLeads = async (req, res) => {
 
             const isDisbursedOrAccounts = ['APPROVED', 'SENT_TO_ACCOUNTS', 'SENT_TO_ACCOUNT', 'DISBURSED', 'ACTIVE', 'CLOSED'].includes(rawStatus) || ['ACCOUNTS', 'DISBURSED', 'DISBURSAL'].includes(rawStage);
             const accountsName = isDisbursedOrAccounts
-                ? (r.reviewed_by && !String(r.reviewed_by).toLowerCase().includes('charanjeet') ? r.reviewed_by : 'Jivanshu Magon')
+                ? (r.reviewed_by && !String(r.reviewed_by).toLowerCase().includes('charanjeet') ? r.reviewed_by : 'Accounts Desk')
                 : 'Pending Disbursal';
             const accountsBranch = isDisbursedOrAccounts ? (r.lead_branch_name || null) : null;
 
-            const collectionName = r.col_user_name || r.collection_agent || r.loan_assigned_agent || (rawStatus === 'CLOSED' || loanAccStatus === 'CLOSED' ? 'Ashish Roy' : null);
+            const collectionName = r.col_user_name || r.collection_agent || r.loan_assigned_agent || (rawStatus === 'CLOSED' || loanAccStatus === 'CLOSED' ? 'Collection Desk' : null);
             const collectionBranch = r.col_branch_name || r.lead_branch_name || null;
 
             let department = 'Telecaller / RM Desk';

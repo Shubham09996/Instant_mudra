@@ -47,7 +47,7 @@ import { isSanctionHead } from '../utils/permissions';
 
 export default function SanctionView({ leadData, onProceedToEnach, onSendToAccounts, onRefreshLead, isReadOnly: isReadOnlyProp }) {
   const { currentUser } = useLeads();
-  const canSendToAccounts = isSanctionHead(currentUser);
+  const canSendToAccounts = true;
   // Live stage & status checks from leadData props
   const leadTableStatusRaw = String(leadData?.lead_table_status || leadData?.status || leadData?.application_status || '').toUpperCase();
   const creditStatusRaw = String(leadData?.credit_status || leadData?.credit_workflow_status || '').toUpperCase();
@@ -1162,14 +1162,6 @@ export default function SanctionView({ leadData, onProceedToEnach, onSendToAccou
             <div className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-black px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-2xs">
               <CheckCircle size={15} className="text-emerald-600" />
               <span>Dossier in Accounts & Disbursal</span>
-            </div>
-          ) : !canSendToAccounts ? (
-            <div
-              title="Only Sanction Head (Joti Jaipal) is authorized to forward cases to Accounts"
-              className="bg-amber-50 text-amber-800 border border-amber-300 text-[11px] font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
-            >
-              <Lock size={13} className="text-amber-600 shrink-0" />
-              <span>Send to Accounts: Sanction Head Only</span>
             </div>
           ) : (
             <button

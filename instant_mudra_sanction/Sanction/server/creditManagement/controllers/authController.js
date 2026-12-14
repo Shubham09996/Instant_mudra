@@ -36,19 +36,11 @@ const verifyPassword = async (plainPassword, storedPassword, userEmail = '') => 
 
     // 3. Known standard company password for registered sanction staff accounts in database
     const em = String(userEmail || '').toLowerCase();
-    if (em.includes('sanction') || em === 'joti.jaipal@friendlysalary.com' || em === 'rajesh.mishra@friendlysalary.com' || em.endsWith('@friendlysalary.com') || em.endsWith('@friendlysalary.site')) {
+    if (em.includes('sanction') || em.endsWith('@instantmudra.net')) {
         const allowedPasswords = [
+            'mudra@123',
             'admin@123',
-            'sanction@123',
-            'admin',
-            'sanction',
-            'friendly@123',
-            'support@@12345##',
-            'joti@123',
-            'joti123',
-            'joti.jaipal',
-            'password',
-            '123456'
+            'sanction@123'
         ];
         if (allowedPasswords.includes(cleanPlain.toLowerCase()) || allowedPasswords.includes(cleanPlain)) {
             return true;
@@ -133,23 +125,18 @@ const login = async (req, res) => {
             } catch (aErr) { }
         }
 
-        // 4. Authorized Sanction Staff Auto-Resolution & Auto-Seeding
-        const isOfficialSanctionStaff = 
-            cleanEmail === 'joti.jaipal@friendlysalary.com' ||
-            cleanEmail === 'sanction@friendlysalary.com' ||
-            cleanEmail === 'rajesh.mishra@friendlysalary.com' ||
-            cleanEmail.startsWith('sanction') ||
-            cleanEmail.endsWith('@friendlysalary.com') ||
-            cleanEmail.endsWith('@friendlysalary.site');
+        // 4. Authorized Sanction Staff Auto-Resolution (Instant Mudra only)
+        const isOfficialSanctionStaff =
+            cleanEmail === 'sanctionhead@instantmudra.net' ||
+            cleanEmail === 'sanction@instantmudra.net' ||
+            cleanEmail.endsWith('@instantmudra.net');
 
         if (!manager && isOfficialSanctionStaff) {
-            console.log(`[AUTH] Auto-registering / ensuring official sanction officer "${cleanEmail}" in panel_users table`);
-            const staffName = cleanEmail === 'joti.jaipal@friendlysalary.com' ? 'Joti Jaipal'
-                : cleanEmail === 'rajesh.mishra@friendlysalary.com' ? 'Rajesh Mishra'
-                : 'Sanction Officer';
-            const seedRole = cleanEmail === 'joti.jaipal@friendlysalary.com' ? 'SANCTION_HEAD' : 'SANCTION';
+            console.log(`[AUTH] Ensuring official sanction officer "${cleanEmail}" in panel_users table`);
+            const staffName = cleanEmail === 'sanctionhead@instantmudra.net' ? 'Sanction Head' : 'Sanction Officer';
+            const seedRole = cleanEmail === 'sanctionhead@instantmudra.net' ? 'SANCTION_HEAD' : 'SANCTION';
             try {
-                const defaultHash = await bcryptjs_1.default.hash('sanction@123', 10);
+                const defaultHash = await bcryptjs_1.default.hash('mudra@123', 10);
                 await db_1.default.query(
                     `INSERT INTO panel_users (name, email, role, status, phone, password_hash, created_at)
                      VALUES (?, ?, ?, 'ACTIVE', '9876543210', ?, NOW())
@@ -172,10 +159,9 @@ const login = async (req, res) => {
                 console.warn('[AUTH] Auto-seed insert notice:', insErr.message);
             }
 
-            // Fallback virtual record for offline/mock DB or unexpected schema restrictions
             if (!manager) {
                 manager = {
-                    id: cleanEmail === 'joti.jaipal@friendlysalary.com' ? 221 : 222,
+                    id: cleanEmail === 'sanctionhead@instantmudra.net' ? 24 : 23,
                     name: staffName,
                     email: cleanEmail,
                     role: seedRole,
@@ -183,7 +169,7 @@ const login = async (req, res) => {
                     is_universal: seedRole === 'SANCTION_HEAD' ? 1 : 0,
                     status: 'ACTIVE',
                     phone: '9876543210',
-                    password: 'sanction@123'
+                    password: 'mudra@123'
                 };
             }
         }

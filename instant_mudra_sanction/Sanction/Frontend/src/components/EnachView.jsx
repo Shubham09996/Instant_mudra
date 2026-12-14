@@ -44,7 +44,7 @@ const NACH_MODE_OPTIONS = [
 
 export default function EnachView({ leadData, onSendToAccounts, onRefreshLead, isReadOnly: isReadOnlyProp }) {
   const { currentUser } = useLeads();
-  const canSendToAccounts = isSanctionHead(currentUser);
+  const canSendToAccounts = true;
   const resolveInitialMandateStatus = (data) => {
     if (!data) return 'NOT INITIATED';
     const rawSt = String(data.status || data.lead_table_status || '').toUpperCase();
@@ -1103,43 +1103,36 @@ export default function EnachView({ leadData, onSendToAccounts, onRefreshLead, i
                 </div>
               </div>
 
-              {!canSendToAccounts && !isClosedCycle && !(String(leadData?.status || '').toUpperCase().includes('ACCOUNTS') || String(leadData?.status || '').toUpperCase().includes('APPROV')) ? (
-                <div className="w-full py-2.5 px-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center justify-center gap-1.5">
-                  <Lock size={13} className="text-amber-600 shrink-0" />
-                  <span>Only Sanction Head (Joti Jaipal) can Send to Accounts</span>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={
-                    isClosedCycle ||
-                    isReloanStatementPending ||
-                    (isEnachLiveActive && (String(leadData?.status || '').toUpperCase().includes('ACCOUNTS') || String(leadData?.status || '').toUpperCase().includes('APPROV')))
+              <button
+                type="button"
+                disabled={
+                  isClosedCycle ||
+                  isReloanStatementPending ||
+                  (isEnachLiveActive && (String(leadData?.status || '').toUpperCase().includes('ACCOUNTS') || String(leadData?.status || '').toUpperCase().includes('APPROV')))
+                }
+                onClick={async () => {
+                  if (isClosedCycle || isReloanStatementPending) return;
+                  if (onSendToAccounts) {
+                    await onSendToAccounts();
+                  } else {
+                    setShowApproveModal(true);
                   }
-                  onClick={async () => {
-                    if (!canSendToAccounts || isClosedCycle || isReloanStatementPending) return;
-                    if (onSendToAccounts) {
-                      await onSendToAccounts();
-                    } else {
-                      setShowApproveModal(true);
-                    }
-                  }}
-                  className={`w-full text-xs font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-all ${
-                    isClosedCycle || isReloanStatementPending
-                      ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed shadow-none'
-                      : 'bg-[#059669] hover:bg-[#047857] text-white cursor-pointer disabled:opacity-50'
-                  }`}
-                >
-                  <Check size={14} className="stroke-[3]" />
-                  <span>
-                    {isClosedCycle
-                      ? 'Cycle Closed (Disbursed & Repaid)'
-                      : (String(leadData?.status || '').toUpperCase().includes('ACCOUNTS') || String(leadData?.status || '').toUpperCase().includes('APPROV'))
-                      ? 'Forwarded to Accounts'
-                      : 'Final Approve Lead (Send to Accounts)'}
-                  </span>
-                </button>
-              )}
+                }}
+                className={`w-full text-xs font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-all ${
+                  isClosedCycle || isReloanStatementPending
+                    ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed shadow-none'
+                    : 'bg-[#059669] hover:bg-[#047857] text-white cursor-pointer disabled:opacity-50'
+                }`}
+              >
+                <Check size={14} className="stroke-[3]" />
+                <span>
+                  {isClosedCycle
+                    ? 'Cycle Closed (Disbursed & Repaid)'
+                    : (String(leadData?.status || '').toUpperCase().includes('ACCOUNTS') || String(leadData?.status || '').toUpperCase().includes('APPROV'))
+                    ? 'Forwarded to Accounts'
+                    : 'Send to Accounts'}
+                </span>
+              </button>
             </div>
 
             {/* Info Box */}

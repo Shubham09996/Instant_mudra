@@ -2,17 +2,17 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.recordSanctionWorkActivity = exports.ensureSanctionHeadSchemaAndUser = exports.getSanctionUserDisplayMeta = exports.isSanctionHeadUser = exports.isSanctionHeadIdentity = exports.SANCTION_HEAD_NAME = exports.SANCTION_HEAD_ID = exports.SANCTION_HEAD_EMAIL = void 0;
 
-const SANCTION_HEAD_EMAIL = 'joti.jaipal@friendlysalary.com';
+const SANCTION_HEAD_EMAIL = 'sanctionhead@instantmudra.net';
 exports.SANCTION_HEAD_EMAIL = SANCTION_HEAD_EMAIL;
 
-const SANCTION_HEAD_ID = 221;
+const SANCTION_HEAD_ID = 24;
 exports.SANCTION_HEAD_ID = SANCTION_HEAD_ID;
 
-const SANCTION_HEAD_NAME = 'Joti Jaipal';
+const SANCTION_HEAD_NAME = 'Sanction Head';
 exports.SANCTION_HEAD_NAME = SANCTION_HEAD_NAME;
 
 /**
- * Checks whether raw identity fields belong to the Sanction Head (Joti Jaipal).
+ * Checks whether raw identity fields belong to the Sanction Head.
  */
 function isSanctionHeadIdentity(id, name, email, role) {
     const normEmail = String(email || '').trim().toLowerCase();
@@ -23,7 +23,7 @@ function isSanctionHeadIdentity(id, name, email, role) {
     if (normRole === 'SANCTION_HEAD') return true;
     if (normEmail && normEmail === SANCTION_HEAD_EMAIL) return true;
     if (numId === SANCTION_HEAD_ID) return true;
-    if (normName && (normName === 'joti jaipal' || normName === 'joti')) return true;
+    if (normName && normName === 'sanction head') return true;
     return false;
 }
 exports.isSanctionHeadIdentity = isSanctionHeadIdentity;
@@ -93,22 +93,17 @@ async function ensureSanctionHeadSchemaAndUser(pool) {
     }
 
     try {
-        const [rajeshRows] = await pool.query(
-            `SELECT id FROM panel_users WHERE LOWER(TRIM(email)) = 'rajesh.mishra@friendlysalary.com' LIMIT 1`
+        const [sanctionRows] = await pool.query(
+            `SELECT id FROM panel_users WHERE LOWER(TRIM(email)) = 'sanction@instantmudra.net' LIMIT 1`
         );
-        if (!Array.isArray(rajeshRows) || rajeshRows.length === 0) {
-            await pool.query(
-                `INSERT INTO panel_users (name, email, role, status, phone, password_hash, created_at)
-                 VALUES ('Rajesh Mishra', 'rajesh.mishra@friendlysalary.com', 'SANCTION', 'ACTIVE', '9876543210', '$2b$10$w0uW8Z8w5E5qgV4u2o5kheqM5i3E1tH/d2T0rKz5p0F5G2M1N6K1e', NOW())`
-            );
-        } else {
+        if (Array.isArray(sanctionRows) && sanctionRows.length > 0) {
             await pool.query(
                 `UPDATE panel_users SET role = 'SANCTION', status = 'ACTIVE' WHERE id = ? AND (role IS NULL OR UPPER(role) NOT LIKE '%SANCTION%')`,
-                [rajeshRows[0].id]
+                [sanctionRows[0].id]
             );
         }
     } catch (rajErr) {
-        console.warn('[SanctionRoleHelper] rajesh ensure note:', rajErr?.message);
+        console.warn('[SanctionRoleHelper] sanction ensure note:', rajErr?.message);
     }
 
     const alterStatements = [

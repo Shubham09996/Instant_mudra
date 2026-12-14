@@ -18,6 +18,7 @@ import {
 import { fetchLeadDocuments, verifyLeadDocument, uploadLeadDocument, resolveBackendUrl, resolveDocumentUrl } from '../services/api';
 import { toast } from './Toast';
 import { isLeadReadOnly } from '../utils/leadLock';
+import { useLeads } from '../context/LeadsContext';
 
 const INVALID_PASS_VALUES = new Set([
   'null',
@@ -94,6 +95,8 @@ function extractDocPassword(doc) {
 export const initialDocuments = [];
 
 export default function DocumentsView({ userId, leadData, isReadOnly: isReadOnlyProp }) {
+  const { currentUser } = useLeads();
+  const activeOfficerName = currentUser?.name || leadData?.sanction_officer_name || 'Sanction Officer';
   const isReadOnly = Boolean(isReadOnlyProp || isLeadReadOnly(leadData));
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -228,7 +231,7 @@ export default function DocumentsView({ userId, leadData, isReadOnly: isReadOnly
               uploadedOn: doc.uploadedAt || doc.uploadedOn || (doc.created_at ? new Date(doc.created_at).toLocaleDateString('en-GB').replace(/\//g, '-') : '-'),
               fieldVerifier: (doc.fieldVerifier && doc.fieldVerifier !== 'Sanction Team' && doc.fieldVerifier !== 'Sanction Head')
                 ? doc.fieldVerifier
-                : (leadData?.sanction_officer_name || leadData?.officers?.sanction || 'Joti Jaipal'),
+                : (leadData?.sanction_officer_name || leadData?.officers?.sanction || activeOfficerName),
               actionBy: (doc.actionBy && doc.actionBy !== 'Sanction Team' && doc.actionBy !== 'Sanction Head' && doc.actionBy !== 'Pending panel approval')
                 ? doc.actionBy
                 : ((doc.panelVerifiedBy && doc.panelVerifiedBy !== 'Sanction Team' && doc.panelVerifiedBy !== 'Sanction Head' && doc.panelVerifiedBy !== 'Pending panel approval')
@@ -322,7 +325,7 @@ export default function DocumentsView({ userId, leadData, isReadOnly: isReadOnly
             Track uploaded files, verification ownership, and document timeline for the case. Rejecting a document marks only that file as rejected.
           </p>
           <p className="text-xs font-semibold text-[#0d9488] mt-1">
-            Current Panel Officer: Joti Jaipal
+            Current Panel Officer: {activeOfficerName}
           </p>
         </div>
 

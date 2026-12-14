@@ -879,10 +879,6 @@ export default function LeadDetailPage() {
   const [inputLoanId, setInputLoanId] = useState('');
 
   const handleOpenForwardModal = () => {
-    if (!isHeadUser) {
-      toast.error('Only Sanction Head (Joti Jaipal) is authorized to approve and send cases to Accounts.');
-      return;
-    }
     if (sendingToAccounts) return;
     if (isFreshCycleSelected || isClosed) {
       toast.error('Fresh Cycle (R0) is already closed & settled. Underwriting actions apply only to the Current Reloan (R1).');
@@ -926,10 +922,6 @@ export default function LeadDetailPage() {
   };
 
   const handleFinalApproveToAccounts = async (customLoanId) => {
-    if (!isHeadUser) {
-      toast.error('Only Sanction Head (Joti Jaipal) is authorized to approve and send cases to Accounts.');
-      return;
-    }
     if (sendingToAccounts) return;
     if (isFreshCycleSelected || isClosed) {
       toast.error('Fresh Cycle (R0) is already closed & settled. Underwriting actions apply only to the Current Reloan (R1).');
@@ -983,8 +975,8 @@ export default function LeadDetailPage() {
     }
   };
 
-  const rmOfficer = activeLead?.officers?.rm || activeLead?.officers?.telecaller || activeLead?.rm_name || activeLead?.telecaller_name || activeLead?.assigned_rm || activeLead?.telecaller || 'Ruchi Kumari';
-  const creditOfficer = activeLead?.officers?.credit || activeLead?.credit_officer_name || activeLead?.credit_manager || activeLead?.credit_manager_name || (activeLead?.reviewed_by && !activeLead.reviewed_by.toLowerCase().includes('joti') ? activeLead.reviewed_by : 'Faizan Anwar');
+  const rmOfficer = activeLead?.officers?.rm || activeLead?.officers?.telecaller || activeLead?.rm_name || activeLead?.telecaller_name || activeLead?.assigned_rm || activeLead?.telecaller || 'Telecaller RM';
+  const creditOfficer = activeLead?.officers?.credit || activeLead?.credit_officer_name || activeLead?.credit_manager || activeLead?.credit_manager_name || activeLead?.reviewed_by || 'Credit Desk';
 
   const rawSanction = activeLead?.officers?.sanction || activeLead?.sanction_officer_name;
   const sanctionOfficer = (rawSanction && !rawSanction.toLowerCase().includes('head'))
@@ -1003,9 +995,9 @@ export default function LeadDetailPage() {
   const rawAccounts = activeLead?.officers?.accounts || activeLead?.accounts_officer_name;
   const accountsOfficer = (rawAccounts && !rawAccounts.toLowerCase().includes('charanjeet') && rawAccounts !== 'Pending Disbursal')
     ? rawAccounts
-    : (isDisbursed || isSentToAccounts ? (activeLead?.accounts_officer_name || activeLead?.officers?.accounts || 'Jivanshu Magon') : 'Pending Disbursal');
+    : (isDisbursed || isSentToAccounts ? (activeLead?.accounts_officer_name || activeLead?.officers?.accounts || 'Accounts Desk') : 'Pending Disbursal');
 
-  const collectionOfficer = activeLead?.officers?.collection || activeLead?.collection_agent || activeLead?.collection_officer_name || (isClosed ? 'Ashish Roy' : 'Standard Queue');
+  const collectionOfficer = activeLead?.officers?.collection || activeLead?.collection_agent || activeLead?.collection_officer_name || (isClosed ? 'Collection Desk' : 'Standard Queue');
 
   const rmBranch = activeLead?.officers?.rm_branch || activeLead?.officers?.telecaller_branch || activeLead?.officers?.branches?.rm || activeLead?.rm_branch || activeLead?.telecaller_branch || rawActiveLead?.officers?.rm_branch || null;
   const creditBranch = activeLead?.officers?.credit_branch || activeLead?.officers?.branches?.credit || activeLead?.credit_branch || rawActiveLead?.officers?.credit_branch || null;
@@ -2268,37 +2260,30 @@ export default function LeadDetailPage() {
             </div>
 
             <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-              {!isHeadUser ? (
-                <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-[11px] font-bold flex items-center gap-1.5">
-                  <Lock size={13} className="text-amber-600 shrink-0" />
-                  <span>Awaiting Sanction Head (Joti Jaipal) Approval to Send to Accounts</span>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={sendingToAccounts || isSentToAccounts || isReloanStatementPending}
-                  onClick={handleOpenForwardModal}
-                  style={{
-                    background: (isReloanStatementPending || sendingToAccounts || isSentToAccounts)
-                      ? '#cbd5e1'
-                      : 'linear-gradient(135deg, #0d9488 0%, #047857 100%)'
-                  }}
-                  className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 self-start sm:self-auto transition-all ${
-                    isReloanStatementPending || sendingToAccounts || isSentToAccounts
-                      ? 'text-slate-500 shadow-none cursor-not-allowed opacity-80'
-                      : 'text-white shadow-md hover:brightness-110 active:scale-95 cursor-pointer'
-                  }`}
-                >
-                  {sendingToAccounts ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
-                  <span>
-                    {sendingToAccounts
-                      ? 'Forwarding to Accounts...'
-                      : isSentToAccounts
-                      ? 'Forwarded to Accounts'
-                      : 'Final Approve (Send to Accounts)'}
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={sendingToAccounts || isSentToAccounts || isReloanStatementPending}
+                onClick={handleOpenForwardModal}
+                style={{
+                  background: (isReloanStatementPending || sendingToAccounts || isSentToAccounts)
+                    ? '#cbd5e1'
+                    : 'linear-gradient(135deg, #0d9488 0%, #047857 100%)'
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 self-start sm:self-auto transition-all ${
+                  isReloanStatementPending || sendingToAccounts || isSentToAccounts
+                    ? 'text-slate-500 shadow-none cursor-not-allowed opacity-80'
+                    : 'text-white shadow-md hover:brightness-110 active:scale-95 cursor-pointer'
+                }`}
+              >
+                {sendingToAccounts ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
+                <span>
+                  {sendingToAccounts
+                    ? 'Forwarding to Accounts...'
+                    : isSentToAccounts
+                    ? 'Forwarded to Accounts'
+                    : 'Send to Accounts'}
+                </span>
+              </button>
             </div>
           </div>
         )}

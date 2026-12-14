@@ -1,5 +1,5 @@
 /**
- * Checks whether the given staff user object represents the Sanction Head (Joti Jaipal).
+ * Checks whether the given staff user object represents the Sanction Head.
  */
 export function isSanctionHead(user) {
   if (!user || typeof user !== 'object') return false;
@@ -9,11 +9,7 @@ export function isSanctionHead(user) {
   const role = String(user.role || '').trim().toUpperCase();
   if (role === 'SANCTION_HEAD') return true;
   const email = String(user.email || '').trim().toLowerCase();
-  if (email === 'joti.jaipal@friendlysalary.com') return true;
-  const id = Number(user.managerId || user.id || user.userId || 0);
-  if (id === 221) return true;
-  const name = String(user.name || '').trim().toLowerCase();
-  if (name === 'joti jaipal') return true;
+  if (email === 'sanctionhead@instantmudra.net') return true;
   return false;
 }
 
@@ -23,9 +19,8 @@ export function isSanctionHead(user) {
 export function isSanctionHeadOfficer(name, id = null, role = null) {
   const normRole = String(role || '').trim().toUpperCase();
   if (normRole === 'SANCTION_HEAD') return true;
-  if (Number(id || 0) === 221) return true;
   const normName = String(name || '').trim().toLowerCase();
-  return normName === 'joti jaipal' || normName === 'joti';
+  return normName === 'sanction head';
 }
 
 export function getSanctionRoleLabel(user) {

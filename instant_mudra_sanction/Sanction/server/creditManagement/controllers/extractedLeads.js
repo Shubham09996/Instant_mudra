@@ -2967,7 +2967,7 @@ const getLeadById = async (req, res) => {
 
             // Priority 4: Fallback
             if (creditName === 'Unassigned') {
-                creditName = 'Faizan Anwar';
+                creditName = 'Credit Desk';
             }
 
             // 3. Resolve Sanction Desk (Assigned Officer + Actual Staff Who Worked on Case)
@@ -3141,7 +3141,7 @@ const getLeadById = async (req, res) => {
                 const isPlaceholder = !cleanName || PLACEHOLDER_OFFICERS.has(cleanName.toUpperCase());
                 if (isPlaceholder) return null;
 
-                // Sanction Head (Joti Jaipal) must never inherit Ranchi/lead branch or display a branch tag
+                // Sanction Head must never inherit branch or display a branch tag
                 if ((0, sanctionRoleHelper_1.isSanctionHeadIdentity)(officerId, cleanName, null, null)) {
                     return null;
                 }
