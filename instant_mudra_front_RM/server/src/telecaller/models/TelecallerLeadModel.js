@@ -60,12 +60,13 @@ class TelecallerLeadModel {
         }
 
         if (!isAdmin) {
-            if (telecallerRole === 'TEAM_LEADER' || telecallerRole === 'TL') {
-                // Team Leader Scoping:
+            if (telecallerRole === 'TEAM_LEADER' || telecallerRole === 'TL' || telecallerRole === 'RM_TL' || telecallerRole === 'TELECALLER_TL') {
+                // RM Team Leader Scoping:
                 // TL sees:
-                // 1) Leads directly assigned to this TL (l.team_leader_id = TL.id) - this includes newly submitted unassigned leads!
-                // 2) Leads assigned to telecallers under this TL's team
+                // 1) Leads directly assigned to this TL (l.team_leader_id = TL.id) - includes newly onboarded unassigned leads!
+                // 2) Leads assigned to telecallers/RMs under this TL's team
                 // 3) Leads directly assigned to or touched by this TL
+                // 4) Any unassigned, unrouted leads in this branch/pool awaiting TL allocation
                 conditions.push(`(
                     l.team_leader_id = ? 
                     OR l.team_leader_id = CAST(? AS CHAR) 
@@ -73,17 +74,22 @@ class TelecallerLeadModel {
                     OR l.assigned_to = CAST(? AS CHAR) 
                     OR l.assigned_to IN (SELECT id FROM panel_users WHERE team_leader_id = ?)
                     OR EXISTS (SELECT 1 FROM telecaller_panel_logs tpl WHERE tpl.lead_id = l.id AND tpl.panel_user_id = ?)
+                    OR (
+                        (l.team_leader_id IS NULL OR TRIM(l.team_leader_id) = '' OR l.team_leader_id = '0')
+                        AND (l.assigned_to IS NULL OR TRIM(l.assigned_to) = '' OR l.assigned_to = '0' OR LOWER(TRIM(l.assigned_to)) = 'unassigned')
+                        AND (? IS NULL OR l.branch_id = ? OR l.branch_id IS NULL OR l.branch_id = 0)
+                    )
                 )`);
-                queryParams.push(telecallerId, telecallerId, telecallerId, telecallerId, telecallerId, telecallerId);
+                queryParams.push(telecallerId, telecallerId, telecallerId, telecallerId, telecallerId, telecallerId, branchId || null, branchId || null);
             } else if ((telecallerRole === 'BRANCH_MANAGER' || telecallerRole === 'BM') && branchId) {
                 // Branch Manager Scoping
                 conditions.push(`(l.branch_id = ? OR l.branch_manager_id = ?)`);
                 queryParams.push(branchId, telecallerId);
             } else {
-                // Telecaller Scoping:
-                // STRICT ISOLATION: A telecaller ONLY sees leads explicitly assigned to them, or generated via their personal referral code.
-                // Unassigned leads do NOT go directly to telecallers - they route to Team Leader for assignment.
-                const isLeadAssignedClause = `(l.assigned_to IS NOT NULL AND l.assigned_to != '' AND l.assigned_to != '0' AND l.assigned_to != 'unassigned' AND l.assigned_to != 'UNASSIGNED')`;
+                // Telecaller / RM Scoping:
+                // STRICT ISOLATION: An RM ONLY sees leads explicitly assigned to them by Team Leader.
+                // Unassigned leads NEVER go to RMs / Agent CRM - they route exclusively to RM Team Leader for manual allocation.
+                const isLeadAssignedClause = `(l.assigned_to IS NOT NULL AND TRIM(CAST(l.assigned_to AS CHAR)) != '' AND TRIM(CAST(l.assigned_to AS CHAR)) != '0' AND LOWER(TRIM(CAST(l.assigned_to AS CHAR))) != 'unassigned')`;
 
                 const matchParts = [];
                 const matchParams = [];
@@ -97,12 +103,8 @@ class TelecallerLeadModel {
                     matchParams.push(telecallerName);
                 }
                 if (telecallerName) {
-                    matchParts.push(`(l.source = 'Telecaller Referral' AND l.source_reference = ?)`);
+                    matchParts.push(`(${isLeadAssignedClause} AND l.source = 'Telecaller Referral' AND l.source_reference = ?)`);
                     matchParams.push(telecallerName);
-                }
-                if (telecallerId) {
-                    matchParts.push(`(EXISTS (SELECT 1 FROM telecaller_panel_logs tpl WHERE tpl.lead_id = l.id AND tpl.panel_user_id = ?) AND (l.assigned_to = ? OR l.assigned_to IS NULL OR TRIM(l.assigned_to) = '' OR TRIM(l.assigned_to) = '0'))`);
-                    matchParams.push(telecallerId, telecallerId);
                 }
 
                 if (matchParts.length > 0) {

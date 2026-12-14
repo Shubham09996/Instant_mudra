@@ -75,9 +75,9 @@ export const getTlScope = (req: Request) => {
         OR l.credit_assigned_to IN (SELECT id FROM panel_users WHERE team_leader_id = ? AND (branch_id = ? OR branch_id IS NULL))
         OR l.sanction_assigned_to IN (SELECT id FROM panel_users WHERE team_leader_id = ? AND (branch_id = ? OR branch_id IS NULL))
         OR (
-          l.branch_id = ?
+          (l.branch_id = ? OR l.branch_id IS NULL OR l.branch_id = 0)
           AND (l.team_leader_id IS NULL OR TRIM(l.team_leader_id) = '' OR l.team_leader_id = '0')
-          AND (l.assigned_to IS NULL OR l.assigned_to = 0)
+          AND (l.assigned_to IS NULL OR l.assigned_to = 0 OR TRIM(CAST(l.assigned_to AS CHAR)) = '' OR LOWER(TRIM(CAST(l.assigned_to AS CHAR))) = 'unassigned')
         )
       )
     )`;
@@ -2382,8 +2382,8 @@ export const getLeads = async (req: Request, res: Response): Promise<void> => {
         // Credit TL: Strictly exclude raw telecaller calling queues and incomplete onboarding noise
         whereConditions.push("(l.status NOT IN ('NEW', 'NEW_LEAD', 'ONBOARDING_PENDING', 'TELECALLER_PENDING', 'TELECALLER_IN_PROGRESS') OR l.credit_assigned_to IS NOT NULL OR l.status LIKE '%CREDIT%' OR l.status LIKE '%REJECT%')");
       } else {
-        // Allow all assigned leads, but gate unassigned leads by onboarding completion
-        whereConditions.push("((l.assigned_to IS NOT NULL AND l.assigned_to > 0) OR (l.status != 'ONBOARDING_PENDING' AND (u.onboarding_completed = 1 OR l.status NOT IN ('NEW_LEAD', 'NEW', 'DRAFT', 'ONBOARDING_PENDING'))))");
+        // Allow all assigned leads AND all completed/active leads (consistent with Agent CRM, never hide NEW_LEAD from TL CRM)
+        whereConditions.push("((l.assigned_to IS NOT NULL AND l.assigned_to > 0) OR (l.status NOT IN ('DRAFT', 'ONBOARDING_PENDING') AND (u.id IS NULL OR u.onboarding_completed = 1 OR l.status NOT IN ('DRAFT', 'ONBOARDING_PENDING'))))");
       }
     }
 

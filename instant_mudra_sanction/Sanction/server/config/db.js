@@ -351,25 +351,28 @@ const testConnection = async () => {
     ])).filter(Boolean);
 
     for (const host of candidateHosts) {
-        try {
-            console.log(`[db.js] Attempting MySQL connection to ${host}:${dbPort} (User: ${dbUser}, DB: ${dbName})...`);
-            const poolCandidate = createPoolForHost(host);
-            const connection = await poolCandidate.getConnection();
-            isRealMysqlConnectedState = true;
-            realPool = poolCandidate;
-            lastConnectionError = null;
-            console.log(`[db.js] Successfully connected to MySQL on ${host}:${dbPort} (User: ${dbUser}, DB: ${dbName})`);
-            connection.release();
-            if (!isOptimizerApplied) {
-                isOptimizerApplied = true;
-                optimizeDatabaseConcurrency(realPool).catch((optErr) => {
-                    console.warn('[db.js] Concurrency optimization note:', optErr.message);
-                });
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+                console.log(`[db.js] Attempting MySQL connection to ${host}:${dbPort} (attempt ${attempt}/3, User: ${dbUser}, DB: ${dbName})...`);
+                const poolCandidate = createPoolForHost(host);
+                const connection = await poolCandidate.getConnection();
+                isRealMysqlConnectedState = true;
+                realPool = poolCandidate;
+                lastConnectionError = null;
+                console.log(`[db.js] Successfully connected to MySQL on ${host}:${dbPort} (User: ${dbUser}, DB: ${dbName})`);
+                connection.release();
+                if (!isOptimizerApplied) {
+                    isOptimizerApplied = true;
+                    optimizeDatabaseConcurrency(realPool).catch((optErr) => {
+                        console.warn('[db.js] Concurrency optimization note:', optErr.message);
+                    });
+                }
+                return true;
+            } catch (err) {
+                lastConnectionError = `${err.code || 'ERR'}: ${err.message || err.errors?.map(e => e.message).join('; ') || 'Unknown connection error'}`;
+                console.warn(`[db.js] Connection to ${host}:${dbPort} failed (attempt ${attempt}/3): ${lastConnectionError}`);
+                if (attempt < 3) await new Promise(r => setTimeout(r, 1500));
             }
-            return true;
-        } catch (err) {
-            lastConnectionError = `${err.code || 'ERR'}: ${err.message}`;
-            console.warn(`[db.js] Connection to ${host}:${dbPort} failed (${err.code || err.message}).`);
         }
     }
 

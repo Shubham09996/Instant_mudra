@@ -89,42 +89,20 @@ export const leadDistributionEngine = {
       bestBranch = branches[0];
     }
 
-    // 4. Within the chosen branch, find active Telecallers and their TLs
-    const [telecallers] = await pool.query(`
-      SELECT 
-        pu.id, 
-        pu.name, 
-        pu.email, 
-        pu.phone, 
-        pu.branch_id,
-        pu.branch_manager_id,
-        pu.team_leader_id,
-        tl.name as tl_name,
-        COALESCE(today_q.today_count, 0) as today_assigned,
-        COALESCE(last_assign.last_time, '2000-01-01 00:00:00') as last_assigned_at
-      FROM panel_users pu
-      LEFT JOIN panel_users tl ON tl.id = pu.team_leader_id
-      LEFT JOIN (
-        SELECT assigned_to, COUNT(*) as today_count
-        FROM leads
-        WHERE DATE(created_at) = CURDATE()
-        GROUP BY assigned_to
-      ) today_q ON (today_q.assigned_to = pu.id OR today_q.assigned_to = pu.name)
-      LEFT JOIN (
-        SELECT panel_user_id, MAX(created_at) as last_time
-        FROM telecaller_panel_logs
-        WHERE action IN ('AUTO_DISTRIBUTED', 'MANUALLY_REASSIGNED')
-        GROUP BY panel_user_id
-      ) last_assign ON last_assign.panel_user_id = pu.id
-      WHERE pu.branch_id = ? 
-        AND pu.role = 'TELECALLER' 
-        AND pu.status = 'ACTIVE'
-      ORDER BY today_assigned ASC, last_assigned_at ASC, pu.id ASC;
+    // 4. Within the chosen branch, find active RM Team Leaders ONLY (never Credit TL, never auto-assign to RM)
+    const [tls] = await pool.query(`
+      SELECT id, name, branch_id, branch_manager_id
+      FROM panel_users
+      WHERE branch_id = ?
+        AND role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL')
+        AND status = 'ACTIVE'
+      ORDER BY id ASC
+      LIMIT 1;
     `, [bestBranch.id]);
 
-    const chosenTelecaller = (telecallers && telecallers.length > 0) ? telecallers[0] : null;
+    const chosenTL = (tls && tls.length > 0) ? tls[0] : null;
 
-    // 5. Update the lead record
+    // 5. Update the lead record (route to branch & RM TL only; keep assigned_to NULL)
     const updateFields = [
       'branch_id = ?',
       'branch_manager_id = ?',
@@ -132,31 +110,19 @@ export const leadDistributionEngine = {
     ];
     const updateParams = [bestBranch.id, bestBranch.manager_id || null];
 
-    if (chosenTelecaller) {
-      updateFields.push('assigned_to = ?');
-      updateParams.push(chosenTelecaller.id);
-
-      if (chosenTelecaller.team_leader_id) {
-        updateFields.push('team_leader_id = ?');
-        updateParams.push(String(chosenTelecaller.team_leader_id));
-      }
+    if (chosenTL) {
+      updateFields.push('team_leader_id = ?');
+      updateParams.push(String(chosenTL.id));
     }
 
     updateParams.push(cleanId);
     await pool.query(`UPDATE leads SET ${updateFields.join(', ')} WHERE id = ?`, updateParams);
 
-    // 6. Log the distribution in audit and telecaller panel logs
-    const remark = chosenTelecaller
-      ? `Lead #${cleanId} auto-distributed to ${bestBranch.name} (${bestBranch.lead_percentage}%) -> Telecaller ${chosenTelecaller.name} (TL: ${chosenTelecaller.tl_name || 'Direct'}) by ${adminName}`
-      : `Lead #${cleanId} auto-routed to ${bestBranch.name} (${bestBranch.lead_percentage}%) Queue (Awaiting Staff Assignment) by ${adminName}`;
+    const remark = chosenTL
+      ? `Lead #${cleanId} routed to ${bestBranch.name} (${bestBranch.lead_percentage}%) -> RM Team Leader ${chosenTL.name} by ${adminName} (Awaiting TL manual RM assignment)`
+      : `Lead #${cleanId} routed to ${bestBranch.name} (${bestBranch.lead_percentage}%) Queue by ${adminName}`;
 
     try {
-      if (chosenTelecaller) {
-        await pool.query(
-          'INSERT INTO telecaller_panel_logs (lead_id, panel_user_id, user_name, action, remarks, created_at) VALUES (?, ?, ?, "AUTO_DISTRIBUTED", ?, NOW())',
-          [cleanId, chosenTelecaller.id, chosenTelecaller.name, remark]
-        );
-      }
       await pool.query(
         'INSERT INTO panel_logs (lead_id, panel_name, user_name, action, remarks, created_at) VALUES (?, "DISTRIBUTION", ?, "BRANCH_DISTRIBUTED", ?, NOW())',
         [cleanId, adminName, remark]
@@ -170,10 +136,10 @@ export const leadDistributionEngine = {
       branchName: bestBranch.name,
       branchPercentage: bestBranch.lead_percentage,
       branchManagerId: bestBranch.manager_id,
-      telecallerId: chosenTelecaller ? chosenTelecaller.id : null,
-      telecallerName: chosenTelecaller ? chosenTelecaller.name : null,
-      teamLeaderId: chosenTelecaller ? chosenTelecaller.team_leader_id : null,
-      teamLeaderName: chosenTelecaller ? chosenTelecaller.tl_name : null,
+      telecallerId: null,
+      telecallerName: null,
+      teamLeaderId: chosenTL ? chosenTL.id : null,
+      teamLeaderName: chosenTL ? chosenTL.name : null,
       message: remark
     };
   },
@@ -182,11 +148,11 @@ export const leadDistributionEngine = {
    * Distribute all pending unassigned leads across branches strictly by configured percentages
    */
   async distributePendingQueue(limit = 100, adminName = 'System Batch Distributor') {
-    // 1. Fetch unassigned leads
+    // 1. Fetch unrouted leads missing branch or RM Team Leader (do not touch leads just because assigned_to is NULL)
     const [unassigned] = await pool.query(`
       SELECT id, name, user_id, source, campaign, source_reference
       FROM leads
-      WHERE (branch_id IS NULL OR assigned_to IS NULL OR assigned_to = 0 OR assigned_to = '' OR assigned_to = 'Unassigned')
+      WHERE (branch_id IS NULL OR team_leader_id IS NULL OR team_leader_id = 0 OR team_leader_id = '')
         AND status NOT IN ('REJECTED', 'DISBURSED', 'CLOSED')
       ORDER BY id ASC
       LIMIT ?
@@ -247,44 +213,17 @@ export const leadDistributionEngine = {
 
     let totalAssignedToday = branchPool.reduce((sum, b) => sum + b.assignedCount, 0);
 
-    // Fetch telecallers cache grouped by branch
-    const [allTelecallers] = await pool.query(`
-      SELECT 
-        pu.id, 
-        pu.name, 
-        pu.branch_id,
-        pu.team_leader_id,
-        tl.name as tl_name,
-        COALESCE(today_q.today_count, 0) as today_assigned,
-        COALESCE(last_assign.last_time, '2000-01-01 00:00:00') as last_assigned_at
+    // Fetch RM Team Leaders cache grouped by branch (never Credit TL, never auto-assign to RM)
+    const [allBranchTLs] = await pool.query(`
+      SELECT pu.id, pu.name, pu.branch_id
       FROM panel_users pu
-      LEFT JOIN panel_users tl ON tl.id = pu.team_leader_id
-      LEFT JOIN (
-        SELECT assigned_to, COUNT(*) as today_count
-        FROM leads
-        WHERE DATE(created_at) = CURDATE()
-        GROUP BY assigned_to
-      ) today_q ON (today_q.assigned_to = pu.id OR today_q.assigned_to = pu.name)
-      LEFT JOIN (
-        SELECT panel_user_id, MAX(created_at) as last_time
-        FROM telecaller_panel_logs
-        WHERE action IN ('AUTO_DISTRIBUTED', 'MANUALLY_REASSIGNED')
-        GROUP BY panel_user_id
-      ) last_assign ON last_assign.panel_user_id = pu.id
-      WHERE pu.role = 'TELECALLER' AND pu.status = 'ACTIVE'
-      ORDER BY pu.branch_id ASC, today_assigned ASC, last_assigned_at ASC;
+      WHERE pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') AND pu.status = 'ACTIVE'
+      ORDER BY pu.branch_id ASC, pu.id ASC;
     `);
-
-    const telecallerMap = new Map();
-    for (const tc of allTelecallers) {
-      const bId = Number(tc.branch_id);
-      if (!telecallerMap.has(bId)) {
-        telecallerMap.set(bId, []);
-      }
-      telecallerMap.get(bId).push({
-        ...tc,
-        today_assigned: Number(tc.today_assigned)
-      });
+    const tlByBranch = new Map();
+    for (const tl of allBranchTLs || []) {
+      const bId = Number(tl.branch_id);
+      if (!tlByBranch.has(bId)) tlByBranch.set(bId, tl);
     }
 
     let distributedCount = 0;
@@ -306,40 +245,29 @@ export const leadDistributionEngine = {
 
       if (!bestBranch) bestBranch = branchPool[0];
 
-      // Pick telecaller in that branch
-      const branchCallers = telecallerMap.get(bestBranch.id) || [];
-      branchCallers.sort((a, b) => a.today_assigned - b.today_assigned);
-      const chosenCaller = branchCallers.length > 0 ? branchCallers[0] : null;
+      const chosenTL = tlByBranch.get(Number(bestBranch.id)) || null;
 
-      // Update lead
+      // Update lead: route to branch and RM TL only; never auto-assign assigned_to
       const updateFields = ['branch_id = ?', 'branch_manager_id = ?', 'updated_at = NOW()'];
       const updateParams = [bestBranch.id, bestBranch.manager_id || null];
 
-      if (chosenCaller) {
-        updateFields.push('assigned_to = ?');
-        updateParams.push(chosenCaller.id);
-        if (chosenCaller.team_leader_id) {
-          updateFields.push('team_leader_id = ?');
-          updateParams.push(String(chosenCaller.team_leader_id));
-        }
+      if (chosenTL) {
+        updateFields.push('team_leader_id = ?');
+        updateParams.push(String(chosenTL.id));
       }
 
       updateParams.push(lead.id);
       await pool.query(`UPDATE leads SET ${updateFields.join(', ')} WHERE id = ?`, updateParams);
 
-      // In-memory counter increments
       bestBranch.assignedCount += 1;
       totalAssignedToday += 1;
-      if (chosenCaller) {
-        chosenCaller.today_assigned += 1;
-      }
 
       distributedCount++;
       assignmentsSummary.push({
         leadId: lead.id,
         branchName: bestBranch.name,
         branchPercentage: `${bestBranch.lead_percentage}%`,
-        telecaller: chosenCaller ? chosenCaller.name : 'Unassigned (Branch Queue)'
+        telecaller: `RM TL: ${chosenTL ? chosenTL.name : 'Branch Queue'} (Awaiting TL Assignment)`
       });
     }
 

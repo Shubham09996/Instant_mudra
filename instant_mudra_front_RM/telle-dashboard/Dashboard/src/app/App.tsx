@@ -600,55 +600,32 @@ function MainApp() {
 
     const assignedTo = lead.assigned_to !== undefined && lead.assigned_to !== null ? String(lead.assigned_to).trim().toLowerCase() : "";
     const assignedAgentName = (lead.assigned_agent_name || lead.rm || lead.rm_name || lead.rmName || lead.assignedTo || "") ? String(lead.assigned_agent_name || lead.rm || lead.rm_name || lead.rmName || lead.assignedTo).trim().toLowerCase() : "";
-    const sourceRef = lead.source_reference ? String(lead.source_reference).trim().toLowerCase() : "";
 
-    // Direct staff ownership match via telecaller_id, team_member_id, created_by_user_id or officer RM
-    if (currentUserId && (
-      String(lead.telecaller_id || lead.telecallerId || '').trim().toLowerCase() === currentUserId ||
-      String(lead.team_member_id || '').trim().toLowerCase() === currentUserId ||
-      String(lead.created_by_user_id || '').trim().toLowerCase() === currentUserId
-    )) return true;
-
-    if (currentName) {
-      if (lead.rm_name && (String(lead.rm_name).toLowerCase().includes(currentName) || currentName.includes(String(lead.rm_name).toLowerCase()))) return true;
-      if (lead.officers?.rm && (String(lead.officers.rm).toLowerCase().includes(currentName) || currentName.includes(String(lead.officers.rm).toLowerCase()))) return true;
-    }
-
-    const hasExplicitAssignment = assignedTo && assignedTo !== "0" && assignedTo !== "unassigned";
-
-    if (hasExplicitAssignment) {
-      // 1. Direct ID match
-      if (currentUserId && (
-        assignedTo === currentUserId || 
-        assignedAgentName === currentUserId || 
-        assignedAgentName.includes(`#${currentUserId}`) ||
-        String(lead.telecaller_id || lead.telecallerId || '').trim().toLowerCase() === currentUserId ||
-        String(lead.team_member_id || '').trim().toLowerCase() === currentUserId ||
-        String(lead.created_by_user_id || '').trim().toLowerCase() === currentUserId
-      )) return true;
-      if (currentEmpId && (assignedTo === currentEmpId || assignedAgentName.includes(currentEmpId))) return true;
-
-      // 2. Direct Name match
-      if (currentName) {
-        if (assignedTo === currentName || assignedAgentName === currentName) return true;
-        if (assignedAgentName.includes(currentName) || currentName.includes(assignedAgentName)) return true;
-        if (lead.rm_name && (String(lead.rm_name).toLowerCase().includes(currentName) || currentName.includes(String(lead.rm_name).toLowerCase()))) return true;
-        if (lead.officers?.rm && (String(lead.officers.rm).toLowerCase().includes(currentName) || currentName.includes(String(lead.officers.rm).toLowerCase()))) return true;
-        const firstName = currentName.split(" ")[0];
-        if (firstName && firstName.length > 2 && (assignedTo === firstName || assignedAgentName === firstName || assignedAgentName.includes(firstName))) return true;
-      }
-
-      // If explicitly assigned to another staff member, do NOT match
+    const hasExplicitAssignment = Boolean(assignedTo && assignedTo !== "0" && assignedTo !== "unassigned" && assignedTo !== "null");
+    if (!hasExplicitAssignment) {
       return false;
     }
 
-    // Check referral match
-    if (sourceRef && (sourceRef === currentName || (user.referralCode && sourceRef === String(user.referralCode).toLowerCase()))) {
-      return true;
+    // 1. Direct ID match
+    if (currentUserId && (
+      assignedTo === currentUserId || 
+      assignedAgentName === currentUserId || 
+      assignedAgentName.includes(`#${currentUserId}`) ||
+      String(lead.telecaller_id || lead.telecallerId || '').trim().toLowerCase() === currentUserId ||
+      String(lead.team_member_id || '').trim().toLowerCase() === currentUserId
+    )) return true;
+    if (currentEmpId && (assignedTo === currentEmpId || assignedAgentName.includes(currentEmpId))) return true;
+
+    // 2. Direct Name match
+    if (currentName) {
+      if (assignedTo === currentName || assignedAgentName === currentName) return true;
+      if (assignedAgentName.includes(currentName) || currentName.includes(assignedAgentName)) return true;
+      if (lead.rm_name && (String(lead.rm_name).toLowerCase().includes(currentName) || currentName.includes(String(lead.rm_name).toLowerCase()))) return true;
+      if (lead.officers?.rm && (String(lead.officers.rm).toLowerCase().includes(currentName) || currentName.includes(String(lead.officers.rm).toLowerCase()))) return true;
+      const firstName = currentName.split(" ")[0];
+      if (firstName && firstName.length > 2 && (assignedTo === firstName || assignedAgentName === firstName || assignedAgentName.includes(firstName))) return true;
     }
 
-    // 3. Unassigned leads in the calling queue - do NOT show to standard telecallers!
-    // Unassigned leads go directly to Team Leader (TL) for allocation.
     return false;
   };
 
@@ -665,15 +642,15 @@ function MainApp() {
       r === "FCU_OFFICER" ||
       r === "TEAM_LEADER" ||
       r === "TL" ||
+      r === "RM_TL" ||
+      r === "TELECALLER_TL" ||
       r === "BRANCH_MANAGER" ||
-      r === "BM" ||
-      r === "TELECALLER" ||
-      r === "TELLECALLER" ||
-      r === "RM"
+      r === "BM"
     ) {
-      // Backend /telecaller/leads already strictly scopes leads to the authenticated user and their branch/referral/assigned cases!
+      // Leadership & supervisory roles see their scoped team/branch leads including unassigned queue
       return dynamicLeads;
     }
+    // Standard RM / Telecaller / Agent CRM: strictly show ONLY explicitly assigned leads (never Unassigned!)
     return dynamicLeads.filter(lead => isLeadAssignedToCurrentStaff(lead, currentUser, userRole));
   }, [dynamicLeads, currentUser, userRole]);
 

@@ -29,42 +29,8 @@ export const leadDistributionEngine = {
    * Release untouched leads assigned to agents who went offline, returning them to the branch queue
    */
   async reclaimStaleOfflineLeads(maxInactiveMinutes = 45) {
-    try {
-      const [stale] = await pool.query(`
-        SELECT l.id, l.lead_number, l.assigned_to, l.branch_id, l.team_leader_id, pu.name as agent_name
-        FROM leads l
-        JOIN panel_users pu ON (pu.id = l.assigned_to OR CAST(pu.id AS CHAR) = l.assigned_to)
-        LEFT JOIN (
-          SELECT lead_id, COUNT(*) as call_count 
-          FROM telecaller_panel_logs 
-          GROUP BY lead_id
-        ) tpl ON tpl.lead_id = l.id
-        WHERE l.status IN ('NEW_LEAD', 'NEW', 'TELECALLER_PENDING', 'ONBOARDING_PENDING', 'FRESH_LEAD')
-          AND l.current_stage = 'TELECALLER'
-          AND COALESCE(tpl.call_count, 0) = 0
-          AND (
-            pu.status NOT IN ('ACTIVE', '1')
-            OR (
-              (pu.last_seen_at IS NULL OR pu.last_seen_at < DATE_SUB(NOW(), INTERVAL ? MINUTE))
-              AND (pu.last_login_at IS NULL OR pu.last_login_at < DATE_SUB(NOW(), INTERVAL ? MINUTE))
-            )
-          )
-      `, [maxInactiveMinutes, maxInactiveMinutes]);
-
-      if (!stale || stale.length === 0) return { reclaimedCount: 0 };
-
-      const ids = stale.map(s => s.id);
-      await pool.query(
-        `UPDATE leads SET assigned_to = NULL, updated_at = NOW() WHERE id IN (${ids.map(() => '?').join(',')})`,
-        ids
-      );
-
-      console.log(`⚡ [Auto-Distributor] Reclaimed ${ids.length} untouched lead(s) from offline agents back into awaiting queue.`);
-      return { reclaimedCount: ids.length, reclaimedLeads: ids };
-    } catch (err) {
-      console.warn('[leadDistributionEngine reclaimStaleOfflineLeads Note]:', err.message);
-      return { reclaimedCount: 0 };
-    }
+    // Auto-reclaim disabled: RM Team Leader exclusively controls RM assignment/reassignment.
+    return { reclaimedCount: 0, message: 'Auto-reclaim disabled: RM TL controls RM assignment.' };
   },
 
   /**
@@ -179,22 +145,22 @@ export const leadDistributionEngine = {
         GROUP BY team_leader_id
       ) today_q ON (today_q.team_leader_id = pu.id OR today_q.team_leader_id = CAST(pu.id AS CHAR))
       WHERE pu.branch_id = ? 
-        AND pu.role IN ('TEAM_LEADER', 'TL') 
+        AND pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') 
         AND ${ONLINE_SQL_CONDITION}
       ORDER BY active_leads ASC, today_assigned ASC, pu.id ASC;
     `, [bestBranch.id]);
 
     let chosenTL = (onlineTLs && onlineTLs.length > 0) ? onlineTLs[0] : null;
 
-    // Strict Branch Boundary: If no online TL in this branch, find active TL in THIS SAME branch for custody attribution.
-    // ZERO cross-branch spillover!
+    // Strict Branch Boundary: If no online RM TL in this branch, find active RM TL in THIS SAME branch.
+    // Never assign Credit TL by default and NEVER auto-assign directly to an RM!
     if (!chosenTL) {
       const [branchTLs] = await pool.query(`
         SELECT pu.id, pu.name, pu.email, pu.phone, pu.branch_id, pu.branch_manager_id,
                0 as active_leads, 0 as today_assigned
         FROM panel_users pu
         WHERE pu.branch_id = ? 
-          AND pu.role IN ('TEAM_LEADER', 'TL') 
+          AND pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') 
           AND (pu.status = 'ACTIVE' OR pu.status = '1')
         ORDER BY pu.id ASC
         LIMIT 1;
@@ -202,64 +168,9 @@ export const leadDistributionEngine = {
       chosenTL = (branchTLs && branchTLs.length > 0) ? branchTLs[0] : null;
     }
 
-    // 5. Within the chosen branch, find ONLINE Telecallers / RMs (Agents)
-    // Strictly ONLINE only: Offline agents NEVER receive leads!
-    const [onlineRMs] = await pool.query(`
-      SELECT 
-        pu.id, 
-        pu.name, 
-        pu.email, 
-        pu.phone, 
-        pu.branch_id,
-        pu.branch_manager_id,
-        pu.team_leader_id,
-        COALESCE(act.active_count, 0) as active_leads,
-        COALESCE(today_q.today_count, 0) as today_assigned
-      FROM panel_users pu
-      LEFT JOIN (
-        SELECT assigned_to, COUNT(*) as active_count
-        FROM leads
-        WHERE status NOT IN ('REJECTED', 'CLOSED', 'DISBURSED')
-        GROUP BY assigned_to
-      ) act ON (act.assigned_to = pu.id OR act.assigned_to = CAST(pu.id AS CHAR) OR act.assigned_to = pu.name)
-      LEFT JOIN (
-        SELECT assigned_to, COUNT(*) as today_count
-        FROM leads
-        WHERE created_at >= CURDATE()
-        GROUP BY assigned_to
-      ) today_q ON (today_q.assigned_to = pu.id OR today_q.assigned_to = CAST(pu.id AS CHAR) OR today_q.assigned_to = pu.name)
-      WHERE pu.branch_id = ? 
-        AND pu.role IN ('TELECALLER', 'RM', 'CALLING') 
-        AND ${ONLINE_SQL_CONDITION}
-      ORDER BY active_leads ASC, today_assigned ASC, pu.id ASC;
-    `, [bestBranch.id]);
+    const creditedTLId = chosenTL ? chosenTL.id : null;
 
-    let chosenRM = null;
-    if (onlineRMs && onlineRMs.length > 0) {
-      // Prioritize online RM reporting to the chosen TL so the TL's team gets the lead
-      if (chosenTL) {
-        const underTL = onlineRMs.filter(r => Number(r.team_leader_id) === Number(chosenTL.id));
-        chosenRM = underTL.length > 0 ? underTL[0] : onlineRMs[0];
-      } else {
-        chosenRM = onlineRMs[0];
-      }
-    }
-
-    // Attribution: "jis TL ne aage RM ko bheja usi ke credit pe jaana chahiye"
-    // Strictly verify that any RM's team_leader_id is a valid TL belonging to THIS SAME branch!
-    const [validBranchTLs] = await pool.query(
-      'SELECT id FROM panel_users WHERE branch_id = ? AND role IN ("TEAM_LEADER", "TL") AND (status = "ACTIVE" OR status = "1")',
-      [bestBranch.id]
-    );
-    const validBranchTLSet = new Set((validBranchTLs || []).map(t => Number(t.id)));
-    const rmTLId = chosenRM?.team_leader_id && validBranchTLSet.has(Number(chosenRM.team_leader_id))
-      ? Number(chosenRM.team_leader_id)
-      : null;
-    const creditedTLId = rmTLId || (chosenTL ? chosenTL.id : null);
-
-    // 6. Update the lead record:
-    // If chosenRM is ONLINE: assigned_to = chosenRM.id
-    // If NO online RM: assigned_to = NULL (strictly NEVER assign to offline agent!)
+    // 5. Update lead record: route to branch & RM TL ONLY; keep assigned_to NULL for manual TL allocation
     const updateFields = [
       'branch_id = ?',
       'branch_manager_id = ?',
@@ -273,36 +184,17 @@ export const leadDistributionEngine = {
       updateParams.push(String(creditedTLId));
     }
 
-    if (chosenRM) {
-      updateFields.push('assigned_to = ?', 'reviewed_by = ?');
-      updateParams.push(chosenRM.id, chosenRM.name);
-    } else {
-      updateFields.push('assigned_to = NULL');
-    }
-
     updateParams.push(cleanId);
     await pool.query(`UPDATE leads SET ${updateFields.join(', ')} WHERE id = ?`, updateParams);
 
-    // 7. Log the distribution in audit and panel logs
-    const remark = chosenRM
-      ? `Lead #${cleanId} auto-distributed to ${bestBranch.name} (${bestBranch.lead_percentage}%) -> Team Leader (Credit): #${creditedTLId || 'N/A'} -> Assigned to ONLINE RM: ${chosenRM.name} by ${adminName}.`
-      : `Lead #${cleanId} auto-routed to ${bestBranch.name} (${bestBranch.lead_percentage}%) -> Team Leader #${creditedTLId || 'Branch Queue'} by ${adminName}. Awaiting online RM (Protected from offline assignment).`;
+    // 6. Log the TL routing in audit and panel logs (never auto-assign to RM)
+    const remark = `Lead #${cleanId} routed to ${bestBranch.name} (${bestBranch.lead_percentage}%) -> RM Team Leader #${creditedTLId || 'Branch Queue'} by ${adminName} (Awaiting manual RM assignment by TL).`;
 
     try {
       await pool.query(
         'INSERT INTO panel_logs (lead_id, panel_name, user_name, action, remarks, created_at) VALUES (?, "DISTRIBUTION", ?, "TL_DISTRIBUTED", ?, NOW())',
         [cleanId, adminName, remark]
       );
-      if (chosenRM) {
-        await pool.query(
-          'INSERT INTO telecaller_panel_logs (lead_id, panel_user_id, user_name, action, remarks, created_at) VALUES (?, ?, ?, "AUTO_DISTRIBUTED", ?, NOW())',
-          [cleanId, chosenRM.id, chosenRM.name, `Auto-assigned to ONLINE RM ${chosenRM.name} under Team Leader #${creditedTLId || 'HO'}`]
-        );
-        await pool.query(
-          'INSERT INTO lead_assignment_history (lead_id, stage, assigned_to, assigned_to_name, assigned_by_name, reason, remarks) VALUES (?, "TELECALLER", ?, ?, ?, "AUTO_DISTRIBUTION", ?)',
-          [cleanId, chosenRM.id, chosenRM.name, adminName, remark]
-        ).catch(() => {});
-      }
     } catch { }
 
     return {
@@ -312,8 +204,8 @@ export const leadDistributionEngine = {
       branchName: bestBranch.name,
       branchPercentage: bestBranch.lead_percentage,
       branchManagerId: bestBranch.manager_id,
-      telecallerId: chosenRM ? chosenRM.id : null,
-      telecallerName: chosenRM ? chosenRM.name : null,
+      telecallerId: null,
+      telecallerName: null,
       teamLeaderId: creditedTLId,
       teamLeaderName: chosenTL ? chosenTL.name : null,
       message: remark
@@ -328,10 +220,7 @@ export const leadDistributionEngine = {
    * 3. TL Attribution: "jis TL ne aage RM ko bheja usi ke credit pe jaana chahiye".
    */
   async distributePendingQueue(limit = 100, adminName = 'System Batch Distributor') {
-    // 0. Reclaim any stale leads stuck on agents who went offline before distributing
-    await this.reclaimStaleOfflineLeads(45).catch(() => {});
-
-    // 1. Fetch leads requiring TL assignment OR awaiting Telecaller/RM assignment
+    // 1. Fetch leads requiring Branch or RM Team Leader allocation ONLY (never overwrite or auto-assign RM assigned_to!)
     const [unassigned] = await pool.query(`
       SELECT id, name, user_id, source, campaign, source_reference, branch_id, team_leader_id, assigned_to, current_stage, status
       FROM leads
@@ -339,7 +228,6 @@ export const leadDistributionEngine = {
         AND (
           branch_id IS NULL 
           OR team_leader_id IS NULL OR team_leader_id = 0 OR team_leader_id = ''
-          OR assigned_to IS NULL OR assigned_to = 0 OR assigned_to = '' OR assigned_to = 'Unassigned'
         )
         AND (
           current_stage = 'TELECALLER' 
@@ -353,7 +241,7 @@ export const leadDistributionEngine = {
     if (!unassigned || unassigned.length === 0) {
       return { 
         distributedCount: 0, 
-        message: 'No pending leads requiring branch, TL, or RM allocation in database.' 
+        message: 'No unrouted leads requiring branch or RM TL allocation in database.' 
       };
     }
 
@@ -414,11 +302,11 @@ export const leadDistributionEngine = {
 
     let totalAssignedToday = branchPool.reduce((sum, b) => sum + b.assignedCount, 0);
 
-    // Preload ALL valid active Team Leaders (TEAM_LEADER / TL) for strict branch validation
+    // Preload ALL valid active RM Team Leaders (strictly exclude CREDIT_TL / COLLECTION_TL)
     const [validTLRows] = await pool.query(`
       SELECT id, name, branch_id, branch_manager_id
       FROM panel_users
-      WHERE role IN ('TEAM_LEADER', 'TL')
+      WHERE role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL')
         AND (status = 'ACTIVE' OR status = '1')
       ORDER BY id ASC;
     `);
@@ -433,7 +321,7 @@ export const leadDistributionEngine = {
       }
     }
 
-    // 4. Fetch ONLINE Team Leaders cache grouped by branch
+    // 4. Fetch ONLINE RM Team Leaders cache grouped by branch
     const [allTLs] = await pool.query(`
       SELECT 
         pu.id, 
@@ -455,7 +343,7 @@ export const leadDistributionEngine = {
         WHERE created_at >= CURDATE()
         GROUP BY team_leader_id
       ) today_q ON (today_q.team_leader_id = pu.id OR today_q.team_leader_id = CAST(pu.id AS CHAR))
-      WHERE pu.role IN ('TEAM_LEADER', 'TL') 
+      WHERE pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') 
         AND ${ONLINE_SQL_CONDITION}
       ORDER BY pu.branch_id ASC, active_leads ASC, today_assigned ASC;
     `);
@@ -569,38 +457,8 @@ export const leadDistributionEngine = {
         }
       }
 
-      // Step C: Determine Telecaller / RM (Agent)
-      // Strictly branch-wise! Only check online RMs belonging to bestBranch.id!
-      let branchRMs = rmMap.get(bestBranch.id) || [];
-      let chosenRM = null;
-
-      if (branchRMs.length > 0) {
-        // Priority 1: Match online RM reporting to this TL
-        if (chosenTLId) {
-          const underTL = branchRMs.filter(r => String(r.team_leader_id) === String(chosenTLId));
-          if (underTL.length > 0) {
-            underTL.sort((a, b) => a.active_leads - b.active_leads || a.today_assigned - b.today_assigned);
-            chosenRM = underTL[0];
-          }
-        }
-        // Priority 2: Online RM in same branch
-        if (!chosenRM) {
-          branchRMs.sort((a, b) => a.active_leads - b.active_leads || a.today_assigned - b.today_assigned);
-          chosenRM = branchRMs[0];
-        }
-      }
-
-      // "jis TL ne aage RM ko bheja usi ke credit pe jaana chahiye"
-      // Strictly ensure credited TL is a valid TL belonging to bestBranch.id
-      let rmTLId = null;
-      if (chosenRM?.team_leader_id) {
-        const rmTL = validTLById.get(String(chosenRM.team_leader_id));
-        if (rmTL && Number(rmTL.branch_id) === Number(bestBranch.id)) {
-          rmTLId = String(rmTL.id);
-          chosenTLName = rmTL.name;
-        }
-      }
-      const creditedTLId = rmTLId || chosenTLId || null;
+      // Step C: Strictly DO NOT auto-assign leads to Telecallers/RMs! Only RM Team Leader assigns to RMs.
+      const creditedTLId = chosenTLId || null;
 
       if (creditedTLId && branchTLs.length > 0) {
         const tlEntry = branchTLs.find(t => String(t.id) === String(creditedTLId));
@@ -610,7 +468,7 @@ export const leadDistributionEngine = {
         }
       }
 
-      // Step D: Update Lead Record
+      // Step D: Update Lead Record (Branch + RM TL only; preserve existing assigned_to if already assigned by TL, otherwise NULL)
       const updateFields = [
         'branch_id = ?',
         'branch_manager_id = ?',
@@ -619,20 +477,7 @@ export const leadDistributionEngine = {
         'updated_at = NOW()'
       ];
       const updateParams = [bestBranch.id, bestBranch.manager_id || null, creditedTLId ? String(creditedTLId) : null];
-
-      if (chosenRM) {
-        // ONLINE AGENT FOUND: Assign safely
-        updateFields.push('assigned_to = ?', 'reviewed_by = ?');
-        updateParams.push(chosenRM.id, chosenRM.name);
-
-        chosenRM.active_leads += 1;
-        chosenRM.today_assigned += 1;
-        assignedToRmCount++;
-      } else {
-        // NO ONLINE AGENT: assigned_to MUST REMAIN NULL (Never assign offline agents!)
-        updateFields.push('assigned_to = NULL');
-        awaitingRmCount++;
-      }
+      awaitingRmCount++;
 
       updateParams.push(lead.id);
       await pool.query(`UPDATE leads SET ${updateFields.join(', ')} WHERE id = ?`, updateParams);
@@ -642,11 +487,9 @@ export const leadDistributionEngine = {
       totalAssignedToday += 1;
       distributedCount++;
 
-      // Log assignment history & audit logs
+      // Log routing event (no auto RM assignment)
       try {
-        const remark = chosenRM
-          ? `Lead #${lead.id} auto-distributed in ${bestBranch.name} -> Team Leader (Credit): #${creditedTLId || 'HO'} -> Allocated to ONLINE RM: ${chosenRM.name}.`
-          : `Lead #${lead.id} routed to ${bestBranch.name} -> Team Leader #${creditedTLId || 'Branch Queue'}. Awaiting online RM (Protected from offline assignment).`;
+        const remark = `Lead #${lead.id} routed to ${bestBranch.name} -> RM Team Leader #${creditedTLId || 'Branch Queue'} (Awaiting manual RM assignment by TL).`;
 
         await pool.query(
           'INSERT INTO panel_logs (lead_id, panel_name, user_name, action, remarks, created_at) VALUES (?, "DISTRIBUTION", ?, "TL_DISTRIBUTED", ?, NOW())',

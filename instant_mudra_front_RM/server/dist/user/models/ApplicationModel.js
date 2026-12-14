@@ -338,7 +338,7 @@ class ApplicationModel {
                         WHERE (created_at >= DATE_SUB(CURDATE(), INTERVAL 330 MINUTE) AND created_at < CURDATE() + INTERVAL 1 DAY)
                         GROUP BY team_leader_id
                     ) t_count ON (t_count.team_leader_id = pu.id OR t_count.team_leader_id = CAST(pu.id AS CHAR))
-                    WHERE pu.role IN ('TEAM_LEADER', 'TL') AND pu.status = 'ACTIVE'
+                    WHERE pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') AND pu.status = 'ACTIVE'
                 `;
                 const tlParams = [];
                 if (chosenBranch) {
@@ -366,7 +366,7 @@ class ApplicationModel {
                             WHERE (created_at >= DATE_SUB(CURDATE(), INTERVAL 330 MINUTE) AND created_at < CURDATE() + INTERVAL 1 DAY)
                             GROUP BY team_leader_id
                         ) t_count ON (t_count.team_leader_id = pu.id OR t_count.team_leader_id = CAST(pu.id AS CHAR))
-                        WHERE pu.role IN ('TEAM_LEADER', 'TL') AND pu.status = 'ACTIVE'
+                        WHERE pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') AND pu.status = 'ACTIVE'
                         ORDER BY active_leads ASC, today_assigned ASC, pu.id ASC
                         LIMIT 1
                     `);
@@ -602,7 +602,7 @@ class ApplicationModel {
                                AND status NOT IN ('ONBOARDING_PENDING')
                             GROUP BY team_leader_id
                         ) t_count ON (t_count.team_leader_id = pu.id OR t_count.team_leader_id = CAST(pu.id AS CHAR))
-                        WHERE pu.role IN ('TEAM_LEADER', 'TL') AND pu.status = 'ACTIVE'
+                        WHERE pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') AND pu.status = 'ACTIVE'
                     `;
                     const tlParams = [];
                     if (chosenBranch) {
@@ -631,7 +631,7 @@ class ApplicationModel {
                                    AND status NOT IN ('ONBOARDING_PENDING')
                                 GROUP BY team_leader_id
                             ) t_count ON (t_count.team_leader_id = pu.id OR t_count.team_leader_id = CAST(pu.id AS CHAR))
-                            WHERE pu.role IN ('TEAM_LEADER', 'TL') AND pu.status = 'ACTIVE'
+                            WHERE pu.role IN ('TEAM_LEADER', 'TL', 'RM_TL', 'TELECALLER_TL') AND pu.status = 'ACTIVE'
                             ORDER BY active_leads ASC, today_assigned ASC, pu.id ASC
                             LIMIT 1
                         `);

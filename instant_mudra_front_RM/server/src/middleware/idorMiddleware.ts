@@ -118,9 +118,6 @@ export async function canStaffAccessLead(staffUser: any, rawLeadOrUserId: string
     if (isDirectAssignee) {
       return true;
     }
-    if (isUnassigned && staffNameLower && String(lead.source || '') === 'Telecaller Referral' && String(lead.source_reference || '').trim().toLowerCase() === staffNameLower) {
-      return true;
-    }
 
     return false;
   } catch (err) {
