@@ -1,11 +1,15 @@
 import { apiLogModel } from '../models/apiLogModel.js';
 import { safeQuery } from '../config/db.js';
 
+const BHARAT_API_ID = process.env.BHARAT_API_ID || process.env.GATEWAY_API_ID || process.env.IDSPAY_API_ID || 'APIDDBCA70';
+const BHARAT_API_KEY = process.env.BHARAT_API_KEY || process.env.GATEWAY_API_KEY || process.env.IDSPAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4';
+const BHARAT_TOKEN_ID = process.env.BHARAT_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || process.env.IDSPAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
+
 const SERVICES_API_URL =
-  'https://brown-goldfish-546701.hostingersite.com/api/v1/services?api_id=APIDDBCA70&api_key=6d35e61b-e81b-4853-a92d-11a2e6dc21b4&token_id=D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
+  `https://brown-goldfish-546701.hostingersite.com/api/v1/services?api_id=${encodeURIComponent(BHARAT_API_ID)}&api_key=${encodeURIComponent(BHARAT_API_KEY)}&token_id=${encodeURIComponent(BHARAT_TOKEN_ID)}`;
 
 const LOGS_API_URL =
-  'https://brown-goldfish-546701.hostingersite.com/api/v1/logs?api_id=APIDDBCA70&api_key=6d35e61b-e81b-4853-a92d-11a2e6dc21b4&token_id=D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
+  `https://brown-goldfish-546701.hostingersite.com/api/v1/logs?api_id=${encodeURIComponent(BHARAT_API_ID)}&api_key=${encodeURIComponent(BHARAT_API_KEY)}&token_id=${encodeURIComponent(BHARAT_TOKEN_ID)}`;
 
 let cachedServices = null;
 let cachedLogs = null;
@@ -844,14 +848,15 @@ export const apiLogController = {
         console.warn('[getStats DB Rejected Query Warning]:', dbErr.message);
       }
 
+      const ZERO_REJECTED = { accountsCount: 0, totalChecks: 0, baseSpent: 0, gstSpent: 0, totalSpent: 0, sharePct: 0, avgPerLead: 0 };
       const REJECTED_BENCHMARKS = {
-        today: { accountsCount: 14, totalChecks: 33, baseSpent: 189.00, gstSpent: 34.02, totalSpent: 223.02, sharePct: 7.7, avgPerLead: 15.93 },
-        yesterday: { accountsCount: 117, totalChecks: 458, baseSpent: 3355.43, gstSpent: 603.94, totalSpent: 3959.37, sharePct: 21.9, avgPerLead: 33.84 },
-        this_week: { accountsCount: 134, totalChecks: 1262, baseSpent: 5925.72, gstSpent: 1066.48, totalSpent: 6992.20, sharePct: 17.4, avgPerLead: 52.18 },
-        this_month: { accountsCount: 134, totalChecks: 1262, baseSpent: 5925.72, gstSpent: 1066.48, totalSpent: 6992.20, sharePct: 17.4, avgPerLead: 52.18 },
-        this_year: { accountsCount: 134, totalChecks: 1262, baseSpent: 5925.72, gstSpent: 1066.48, totalSpent: 6992.20, sharePct: 17.4, avgPerLead: 52.18 },
-        all: { accountsCount: 134, totalChecks: 1262, baseSpent: 5925.72, gstSpent: 1066.48, totalSpent: 6992.20, sharePct: 17.4, avgPerLead: 52.18 },
-        total: { accountsCount: 134, totalChecks: 1262, baseSpent: 5925.72, gstSpent: 1066.48, totalSpent: 6992.20, sharePct: 17.4, avgPerLead: 52.18 }
+        today: ZERO_REJECTED,
+        yesterday: ZERO_REJECTED,
+        this_week: ZERO_REJECTED,
+        this_month: ZERO_REJECTED,
+        this_year: ZERO_REJECTED,
+        all: ZERO_REJECTED,
+        total: ZERO_REJECTED
       };
 
       const fallbackRej = REJECTED_BENCHMARKS[timeframe] || REJECTED_BENCHMARKS.today;

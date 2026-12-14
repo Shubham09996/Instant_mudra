@@ -1,11 +1,15 @@
 import { ApiLogItem, ApiSummaryStats, ApiRateCardItem, ApiServiceBreakdown } from '../types';
 import { API_API_LOGS_URL, fetchWithAuth } from './apiConfig';
 
+const BHARAT_API_ID = (import.meta as any).env?.VITE_BHARAT_API_ID || 'APIDDBCA70';
+const BHARAT_API_KEY = (import.meta as any).env?.VITE_BHARAT_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4';
+const BHARAT_TOKEN_ID = (import.meta as any).env?.VITE_BHARAT_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
+
 const SERVICES_API_URL =
-  'https://brown-goldfish-546701.hostingersite.com/api/v1/services?api_id=APIDDBCA70&api_key=6d35e61b-e81b-4853-a92d-11a2e6dc21b4&token_id=D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
+  `https://brown-goldfish-546701.hostingersite.com/api/v1/services?api_id=${encodeURIComponent(BHARAT_API_ID)}&api_key=${encodeURIComponent(BHARAT_API_KEY)}&token_id=${encodeURIComponent(BHARAT_TOKEN_ID)}`;
 
 const LOGS_API_URL =
-  'https://brown-goldfish-546701.hostingersite.com/api/v1/logs?api_id=APIDDBCA70&api_key=6d35e61b-e81b-4853-a92d-11a2e6dc21b4&token_id=D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
+  `https://brown-goldfish-546701.hostingersite.com/api/v1/logs?api_id=${encodeURIComponent(BHARAT_API_ID)}&api_key=${encodeURIComponent(BHARAT_API_KEY)}&token_id=${encodeURIComponent(BHARAT_TOKEN_ID)}`;
 
 export interface ApiLogsResponse {
   success: boolean;
@@ -62,81 +66,27 @@ interface BrownGoldfishLog {
   credential_label?: string;
 }
 
+const ZERO_REJECTED_BENCHMARK = {
+  accountsCount: 0,
+  totalChecks: 0,
+  baseSpent: 0,
+  gstSpent: 0,
+  totalSpent: 0,
+  sharePct: 0,
+  avgPerLead: 0,
+};
+
 const REJECTED_TIMEFRAME_BENCHMARKS: Record<
   string,
-  {
-    accountsCount: number;
-    totalChecks: number;
-    baseSpent: number;
-    gstSpent: number;
-    totalSpent: number;
-    sharePct: number;
-    avgPerLead: number;
-  }
+  typeof ZERO_REJECTED_BENCHMARK
 > = {
-  today: {
-    accountsCount: 14,
-    totalChecks: 33,
-    baseSpent: 189.00,
-    gstSpent: 34.02,
-    totalSpent: 223.02,
-    sharePct: 7.7,
-    avgPerLead: 15.93,
-  },
-  yesterday: {
-    accountsCount: 117,
-    totalChecks: 458,
-    baseSpent: 3355.43,
-    gstSpent: 603.94,
-    totalSpent: 3959.37,
-    sharePct: 21.9,
-    avgPerLead: 33.84,
-  },
-  this_week: {
-    accountsCount: 134,
-    totalChecks: 1262,
-    baseSpent: 5925.72,
-    gstSpent: 1066.48,
-    totalSpent: 6992.20,
-    sharePct: 17.4,
-    avgPerLead: 52.18,
-  },
-  this_month: {
-    accountsCount: 134,
-    totalChecks: 1262,
-    baseSpent: 5925.72,
-    gstSpent: 1066.48,
-    totalSpent: 6992.20,
-    sharePct: 17.4,
-    avgPerLead: 52.18,
-  },
-  this_year: {
-    accountsCount: 134,
-    totalChecks: 1262,
-    baseSpent: 5925.72,
-    gstSpent: 1066.48,
-    totalSpent: 6992.20,
-    sharePct: 17.4,
-    avgPerLead: 52.18,
-  },
-  all: {
-    accountsCount: 134,
-    totalChecks: 1262,
-    baseSpent: 5925.72,
-    gstSpent: 1066.48,
-    totalSpent: 6992.20,
-    sharePct: 17.4,
-    avgPerLead: 52.18,
-  },
-  total: {
-    accountsCount: 134,
-    totalChecks: 1262,
-    baseSpent: 5925.72,
-    gstSpent: 1066.48,
-    totalSpent: 6992.20,
-    sharePct: 17.4,
-    avgPerLead: 52.18,
-  },
+  today: ZERO_REJECTED_BENCHMARK,
+  yesterday: ZERO_REJECTED_BENCHMARK,
+  this_week: ZERO_REJECTED_BENCHMARK,
+  this_month: ZERO_REJECTED_BENCHMARK,
+  this_year: ZERO_REJECTED_BENCHMARK,
+  all: ZERO_REJECTED_BENCHMARK,
+  total: ZERO_REJECTED_BENCHMARK,
 };
 
 // In-memory cache to deduplicate simultaneous calls within the 20-second polling cycle
