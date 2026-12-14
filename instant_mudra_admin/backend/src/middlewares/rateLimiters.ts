@@ -72,11 +72,13 @@ export const isLoggedInUser = (req: Request): boolean => {
   const origin = String(req.headers.origin || '').toLowerCase();
   if (
     referer.includes('/adminpanel') ||
-    referer.includes('admin.friendlysalary.com') ||
-    referer.includes('tlc.friendlysalary.com') ||
+    referer.includes('instant-mudra-ceno.vercel.app') ||
+    referer.includes('.vercel.app') ||
+    referer.includes('.onrender.com') ||
     referer.includes('/tlcpanel') ||
-    origin.includes('admin.friendlysalary.com') ||
-    origin.includes('tlc.friendlysalary.com')
+    origin.includes('instant-mudra-ceno.vercel.app') ||
+    origin.includes('.vercel.app') ||
+    origin.includes('.onrender.com')
   ) {
     if (authHeader || rawCookie || req.headers['x-client-signature'] || referer.includes('/adminpanel')) {
       return true;

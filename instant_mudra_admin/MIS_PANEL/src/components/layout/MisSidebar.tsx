@@ -237,7 +237,7 @@ export const MisSidebar: React.FC<MisSidebarProps> = ({ collapsed, onToggle }) =
         {!collapsed && <div className="mis-nav-group-title">Institutional Systems</div>}
 
         <a
-          href={(import.meta as any).env?.VITE_ADMIN_PANEL_URL || (typeof window !== 'undefined' ? window.location.origin : '/')}
+          href={(import.meta as any).env?.VITE_ADMIN_PANEL_URL || 'https://instant-mudra-ceno.vercel.app'}
           target="_blank"
           rel="noreferrer"
           className="mis-nav-item"

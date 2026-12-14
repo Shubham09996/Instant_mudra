@@ -36,13 +36,11 @@ export function getClientIp(req: Request): string {
 
 // Trusted frontend origins and domains
 const ALLOWED_DOMAINS: string[] = [
-  'admin.friendlysalary.com',
-  'friendlysalary.com',
-  'friendlysalary.com',
-  'api.friendlysalary.com',
-  'api.friendlysalary.com',
-  'tlc.friendlysalary.com',
-  'geetpay.in',
+  'instant-mudra-ceno.vercel.app',
+  'vercel.app',
+  'onrender.com',
+  'instantmudra.net',
+  'instantmudra.com',
   'localhost',
   '127.0.0.1'
 ];
