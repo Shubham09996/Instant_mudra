@@ -759,13 +759,13 @@ const startServer = async () => {
             serverInstance.ref();
         }
         const leadAssignmentService = require('./services/leadAssignmentService');
-        // Periodic auto-assignment: sweep unassigned credit & sanction leads every 15s to active staff
+        // Periodic auto-assignment: sweep unassigned credit & sanction leads every 60s to active staff
         setInterval(async () => {
             try {
                 await leadAssignmentService.autoAssignUnassignedCreditLeads();
                 await leadAssignmentService.autoAssignUnassignedSanctionLeads();
             } catch (e) {}
-        }, 15000);
+        }, 60000);
         setTimeout(() => {
             leadAssignmentService.autoAssignUnassignedCreditLeads().catch(() => {});
             leadAssignmentService.autoAssignUnassignedSanctionLeads().catch(() => {});

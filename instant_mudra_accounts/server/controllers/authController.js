@@ -249,9 +249,12 @@ async function login(req, res, next) {
     }
 
     if (dbError) {
+      const isQuotaLimit = /max_connections_per_hour|max_user_connections|ER_USER_LIMIT_REACHED/i.test(dbError);
       return res.status(500).json({
         success: false,
-        message: `Database error: ${dbError}. Please check MySQL credentials in .env.`,
+        message: isQuotaLimit
+          ? `Database hourly connection limit reached (${dbError}). Hostinger resets this automatically or via Flush User Privileges; all pools have been tuned to reuse persistent connections.`
+          : `Database error: ${dbError}. Please check MySQL credentials in .env.`,
       });
     }
 

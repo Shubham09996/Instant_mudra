@@ -15,13 +15,13 @@ export const pool = mysql.createPool({
   password: process.env.DB_PASSWORD ?? '',
   database: process.env.DB_NAME || 'instant_mudra_db',
   waitForConnections: true,
-  connectionLimit: 50,
-  maxIdle: 25,
-  idleTimeout: 30000,
+  connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '4', 10),
+  maxIdle: parseInt(process.env.DB_MAX_IDLE || '2', 10),
+  idleTimeout: parseInt(process.env.DB_IDLE_TIMEOUT || '300000', 10),
   queueLimit: 0,
   connectTimeout: 20000,
   enableKeepAlive: true,
-  keepAliveInitialDelay: 5000,
+  keepAliveInitialDelay: 10000,
   timezone: '+05:30',
 });
 

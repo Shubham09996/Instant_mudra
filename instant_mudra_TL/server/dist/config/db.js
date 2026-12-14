@@ -17,12 +17,12 @@ exports.pool = promise_1.default.createPool({
     database: process.env.DB_NAME || 'u368199755_instantdemo',
     timezone: '+05:30', // Indian Standard Time (IST)
     waitForConnections: true,
-    connectionLimit: 12,
-    maxIdle: 8,
-    idleTimeout: 30000,
+    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || 4),
+    maxIdle: Number(process.env.DB_MAX_IDLE || 2),
+    idleTimeout: Number(process.env.DB_IDLE_TIMEOUT || 300000),
     connectTimeout: 20000,
     enableKeepAlive: true,
-    keepAliveInitialDelay: 5000,
+    keepAliveInitialDelay: 10000,
     queueLimit: 0,
 });
 // Resilient query wrapper with auto-retry on socket/connection drops (ECONNRESET, PROTOCOL_CONNECTION_LOST)

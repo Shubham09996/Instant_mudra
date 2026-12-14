@@ -20,13 +20,13 @@ const poolConfig = process.env.DATABASE_URL
       password: process.env.DB_PASSWORD ?? '',
       database: process.env.DB_NAME || 'u368199755_instantdemo',
       waitForConnections: true,
-      connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10),
-      maxIdle: parseInt(process.env.DB_MAX_IDLE || '10', 10),
-      idleTimeout: parseInt(process.env.DB_IDLE_TIMEOUT || '20000', 10),
+      connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '4', 10),
+      maxIdle: parseInt(process.env.DB_MAX_IDLE || '2', 10),
+      idleTimeout: parseInt(process.env.DB_IDLE_TIMEOUT || '300000', 10),
       queueLimit: parseInt(process.env.DB_QUEUE_LIMIT || '0', 10),
       connectTimeout: parseInt(process.env.DB_CONNECT_TIMEOUT || '15000', 10),
       enableKeepAlive: true,        // Prevent TCP drops on idle
-      keepAliveInitialDelay: 5000,
+      keepAliveInitialDelay: 10000,
       timezone: '+05:30',
     };
 

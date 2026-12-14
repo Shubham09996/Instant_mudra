@@ -34,13 +34,13 @@ function createRealPool(user, pass) {
     password: pass !== undefined ? pass : (process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : dbPassword),
     database: process.env.DB_NAME || dbName,
     waitForConnections: true,
-    connectionLimit: 12,          // Optimized for cPanel Passenger (prevents max_user_connections exhaustion)
-    maxIdle: 10,                  // Keep up to 10 idle connections warm for fast queries
-    idleTimeout: 20000,           // Close connections idle for > 20s
-    queueLimit: 100,              // Safe queue limit
-    connectTimeout: 25000,        // 25s connection timeout for cross-region cloud MySQL
-    enableKeepAlive: true,        // Prevent TCP connection drops on idle
-    keepAliveInitialDelay: 5000,
+    connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '4', 10),
+    maxIdle: parseInt(process.env.DB_MAX_IDLE || '2', 10),
+    idleTimeout: parseInt(process.env.DB_IDLE_TIMEOUT || '300000', 10),
+    queueLimit: 100,
+    connectTimeout: 25000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     timezone: "+05:30",
   });
 
@@ -571,12 +571,10 @@ export async function testConnection() {
   for (let attempt = 1; attempt <= maxAttempts && !connection; attempt++) {
     for (const candidateUser of candidates) {
       try {
-        const tempPool = createRealPool(candidateUser, dbPassword);
+        const useExisting = realPool && candidateUser === configuredUser;
+        const tempPool = useExisting ? realPool : createRealPool(candidateUser, dbPassword);
         connection = await tempPool.getConnection();
         successfulUser = candidateUser;
-        if (realPool && candidateUser !== configuredUser) {
-          try { await realPool.end(); } catch {}
-        }
         if (realPool && tempPool !== realPool) {
           try { await realPool.end(); } catch {}
         }
@@ -585,6 +583,10 @@ export async function testConnection() {
       } catch (err) {
         lastError = err;
         console.warn(`ℹ️ [DB] Connection attempt ${attempt}/${maxAttempts} with user '${candidateUser}' on ${dbHost} failed: ${err.code || err.message}`);
+        if (err?.code === 'ER_USER_LIMIT_REACHED' || err?.errno === 1226) {
+          attempt = maxAttempts + 1;
+          break;
+        }
         if (attempt < maxAttempts) {
           await new Promise((r) => setTimeout(r, 1500));
         }

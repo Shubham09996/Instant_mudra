@@ -10,13 +10,13 @@ export const pool = mysql.createPool({
   password: process.env.DB_PASSWORD ?? '',
   database: process.env.DB_NAME || 'instant_mudra_db',
   waitForConnections: true,
-  connectionLimit: 15,
-  maxIdle: 10,
-  idleTimeout: 20000,
+  connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '4', 10),
+  maxIdle: parseInt(process.env.DB_MAX_IDLE || '2', 10),
+  idleTimeout: parseInt(process.env.DB_IDLE_TIMEOUT || '300000', 10),
   queueLimit: 0,
   connectTimeout: 25000,
   enableKeepAlive: true,
-  keepAliveInitialDelay: 5000,
+  keepAliveInitialDelay: 10000,
   timezone: '+05:30',
 });
 
@@ -70,6 +70,9 @@ export async function testConnection() {
       const nested = Array.isArray(error?.errors) ? error.errors.map(e => `${e.code || ''}:${e.message || ''}`).join('; ') : '';
       const detail = error?.message || error?.code || nested || String(error);
       console.error(`[DB] Connection error (attempt ${i}/${attempts}, ${user}@${host}:${port}/${dbName}): ${detail}`);
+      if (error?.code === 'ER_USER_LIMIT_REACHED' || error?.errno === 1226) {
+        break;
+      }
       if (i < attempts) {
         await new Promise((r) => setTimeout(r, 1500));
       }

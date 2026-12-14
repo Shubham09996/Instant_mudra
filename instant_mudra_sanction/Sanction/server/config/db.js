@@ -38,13 +38,13 @@ function createPoolForHost(targetHost) {
         password: dbPassword,
         database: dbName,
         waitForConnections: true,
-        connectionLimit: 12,
-        maxIdle: 10,
-        idleTimeout: 20000,
+        connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '4', 10),
+        maxIdle: parseInt(process.env.DB_MAX_IDLE || '2', 10),
+        idleTimeout: parseInt(process.env.DB_IDLE_TIMEOUT || '300000', 10),
         queueLimit: 100,
         connectTimeout: 25000,
         enableKeepAlive: true,
-        keepAliveInitialDelay: 5000,
+        keepAliveInitialDelay: 10000,
         timezone: '+05:30',
         ...(process.env.DB_SSL === 'true' || process.env.MYSQL_SSL === 'true' ? { ssl: { rejectUnauthorized: false } } : {}),
     });
@@ -388,6 +388,9 @@ const testConnection = async () => {
             } catch (err) {
                 lastConnectionError = `${err.code || 'ERR'}: ${err.message || err.errors?.map(e => e.message).join('; ') || 'Unknown connection error'}`;
                 console.warn(`[db.js] Connection to ${host}:${dbPort} failed (attempt ${attempt}/3): ${lastConnectionError}`);
+                if (err?.code === 'ER_USER_LIMIT_REACHED' || err?.errno === 1226) {
+                    break;
+                }
                 if (attempt < 3) await new Promise(r => setTimeout(r, 1500));
             }
         }

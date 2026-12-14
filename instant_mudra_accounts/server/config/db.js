@@ -15,13 +15,13 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME || 'instant_mudra_db',
   ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
   waitForConnections: true,
-  connectionLimit: 10,
-  maxIdle: 4,
-  idleTimeout: 15000,
+  connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '4', 10),
+  maxIdle: parseInt(process.env.DB_MAX_IDLE || '2', 10),
+  idleTimeout: parseInt(process.env.DB_IDLE_TIMEOUT || '300000', 10),
   queueLimit: 100,
   connectTimeout: 25000,
   enableKeepAlive: true,
-  keepAliveInitialDelay: 5000,
+  keepAliveInitialDelay: 10000,
   timezone: '+05:30',
   decimalNumbers: true,
 });
@@ -77,6 +77,9 @@ async function checkConnection() {
       return true;
     } catch (error) {
       console.error(`❌ Database connection failed (attempt ${i}/${attempts}):`, error.message);
+      if (error.code === 'ER_USER_LIMIT_REACHED' || error.errno === 1226) {
+        break;
+      }
       if (i < attempts) {
         await new Promise((r) => setTimeout(r, 1500));
       }
