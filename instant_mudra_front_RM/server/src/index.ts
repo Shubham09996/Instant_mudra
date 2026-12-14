@@ -118,6 +118,7 @@ const allowedOrigins = [
   ...envOrigins,
   'https://instant-mudra.onrender.com',
   'https://instant-mudra-tmrg.vercel.app',
+  'https://instant-mudra-1.onrender.com',
   'http://localhost:3000',
   'http://localhost:5173',
   'http://localhost:5000'

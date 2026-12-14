@@ -1801,7 +1801,7 @@ export function EkycSubTab({ loan, onReload }: { loan?: any; onReload?: () => vo
                       const target = e.currentTarget;
                       const step = Number(target.dataset.fallbackStep || 0);
                       const cleanName = String(rawSelfie).replace(/^.*[\\\/]/, '');
-                      const docBase = ((import.meta as any).env?.VITE_SERVER_URL || (import.meta as any).env?.VITE_API_URL || '').replace(/\/api$/i, '').replace(/\/+$/, '');
+                      const docBase = ((import.meta as any).env?.VITE_SERVER_URL || (import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://instant-mudra-1.onrender.com')).replace(/\/api$/i, '').replace(/\/+$/, '');
                       if (step === 0 && docBase) {
                         target.dataset.fallbackStep = '1';
                         target.src = `${docBase}/customer_documents/${cleanName}`;

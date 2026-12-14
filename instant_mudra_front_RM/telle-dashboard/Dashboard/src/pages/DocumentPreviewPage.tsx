@@ -149,7 +149,7 @@ export function DocumentPreviewPage() {
         // Build prioritized candidate URLs to stream the document
         const rawFileName = docPayload!.fileName || (targetUrl ? targetUrl.split('?')[0].split('/').pop() : '');
         const cleanFileName = rawFileName ? decodeURIComponent(rawFileName).replace(/^.*[\\\/]/, '') : '';
-        const backendBase = ((import.meta as any).env?.VITE_SERVER_URL || (import.meta as any).env?.VITE_API_URL || '').replace(/\/api$/i, '').replace(/\/+$/, '');
+        const backendBase = ((import.meta as any).env?.VITE_SERVER_URL || (import.meta as any).env?.VITE_API_URL || (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://instant-mudra-1.onrender.com')).replace(/\/api$/i, '').replace(/\/+$/, '');
 
         const candidateUrls: string[] = [];
         if (targetUrl) candidateUrls.push(targetUrl);

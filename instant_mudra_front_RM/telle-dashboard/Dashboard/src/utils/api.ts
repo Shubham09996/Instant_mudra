@@ -2,7 +2,7 @@ const isLocalhost = typeof window !== 'undefined' && (window.location.hostname =
 
 const envApiRaw = (import.meta as any).env?.VITE_API_URL ? String((import.meta as any).env.VITE_API_URL).trim().replace(/\/+$/, '') : '';
 const envServerRaw = (import.meta as any).env?.VITE_SERVER_URL ? String((import.meta as any).env.VITE_SERVER_URL).trim().replace(/\/+$/, '') : '';
-const resolvedServerBase = envServerRaw || (envApiRaw ? envApiRaw.replace(/\/api$/i, '') : '') || (isLocalhost ? 'http://localhost:5000' : (typeof window !== 'undefined' ? window.location.origin : ''));
+const resolvedServerBase = envServerRaw || (envApiRaw ? envApiRaw.replace(/\/api$/i, '') : '') || (isLocalhost ? 'http://localhost:5000' : 'https://instant-mudra-1.onrender.com');
 const resolvedApiBase = envApiRaw
   ? (envApiRaw.endsWith('/api') ? envApiRaw : `${envApiRaw}/api`)
   : `${resolvedServerBase}/api`;

@@ -226,7 +226,7 @@ const server = http.createServer(async (nodeReq, nodeRes) => {
 
     // 0.1 Proxy API, customer documents, and uploads to backend server
     const isLocalhost = host.includes('localhost') || host.includes('127.0.0.1');
-    const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
+    const BACKEND_URL = (process.env.BACKEND_URL || (isLocalhost ? 'http://localhost:5000' : 'https://instant-mudra-1.onrender.com')).replace(/\/+$/, '');
     const strippedPanelPath = pathname.replace(/^\/(?:TLCPANEL|FCUPANEL|CRDPANEL|ACCPANEL|TELECALLER)(?=\/(?:api|customer_documents|uploads)(?:\/|$))/i, '');
     if (strippedPanelPath.startsWith('/api') || strippedPanelPath.startsWith('/customer_documents') || strippedPanelPath.startsWith('/uploads')) {
       const backendBase = new URL(BACKEND_URL);
