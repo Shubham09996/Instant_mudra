@@ -3747,9 +3747,9 @@ const getReverseGeocode = async (req, res) => {
             });
         }
 
-        const bApiId = process.env.IDSPAY_API_ID || process.env.PENNY_API_ID || 'APIDE2FB6E';
-        const bApiKey = process.env.IDSPAY_API_KEY || process.env.PENNY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea';
-        const bTokenId = process.env.IDSPAY_TOKEN_ID || process.env.PENNY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1';
+        const bApiId = process.env.IDSPAY_API_ID || process.env.PENNY_API_ID || 'APIDDBCA70';
+        const bApiKey = process.env.IDSPAY_API_KEY || process.env.PENNY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4';
+        const bTokenId = process.env.IDSPAY_TOKEN_ID || process.env.PENNY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
         const leadRef = req.query.leadId ? `LEAD-${String(req.query.leadId).replace(/[^0-9]/g, '')}` : `GEO_${Date.now()}`;
 
         let data = null;
@@ -3837,9 +3837,9 @@ const syncReloanLocation = async (req, res) => {
     try {
         const leadId = String(req.params.leadId || req.body?.leadId || '').trim();
         const leadRef = leadId ? `LEAD-${String(leadId).replace(/[^0-9]/g, '')}` : `RELOAN_${Date.now()}`;
-        const bApiId = process.env.IDSPAY_API_ID || process.env.PENNY_API_ID || 'APIDE2FB6E';
-        const bApiKey = process.env.IDSPAY_API_KEY || process.env.PENNY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea';
-        const bTokenId = process.env.IDSPAY_TOKEN_ID || process.env.PENNY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1';
+        const bApiId = process.env.IDSPAY_API_ID || process.env.PENNY_API_ID || 'APIDDBCA70';
+        const bApiKey = process.env.IDSPAY_API_KEY || process.env.PENNY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4';
+        const bTokenId = process.env.IDSPAY_TOKEN_ID || process.env.PENNY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
 
         // 1. Fetch IP & approximate location from Bharat API /check
         let ipData = {};

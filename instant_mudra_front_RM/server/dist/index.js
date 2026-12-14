@@ -553,7 +553,7 @@ app.post('/api/verify-corporate-email', async (req, res) => {
                     caller_role: caller.caller_role,
                     http_method: 'POST',
                     endpoint_url: 'https://brown-goldfish-546701.hostingersite.com/api/v1/verify/work-email-plus',
-                    request_payload: { email: cleanEmail, api_id: process.env.WORK_EMAIL_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E' },
+                    request_payload: { email: cleanEmail, api_id: process.env.WORK_EMAIL_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70' },
                     fn: async () => {
                         return await (0, emailVerifier_1.verifyCorporateEmail)(cleanEmail);
                     }

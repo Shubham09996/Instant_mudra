@@ -150,9 +150,9 @@ const getAnalyzerCredentials = () => {
         baseUrl = 'https://brown-goldfish-546701.hostingersite.com/api/v1/bank-statement-analyzer-v2';
     }
     
-    let apiId = process.env.STATEMENT_ANALYZER_API_ID || process.env.BHARAT_API_ID || process.env.IDSPAY_API_ID || process.env.APIid || 'APIDE2FB6E';
-    let apiKey = process.env.STATEMENT_ANALYZER_KEY || process.env.STATEMENT_ANALYZER_API_KEY || process.env.BHARAT_API_KEY || process.env.IDSPAY_API_KEY || process.env.APIkey || '8c9c7e6a-fe8b-436b-946c-266eed3febea';
-    let tokenId = process.env.STATEMENT_ANALYZER_TOKEN_ID || process.env.BHARAT_TOKEN_ID || process.env.IDSPAY_TOKEN_ID || process.env.PENNY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1';
+    let apiId = process.env.STATEMENT_ANALYZER_API_ID || process.env.BHARAT_API_ID || process.env.IDSPAY_API_ID || process.env.APIid || 'APIDDBCA70';
+    let apiKey = process.env.STATEMENT_ANALYZER_KEY || process.env.STATEMENT_ANALYZER_API_KEY || process.env.BHARAT_API_KEY || process.env.IDSPAY_API_KEY || process.env.APIkey || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4';
+    let tokenId = process.env.STATEMENT_ANALYZER_TOKEN_ID || process.env.BHARAT_TOKEN_ID || process.env.IDSPAY_TOKEN_ID || process.env.PENNY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
     let token = process.env.STATEMENT_ANALYZER_TOKEN || process.env.IDSPAY_TOKEN || '';
 
     if (!baseUrl || !apiId || !apiKey || !tokenId) {

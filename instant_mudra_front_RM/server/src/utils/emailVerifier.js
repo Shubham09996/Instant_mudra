@@ -62,9 +62,9 @@ const verifyCorporateEmail = async (email, leadRef = null) => {
     } catch (_) {}
 
     // 2. Gateway API Credentials
-    const GATEWAY_API_ID = process.env.WORK_EMAIL_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E';
-    const GATEWAY_API_KEY = process.env.WORK_EMAIL_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea';
-    const GATEWAY_TOKEN_ID = process.env.WORK_EMAIL_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1';
+    const GATEWAY_API_ID = process.env.WORK_EMAIL_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70';
+    const GATEWAY_API_KEY = process.env.WORK_EMAIL_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4';
+    const GATEWAY_TOKEN_ID = process.env.WORK_EMAIL_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
     const GATEWAY_URL = 'https://brown-goldfish-546701.hostingersite.com/api/v1/verify/work-email-plus';
 
     const payload = {

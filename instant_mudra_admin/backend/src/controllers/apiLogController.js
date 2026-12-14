@@ -2,10 +2,10 @@ import { apiLogModel } from '../models/apiLogModel.js';
 import { safeQuery } from '../config/db.js';
 
 const SERVICES_API_URL =
-  'https://brown-goldfish-546701.hostingersite.com/api/v1/services?api_id=APIDE2FB6E&api_key=8c9c7e6a-fe8b-436b-946c-266eed3febea&token_id=9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1';
+  'https://brown-goldfish-546701.hostingersite.com/api/v1/services?api_id=APIDDBCA70&api_key=6d35e61b-e81b-4853-a92d-11a2e6dc21b4&token_id=D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
 
 const LOGS_API_URL =
-  'https://brown-goldfish-546701.hostingersite.com/api/v1/logs?api_id=APIDE2FB6E&api_key=8c9c7e6a-fe8b-436b-946c-266eed3febea&token_id=9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1';
+  'https://brown-goldfish-546701.hostingersite.com/api/v1/logs?api_id=APIDDBCA70&api_key=6d35e61b-e81b-4853-a92d-11a2e6dc21b4&token_id=D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf';
 
 let cachedServices = null;
 let cachedLogs = null;

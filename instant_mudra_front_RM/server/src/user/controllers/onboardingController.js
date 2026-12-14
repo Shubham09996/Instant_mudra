@@ -852,9 +852,9 @@ const generateAadhaarToken = async (req, res) => {
 
         const aadhaarClientRef = customerId ? (String(customerId).startsWith('LEAD-') ? String(customerId) : `LEAD-${customerId}`) : undefined;
         const primaryPayload = {
-            api_id: process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E',
-            api_key: process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea',
-            token_id: process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1',
+            api_id: process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70',
+            api_key: process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4',
+            token_id: process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf',
             methodName: 'generateToken',
             aadhaar_number: cleanAadhaar || '999999999999',
             mobile_number: cleanMobile || '9999999999',
@@ -881,9 +881,9 @@ const generateAadhaarToken = async (req, res) => {
                     const r = await axios_1.default.post(apiUrl, primaryPayload, {
                         headers: {
                             'Content-Type': 'application/json',
-                            'token_id': process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1',
-                            'api_id': process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E',
-                            'api_key': process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea'
+                            'token_id': process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf',
+                            'api_id': process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70',
+                            'api_key': process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4'
                         },
                         validateStatus: () => true
                     });
@@ -990,18 +990,18 @@ const fetchAadhaarDetails = async (req, res) => {
                         const apiUrl = process.env.AADHAAR_API_URL || `${(process.env.GATEWAY_BASE_URL || 'https://brown-goldfish-546701.hostingersite.com').replace(/\/+$/, '')}/srv2/validation/digilocker-digital-kyc`;
                         const fetchClientRef = customerId ? (String(customerId).startsWith('LEAD-') ? String(customerId) : `LEAD-${customerId}`) : undefined;
                         const fetchRes = await axios_1.default.post(apiUrl, {
-                            api_id: process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E',
-                            api_key: process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea',
-                            token_id: process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1',
+                            api_id: process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70',
+                            api_key: process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4',
+                            token_id: process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf',
                             methodName: 'fetchDetails',
                             client_id: effectiveClientId,
                             ...(fetchClientRef ? { client_ref_num: fetchClientRef } : {})
                         }, {
                             headers: {
                                 'Content-Type': 'application/json',
-                                'token_id': process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1',
-                                'api_id': process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E',
-                                'api_key': process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea'
+                                'token_id': process.env.AADHAAR_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf',
+                                'api_id': process.env.AADHAAR_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70',
+                                'api_key': process.env.AADHAAR_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4'
                             },
                             validateStatus: () => true
                         });

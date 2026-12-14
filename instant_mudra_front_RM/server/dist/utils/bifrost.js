@@ -76,16 +76,16 @@ const GATEWAY_TIMEOUT = 45000; // 45 seconds
 const activeBureauGatewayRequests = new Map();
 const getTransUnionCredentials = () => {
     return {
-        api_id: process.env.TRANSUNION_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E',
-        api_key: process.env.TRANSUNION_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea',
-        token_id: process.env.TRANSUNION_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1'
+        api_id: process.env.TRANSUNION_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70',
+        api_key: process.env.TRANSUNION_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4',
+        token_id: process.env.TRANSUNION_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf'
     };
 };
 const getIdspayCredentials = () => {
     return {
-        api_id: process.env.IDSPAY_API_ID || 'APID2994',
-        api_key: process.env.IDSPAY_API_KEY || '49034a5a-cee5-4562-947b-03cf06608d94',
-        token_id: process.env.IDSPAY_TOKEN_ID || '70Iy81LSYYp0VY1JnAyPNlioXKle2k5J'
+        api_id: process.env.IDSPAY_API_ID || 'APIDDBCA70',
+        api_key: process.env.IDSPAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4',
+        token_id: process.env.IDSPAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf'
     };
 };
 /**
@@ -223,9 +223,9 @@ const fetchCibilReport = async (pan, mobile, fullName, token, dob, gender, req =
 exports.fetchCibilReport = fetchCibilReport;
 const getExperianCredentials = () => {
     return {
-        api_id: process.env.EXPERIAN_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E',
-        api_key: process.env.EXPERIAN_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea',
-        token_id: process.env.EXPERIAN_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1'
+        api_id: process.env.EXPERIAN_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70',
+        api_key: process.env.EXPERIAN_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4',
+        token_id: process.env.EXPERIAN_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf'
     };
 };
 /**
@@ -322,9 +322,9 @@ const fetchExperianReport = async (params, req = null, extraContext = {}) => {
 exports.fetchExperianReport = fetchExperianReport;
 const getCrifCredentials = () => {
     return {
-        api_id: process.env.CRIF_API_ID || process.env.GATEWAY_API_ID || 'APIDE2FB6E',
-        api_key: process.env.CRIF_API_KEY || process.env.GATEWAY_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea',
-        token_id: process.env.CRIF_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1'
+        api_id: process.env.CRIF_API_ID || process.env.GATEWAY_API_ID || 'APIDDBCA70',
+        api_key: process.env.CRIF_API_KEY || process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4',
+        token_id: process.env.CRIF_TOKEN_ID || process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf'
     };
 };
 /**

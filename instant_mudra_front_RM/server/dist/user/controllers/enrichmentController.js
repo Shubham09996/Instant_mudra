@@ -1242,9 +1242,9 @@ const fetchReferencePrefillGateway = async (params) => {
                 ? (String(resolvedLeadId || resolvedUserId).startsWith('LEAD-') ? String(resolvedLeadId || resolvedUserId) : `LEAD-${resolvedLeadId || resolvedUserId}`)
                 : undefined;
             const payload = {
-                api_id: process.env.MOBILE_INTELLIGENCE_API_ID || process.env.MOBILE_INTEL_API_ID || 'APIDE2FB6E',
-                api_key: process.env.MOBILE_INTELLIGENCE_API_KEY || process.env.MOBILE_INTEL_API_KEY || '8c9c7e6a-fe8b-436b-946c-266eed3febea',
-                token_id: process.env.MOBILE_INTELLIGENCE_TOKEN_ID || process.env.MOBILE_INTEL_TOKEN_ID || '9nN87iCJe96mMf9Gjk13IJWP0zCZMuz1',
+                api_id: process.env.MOBILE_INTELLIGENCE_API_ID || process.env.MOBILE_INTEL_API_ID || 'APIDDBCA70',
+                api_key: process.env.MOBILE_INTELLIGENCE_API_KEY || process.env.MOBILE_INTEL_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4',
+                token_id: process.env.MOBILE_INTELLIGENCE_TOKEN_ID || process.env.MOBILE_INTEL_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf',
                 mobile_number: mobile,
                 ...(clientRef ? { client_ref_num: clientRef } : {})
             };
