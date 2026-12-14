@@ -50,7 +50,7 @@
   function getApiBase() {
     if (typeof window !== "undefined" && window.__INSTANT_MUDRA_API_URL__) return window.__INSTANT_MUDRA_API_URL__;
     if (typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) return "http://localhost:5005/api";
-    return "/api";
+    return "https://instant-mudra-6.onrender.com/api";
   }
 
   // Universal Asset / Proof URL Resolver (eliminates double /api/api bugs across environments)
@@ -1330,7 +1330,7 @@
   function getApiBase() {
     if (typeof window !== "undefined" && window.__INSTANT_MUDRA_API_URL__) return window.__INSTANT_MUDRA_API_URL__;
     if (typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) return "http://localhost:5005/api";
-    return "/api";
+    return "https://instant-mudra-6.onrender.com/api";
   }
 
   function openClosureModal(loanId, borrowerParam, outstandingParam, initialMode = 'FULL_CLOSURE') {

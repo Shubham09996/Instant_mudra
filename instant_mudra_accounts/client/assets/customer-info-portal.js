@@ -11,7 +11,7 @@
   function getApiBase() {
     if (typeof window !== "undefined" && window.__INSTANT_MUDRA_API_URL__) return window.__INSTANT_MUDRA_API_URL__;
     if (typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) return "http://localhost:5005/api";
-    return "/api";
+    return "https://instant-mudra-6.onrender.com/api";
   }
 
   const API_BASE = getApiBase();
@@ -662,7 +662,7 @@
                   const vUrl = (doc.viewUrl && doc.viewUrl.startsWith('http')) 
                     ? doc.viewUrl 
                     : `${API_BASE}/documents/${encName}/view`;
-                  const dUrl = doc.directUrl || `${(typeof window !== "undefined" && window.__INSTANT_MUDRA_BASE_URL__) || "http://localhost:5005"}/customer_documents/${encName}`;
+                  const dUrl = doc.directUrl || `${(typeof window !== "undefined" && window.__INSTANT_MUDRA_BASE_URL__) || "https://instant-mudra-6.onrender.com"}/customer_documents/${encName}`;
                   const dlUrl = (doc.downloadUrl && doc.downloadUrl.startsWith('http')) 
                     ? doc.downloadUrl 
                     : `${API_BASE}/documents/${encName}/download`;

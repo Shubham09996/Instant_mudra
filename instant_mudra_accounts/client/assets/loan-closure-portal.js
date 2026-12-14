@@ -14,7 +14,7 @@
   // Determine Base URL dynamically via config.js or localhost
   const API_BASE = (typeof window !== 'undefined' && window.__INSTANT_MUDRA_BASE_URL__)
     ? window.__INSTANT_MUDRA_BASE_URL__
-    : ((window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1')) ? 'http://localhost:5005' : '');
+    : ((window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1')) ? 'http://localhost:5005' : 'https://instant-mudra-6.onrender.com');
 
   function getAuthHeader() {
     const token = localStorage.getItem('token') || localStorage.getItem('auth_token') || sessionStorage.getItem('token') || '';

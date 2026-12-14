@@ -344,7 +344,7 @@ const customerInfoController = {
           }
         }
 
-        const apiBase = (process.env.PUBLIC_API_URL || (process.env.PUBLIC_API_URL || 'http://localhost:5005/api')).replace(/\/+$/, '');
+        const apiBase = (process.env.PUBLIC_API_URL || (process.env.PUBLIC_API_URL || 'https://instant-mudra-6.onrender.com/api')).replace(/\/+$/, '');
         const frontBase = (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app').replace(/\/+$/, '');
         documents = allDocs.map(d => {
           const encName = encodeURIComponent(d.file_name || '');
