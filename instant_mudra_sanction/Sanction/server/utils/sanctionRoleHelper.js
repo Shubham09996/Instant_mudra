@@ -109,7 +109,15 @@ async function ensureSanctionHeadSchemaAndUser(pool) {
     const alterStatements = [
         `ALTER TABLE leads ADD COLUMN sanction_worked_by INT NULL`,
         `ALTER TABLE leads ADD COLUMN sanction_worked_by_name VARCHAR(150) NULL`,
-        `ALTER TABLE leads ADD COLUMN sanction_worked_at DATETIME NULL`
+        `ALTER TABLE leads ADD COLUMN sanction_worked_at DATETIME NULL`,
+        `ALTER TABLE sanction_letters ADD COLUMN file_name VARCHAR(255) NULL`,
+        `ALTER TABLE sanction_letters ADD COLUMN mime_type VARCHAR(100) NULL DEFAULT 'application/pdf'`,
+        `ALTER TABLE sanction_letters ADD COLUMN pdf_data LONGBLOB NULL`,
+        `ALTER TABLE sanction_letters ADD COLUMN digio_request_id VARCHAR(150) NULL`,
+        `ALTER TABLE sanction_letters ADD COLUMN digio_document_id VARCHAR(150) NULL`,
+        `ALTER TABLE sanction_letters ADD COLUMN signing_url TEXT NULL`,
+        `ALTER TABLE sanction_letters ADD COLUMN sent_at DATETIME NULL`,
+        `ALTER TABLE sanction_letters ADD COLUMN signed_at DATETIME NULL`
     ];
     for (const stmt of alterStatements) {
         try {
