@@ -65,9 +65,10 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// LAYER 3: Block Direct .json URL Probing
+// LAYER 3: Block Direct .json URL Probing (allow PWA manifest.json)
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.path.toLowerCase().endsWith('.json')) {
+  const lowerPath = req.path.toLowerCase();
+  if (lowerPath.endsWith('.json') && !lowerPath.endsWith('/manifest.json') && lowerPath !== '/manifest.json') {
     return res.status(403).json({
       status: 'error',
       code: 'DIRECT_JSON_PROHIBITED',
