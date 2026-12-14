@@ -116,6 +116,7 @@ const envOrigins = (process.env.CORS_ORIGIN || process.env.CLIENT_URL || '')
 
 const allowedOrigins = [
   ...envOrigins,
+  'https://instant-mudra.onrender.com',
   'http://localhost:3000',
   'http://localhost:5173',
   'http://localhost:5000'

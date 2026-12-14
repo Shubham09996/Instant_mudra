@@ -42,8 +42,8 @@ class CashfreeService {
     static async createOrder(params) {
         const baseUrl = this.getBaseUrl();
         const headers = this.getHeaders();
-        const defaultClient = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
-        const defaultBackend = (process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
+        const defaultClient = (process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
+        const defaultBackend = (process.env.BACKEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         let returnUrl = params.returnUrl || `${defaultClient}/loan-dashboard?order_id={order_id}`;
         if (returnUrl.startsWith('http://localhost') || returnUrl.startsWith('http://127.0.0.1')) {
             returnUrl = `${defaultClient}/loan-dashboard?order_id={order_id}`;

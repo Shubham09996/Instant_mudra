@@ -846,7 +846,7 @@ const generateAadhaarToken = async (req, res) => {
         }
 
         const apiUrl = process.env.AADHAAR_API_URL || `${(process.env.GATEWAY_BASE_URL || 'https://brown-goldfish-546701.hostingersite.com').replace(/\/+$/, '')}/srv2/validation/digilocker-digital-kyc`;
-        const clientBase = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
+        const clientBase = (process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         const finalRedirectUrl = redirectUrl || `${clientBase}/apply`;
         const logoUrl = `${clientBase}/assets/friendly-salary-logo.png`;
 

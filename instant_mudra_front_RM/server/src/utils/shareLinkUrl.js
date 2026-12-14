@@ -6,10 +6,10 @@ exports.resolveCanonicalCustomerFrontendUrl = exports.normalizeCustomerUploadLin
  * Resolves the canonical public frontend origin where /customer-upload routes are hosted.
  */
 function resolveCanonicalCustomerFrontendUrl(envUrl) {
-    const raw = String(envUrl || process.env.FRONTEND_URL || process.env.CLIENT_URL || process.env.APP_URL || '')
+    const raw = String(envUrl || process.env.FRONTEND_URL || process.env.CLIENT_URL || process.env.APP_URL || 'https://instant-mudra.onrender.com')
         .trim()
         .replace(/\/+$/, '');
-    if (!raw) return '';
+    if (!raw) return 'https://instant-mudra.onrender.com';
     return raw.replace(/\/(?:telecaller|tlcpanel|fcupanel|crdpanel|accpanel)$/i, '');
 }
 exports.resolveCanonicalCustomerFrontendUrl = resolveCanonicalCustomerFrontendUrl;

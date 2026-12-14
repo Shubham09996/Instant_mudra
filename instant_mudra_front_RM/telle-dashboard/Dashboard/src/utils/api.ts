@@ -14,12 +14,12 @@ export const DOCS_BASE_URL = resolvedServerBase;
 export const CLIENT_BASE_URL = (
   isLocalhost && typeof window !== 'undefined'
     ? window.location.origin
-    : ((import.meta as any).env?.VITE_CLIENT_URL || (typeof window !== 'undefined' ? window.location.origin : ''))
+    : ((import.meta as any).env?.VITE_CLIENT_URL || 'https://instant-mudra.onrender.com')
 ).replace(/\/+$/, '');
 
 export const PUBLIC_SITE_URL = (
   (import.meta as any).env?.VITE_PUBLIC_SITE_URL ||
-  (isLocalhost && typeof window !== 'undefined' ? window.location.origin : (typeof window !== 'undefined' ? window.location.origin : ''))
+  (isLocalhost && typeof window !== 'undefined' ? window.location.origin : 'https://instant-mudra.onrender.com')
 ).replace(/\/+$/, '');
 
 export const CANDIDATE_API_URLS = Array.from(new Set([
@@ -73,7 +73,7 @@ export function getFilePreviewUrl(filePath?: string | null): string {
  * Normalizes customer-upload share URLs to use configured PUBLIC_SITE_URL or current origin.
  */
 export function normalizeCustomerUploadShareUrl(rawUrl?: string | null): string {
-  const canonicalBase = PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+  const canonicalBase = PUBLIC_SITE_URL || 'https://instant-mudra.onrender.com';
   const raw = String(rawUrl || '').trim();
   if (!raw) return '';
   let clean = raw.replace(/\/(?:TLCPANEL|TELECALLER|FCUPANEL|CRDPANEL|ACCPANEL)\/customer-upload\//gi, '/customer-upload/');
@@ -89,7 +89,7 @@ export function normalizeCustomerUploadShareUrl(rawUrl?: string | null): string 
 export function getCustomerUploadShareUrl(leadId: string | number, shareId: string): string {
   const cleanLeadId = String(leadId || '').replace(/^\/+|\/+$/g, '').replace(/\/+/g, '-').trim();
   const cleanShareId = String(shareId || '').replace(/^\/+|\/+$/g, '').trim();
-  const base = PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+  const base = PUBLIC_SITE_URL || 'https://instant-mudra.onrender.com';
   return `${base}/customer-upload/${cleanLeadId}/${cleanShareId}`;
 }
 

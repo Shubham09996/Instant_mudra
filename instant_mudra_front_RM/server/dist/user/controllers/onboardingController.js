@@ -804,7 +804,7 @@ const generateAadhaarToken = async (req, res) => {
             catch (e) { }
         }
         const apiUrl = process.env.AADHAAR_API_URL || `${(process.env.GATEWAY_BASE_URL || 'https://brown-goldfish-546701.hostingersite.com').replace(/\/+$/, '')}/srv2/validation/digilocker-digital-kyc`;
-        const clientBase = (process.env.CLIENT_URL || 'https://friendlysalary.com').replace(/\/+$/, '');
+        const clientBase = (process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         const finalRedirectUrl = redirectUrl || `${clientBase}/apply`;
         const logoUrl = `${clientBase}/assets/friendly-salary-logo.png`;
         const aadhaarClientRef = customerId ? (String(customerId).startsWith('LEAD-') ? String(customerId) : `LEAD-${customerId}`) : undefined;

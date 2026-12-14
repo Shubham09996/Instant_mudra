@@ -276,7 +276,7 @@ export default function DashboardPage({ onViewLoan }: { onViewLoan: (loan: Loan)
               <button
                 type="button"
                 onClick={() => {
-                  const baseSite = (import.meta as any).env?.VITE_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+                  const baseSite = (import.meta as any).env?.VITE_PUBLIC_SITE_URL || 'https://instant-mudra.onrender.com';
                   const url = data?.referralInfo?.applyLink || `${baseSite}/apply?ref=${tcReferralCode}`;
                   navigator.clipboard.writeText(url);
                   setCopiedRef(true);
@@ -296,7 +296,7 @@ export default function DashboardPage({ onViewLoan }: { onViewLoan: (loan: Loan)
           <button
             type="button"
             onClick={() => {
-              const baseSite = (import.meta as any).env?.VITE_PUBLIC_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+              const baseSite = (import.meta as any).env?.VITE_PUBLIC_SITE_URL || 'https://instant-mudra.onrender.com';
               const url = data?.referralInfo?.applyLink || `${baseSite}/apply?ref=${tcReferralCode}`;
               const text = encodeURIComponent(`Apply for an instant Personal Loan on Friendly Salary using my official agent referral link:\n${url}\n\nFast approval & instant disbursal!`);
               window.open(`https://wa.me/?text=${text}`, "_blank");

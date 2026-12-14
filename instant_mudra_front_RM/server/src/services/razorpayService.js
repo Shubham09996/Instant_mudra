@@ -121,7 +121,7 @@ class RazorpayService {
                 loanNumber: String(params.loanNumber || ''),
                 paymentType: params.paymentType || 'full'
             },
-            callback_url: `${(process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '')}/loan-dashboard`,
+            callback_url: `${(process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '')}/loan-dashboard`,
             callback_method: 'get'
         };
 

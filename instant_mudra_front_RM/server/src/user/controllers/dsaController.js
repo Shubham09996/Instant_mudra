@@ -169,7 +169,7 @@ const loginDsa = async (req, res) => {
         }
         // If APPROVED, create session token
         const token = jsonwebtoken_1.default.sign({ id: dsa.id, mobile: dsa.mobile, role: 'dsa', name: dsa.full_name, referralCode: dsa.referral_code }, process.env.JWT_SECRET || 'Friendly SalarySuperSecureSecretKey2026!', { expiresIn: '30d' });
-        const baseUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
+        const baseUrl = (process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         const referralLink = `${baseUrl}/?ref=${dsa.referral_code}`;
         res.status(200).json({
             status: 'success',

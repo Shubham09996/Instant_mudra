@@ -204,8 +204,8 @@ const getDashboardStats = async (req, res) => {
                 topBranches: branchRows,
                 referralInfo: {
                     referralCode: tcReferralCode,
-                    referralLink: tcReferralCode ? `https://friendlysalary.com/?ref=${tcReferralCode}` : '',
-                    applyLink: tcReferralCode ? `https://friendlysalary.com/apply?ref=${tcReferralCode}` : '',
+                    referralLink: tcReferralCode ? `${(process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '')}/?ref=${tcReferralCode}` : '',
+                    applyLink: tcReferralCode ? `${(process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '')}/apply?ref=${tcReferralCode}` : '',
                     name: tcName
                 }
             };

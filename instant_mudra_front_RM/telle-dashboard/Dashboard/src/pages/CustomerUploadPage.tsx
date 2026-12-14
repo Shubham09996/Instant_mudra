@@ -399,7 +399,7 @@ export function CustomerUploadPage() {
             </p>
             <div className="mt-6 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-center gap-3">
               <a
-                href={(import.meta as any).env?.VITE_PUBLIC_SITE_URL || "/"}
+                href={(import.meta as any).env?.VITE_PUBLIC_SITE_URL || "https://instant-mudra.onrender.com"}
                 className="w-full sm:w-auto px-5 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-semibold hover:bg-slate-800 transition"
               >
                 Go to Home
@@ -439,7 +439,7 @@ export function CustomerUploadPage() {
 
             <div className="mt-6">
               <a
-                href={(import.meta as any).env?.VITE_PUBLIC_SITE_URL || "/"}
+                href={(import.meta as any).env?.VITE_PUBLIC_SITE_URL || "https://instant-mudra.onrender.com"}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl font-bold text-sm shadow-md shadow-emerald-600/20 hover:bg-emerald-700 transition"
               >
                 <span>Return to Website</span>

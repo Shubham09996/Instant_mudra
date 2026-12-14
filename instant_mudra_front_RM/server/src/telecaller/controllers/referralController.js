@@ -47,7 +47,7 @@ const getTelecallerReferralInfo = async (req, res) => {
             )
         `, [String(telecallerId), tc.name || '', referralCode, tc.name || '', referralCode, tc.name || '', String(telecallerId)]);
         const stats = statsRows[0] || {};
-        const baseUrl = process.env.CLIENT_URL || 'https://friendlysalary.com';
+        const baseUrl = (process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         const referralLink = `${baseUrl}/?ref=${referralCode}`;
         const applyLink = `${baseUrl}/apply?ref=${referralCode}`;
         res.status(200).json({
@@ -89,7 +89,7 @@ const updateTelecallerReferralCode = async (req, res) => {
         const cleanCode = customCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
         // Persist custom code to panel_users table
         await db_1.default.query('UPDATE panel_users SET referral_code = ? WHERE id = ?', [cleanCode, telecallerId]);
-        const baseUrl = process.env.CLIENT_URL || 'https://friendlysalary.com';
+        const baseUrl = (process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         const referralLink = `${baseUrl}/?ref=${cleanCode}`;
         const applyLink = `${baseUrl}/apply?ref=${cleanCode}`;
         res.status(200).json({

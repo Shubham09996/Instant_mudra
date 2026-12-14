@@ -52,12 +52,14 @@ export const isLoggedInUser = (req: Request): boolean => {
   const url = String(req.originalUrl || req.url || '').toLowerCase();
 
   if (
-    referer.includes('tlc.friendlysalary.com') ||
+    referer.includes('.vercel.app') ||
+    referer.includes('.onrender.com') ||
+    referer.includes('instantmudra.net') ||
     referer.includes('/tlcpanel') ||
-    referer.includes('admin.friendlysalary.com') ||
     referer.includes('/adminpanel') ||
-    origin.includes('tlc.friendlysalary.com') ||
-    origin.includes('admin.friendlysalary.com') ||
+    origin.includes('.vercel.app') ||
+    origin.includes('.onrender.com') ||
+    origin.includes('instantmudra.net') ||
     url.includes('/telecaller') ||
     url.includes('/caller/') ||
     url.includes('/customers') ||

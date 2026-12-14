@@ -2,10 +2,28 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.csrfProtectionMiddleware = void 0;
 exports.isAllowedOriginOrReferer = isAllowedOriginOrReferer;
+const ENV_ALLOWED = (process.env.CORS_ORIGIN || process.env.CLIENT_URL || '')
+    .split(',')
+    .map((item) => {
+        try {
+            const t = item.trim();
+            if (!t) return '';
+            return new URL(t.startsWith('http') ? t : `https://${t}`).hostname.toLowerCase();
+        }
+        catch {
+            return '';
+        }
+    })
+    .filter(Boolean);
 const ALLOWED_ORIGIN_PATTERNS = [
-    'friendlysalary.com', 'tlc.friendlysalary.com', 'friendlysalary.site',
+    'vercel.app',
+    'onrender.com',
+    'instant-mudra.onrender.com',
+    'instantmudra.net',
+    'instantmudra.com',
     'localhost',
-    '127.0.0.1'
+    '127.0.0.1',
+    ...ENV_ALLOWED
 ];
 function isAllowedOriginOrReferer(urlStr) {
     if (!urlStr)

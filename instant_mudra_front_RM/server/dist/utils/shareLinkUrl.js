@@ -6,11 +6,11 @@ exports.resolveCanonicalCustomerFrontendUrl = exports.normalizeCustomerUploadLin
  * Never returns friendlysalary.site root because Apache on friendlysalary.site returns 404 at /.
  */
 function resolveCanonicalCustomerFrontendUrl(envUrl) {
-    const raw = String(envUrl || process.env.FRONTEND_URL || process.env.APP_URL || 'https://friendlysalary.com')
+    const raw = String(envUrl || process.env.FRONTEND_URL || process.env.CLIENT_URL || process.env.APP_URL || 'https://instant-mudra.onrender.com')
         .trim()
         .replace(/\/+$/, '');
     if (!raw || /friendlysalary\.site/i.test(raw)) {
-        return 'https://friendlysalary.com';
+        return 'https://instant-mudra.onrender.com';
     }
     return raw.replace(/\/(?:telecaller|tlcpanel|fcupanel|crdpanel|accpanel)$/i, '');
 }

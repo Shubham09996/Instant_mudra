@@ -95,12 +95,15 @@ app.use((req, res, next) => {
     next();
 });
 // 2. Comprehensive CORS & Options Preflight
+const envOrigins = (process.env.CORS_ORIGIN || process.env.CLIENT_URL || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 const allowedOrigins = [
-    'https://friendlysalary.com',
-    'https://www.friendlysalary.com',
-    'https://friendlysalary.site',
-    'https://www.friendlysalary.site',
-    'https://tlc.friendlysalary.com',
+    ...envOrigins,
+    'https://instant-mudra.onrender.com',
+    'https://instantmudra.net',
+    'https://www.instantmudra.net',
     'http://localhost:3000',
     'http://localhost:5173',
     'http://localhost:5000'
@@ -109,8 +112,9 @@ function isAllowedOrigin(origin) {
     if (!origin)
         return false;
     return allowedOrigins.some(o => origin === o || origin.startsWith(o)) ||
-        origin.includes('friendlysalary.com') || origin.includes('friendlysalary.site') ||
-        origin.includes('localhost');
+        origin.includes('.vercel.app') || origin.includes('.onrender.com') ||
+        origin.includes('instantmudra.net') ||
+        origin.includes('localhost') || origin.includes('127.0.0.1');
 }
 app.use((req, res, next) => {
     const origin = req.headers.origin;

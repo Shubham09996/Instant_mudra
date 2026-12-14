@@ -44,8 +44,8 @@ class CashfreeService {
     static async createOrder(params) {
         const baseUrl = this.getBaseUrl();
         const headers = this.getHeaders();
-        const defaultClient = (process.env.CLIENT_URL || 'https://friendlysalary.com').replace(/\/+$/, '');
-        const defaultBackend = (process.env.BACKEND_URL || 'https://tlc.friendlysalary.com').replace(/\/+$/, '');
+        const defaultClient = (process.env.CLIENT_URL || process.env.FRONTEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
+        const defaultBackend = (process.env.BACKEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         let returnUrl = params.returnUrl || `${defaultClient}/loan-dashboard?order_id={order_id}`;
         if (returnUrl.startsWith('http://localhost') || returnUrl.startsWith('http://127.0.0.1')) {
             returnUrl = `${defaultClient}/loan-dashboard?order_id={order_id}`;
@@ -108,7 +108,7 @@ class CashfreeService {
         const headers = this.getHeaders();
         const linkId = `FS_LINK_${params.loanId || '0'}_${Date.now()}`.slice(0, 48);
         const cleanPhone = String(params.customerMobile || '').replace(/\D/g, '').slice(-10) || '9999999999';
-        const defaultBackend = (process.env.BACKEND_URL || 'https://tlc.friendlysalary.com').replace(/\/+$/, '');
+        const defaultBackend = (process.env.BACKEND_URL || 'https://instant-mudra.onrender.com').replace(/\/+$/, '');
         const payload = {
             link_id: linkId,
             link_amount: Number(Number(params.amount).toFixed(2)),
