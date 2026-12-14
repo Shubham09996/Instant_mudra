@@ -71,7 +71,7 @@ async function getSettings(req, res, next) {
         name: 'Instant Mudra',
         lender: 'Instant Mudra',
         supportEmail: 'support@instantmudra.net',
-        website: (process.env.FRONTEND_URL || 'http://localhost:3000'),
+        website: (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app'),
       },
     });
   } catch (error) {

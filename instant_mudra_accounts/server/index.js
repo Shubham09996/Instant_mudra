@@ -33,7 +33,7 @@ app.use((req, res, next) => {
     }
   }
   if (!origin) {
-    origin = (process.env.FRONTEND_URL || 'http://localhost:3000');
+    origin = (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app');
   }
 
   res.setHeader('Access-Control-Allow-Origin', origin);
@@ -58,7 +58,7 @@ app.use((req, res, next) => {
 // 2. Standard CORS middleware (reflects incoming origin, never wildcard *)
 app.use(cors({
   origin: (origin, callback) => {
-    callback(null, origin || (process.env.FRONTEND_URL || 'http://localhost:3000'));
+    callback(null, origin || (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD'],
@@ -327,7 +327,7 @@ const welcomeHandler = (req, res) => {
       <a href="/api/health">GET /api/health (System Health)</a>
       <a href="/api/documents">GET /api/documents</a>
       <a href="/api/disbursals">GET /api/disbursals</a>
-      <a href="http://localhost:3000" target="_blank">Open Accounting Panel UI &rarr;</a>
+      <a href="https://instantmudra-client.vercel.app" target="_blank">Open Accounting Panel UI &rarr;</a>
     </div>
   </div>
 </body>

@@ -17,7 +17,7 @@ const PORT = process.env.PORT || 5000;
 // Helper to determine allowed origin dynamically (reflects requesting origin for credentials support)
 function getDynamicOrigin(req) {
   const origin = req.headers.origin;
-  if (!origin) return (process.env.FRONTEND_URL || 'http://localhost:3000');
+  if (!origin) return (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app');
   // Allow all friendlysalary and fundlelo subdomains, panel domains, and local dev origins
   if (
     /^https?:\/\/([a-z0-9-]+\.)?(instantmudra\.net|vercel\.app|onrender\.com)(:\d+)?$/i.test(origin) ||
@@ -301,7 +301,7 @@ const welcomeHandler = (req, res) => {
       <a href="/api/health">GET /api/health (System Health)</a>
       <a href="/api/loans/overview">GET /api/loans/overview</a>
       <a href="/api/disbursals">GET /api/disbursals</a>
-      <a href="http://localhost:3000" target="_blank">Open Instant Mudra Account Panel UI &rarr;</a>
+      <a href="https://instantmudra-client.vercel.app" target="_blank">Open Instant Mudra Account Panel UI &rarr;</a>
     </div>
   </div>
 </body>

@@ -780,7 +780,7 @@ async function createPaymentLink(req, res, next) {
 
     const randSuffix = Math.floor(100000 + Math.random() * 900000);
     const orderId = `FS_PAY_${targetLead.user_id || targetLead.id}_${randSuffix}`;
-    const frontendBase = (process.env.FRONTEND_URL || (process.env.FRONTEND_URL || 'http://localhost:3000')).replace(/\/+$/, '');
+    const frontendBase = (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app').replace(/\/+$/, '');
     const paymentLink = `${frontendBase}/repay?order_id=${orderId}&loan_id=${resolvedLoanId}&amount=${payAmount}`;
 
     // Record pending payment in payments table

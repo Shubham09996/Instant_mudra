@@ -1396,7 +1396,7 @@ async function getStatements(req, res, next) {
           rbiRegNo: 'B-14.02055',
           registeredOffice: 'D-13/4, Okhla Industrial Area, Phase-II, New Delhi - 110020',
           supportEmail: 'support@instantmudra.net',
-          website: (process.env.FRONTEND_URL || 'http://localhost:3000'),
+          website: (process.env.FRONTEND_URL || 'https://instantmudra-client.vercel.app'),
         },
         summary,
         ledger,
@@ -1856,7 +1856,7 @@ async function downloadStatement(req, res, next) {
                    OFFICIAL STATEMENT OF LOAN ACCOUNT
 ================================================================================
 Lender:                Instant Mudra Official System
-Digital Lending App:   Instant Mudra (http://localhost:3000)
+Digital Lending App:   Instant Mudra (https://instant-mudra.onrender.com)
 Statement Period:      01 ${statementMonth} – 31 ${statementMonth}
 Generated On:          ${formatDate(now)}
 
@@ -2372,7 +2372,7 @@ Synchronized with Instant Mudra Core Records.
       <div class="st-header">
         <div>
           <h1>INSTANT MUDRA</h1>
-          <div class="st-header-sub">In Partnership with <strong>Instant Mudra Lending Portal</strong> (http://localhost:3000)</div>
+          <div class="st-header-sub">In Partnership with <strong>Instant Mudra Lending Portal</strong> (https://instant-mudra.onrender.com)</div>
           <span class="rbi-badge">✓ RBI Registered NBFC · Reg: B-14.02055</span>
         </div>
         <div style="text-align: right;">
