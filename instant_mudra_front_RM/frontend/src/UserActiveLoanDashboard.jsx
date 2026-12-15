@@ -1287,16 +1287,7 @@ export default function UserActiveLoanDashboard({
                 <Sparkles className="w-4 h-4 fill-amber-300 text-amber-300" />
                 <span>Apply Reloan ({reloanCycle}) &bull; ₹{preApprovedReloanLimit.toLocaleString('en-IN')}</span>
               </button>
-            ) : (
-              <button
-                onClick={() => handleInitiateCashfreePayment(finalPayableNow)}
-                disabled={paymentProcessing}
-                className="px-6 py-3 rounded-2xl font-black text-xs uppercase tracking-wider text-white bg-gradient-to-r from-brand-600 via-brand-500 to-navy-900 hover:opacity-95 shadow-lg shadow-brand-500/25 transition-all flex items-center gap-2 cursor-pointer font-display disabled:opacity-60"
-              >
-                {paymentProcessing ? <RefreshCw className="w-4 h-4 animate-spin text-white" /> : <Zap className="w-4 h-4 fill-white" />}
-                <span>Pay Total Due &bull; ₹{finalPayableNow.toLocaleString('en-IN')}</span>
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -1397,15 +1388,7 @@ export default function UserActiveLoanDashboard({
                       </div>
                     </div>
 
-                    <div className="mt-5 space-y-2">
-                      <button
-                        onClick={() => handleInitiateCashfreePayment(finalPayableNow)}
-                        disabled={paymentProcessing}
-                        className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 hover:opacity-95 text-slate-950 font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-400/25 cursor-pointer font-display disabled:opacity-60 flex items-center justify-center gap-2"
-                      >
-                        {paymentProcessing ? <RefreshCw className="w-4 h-4 animate-spin text-slate-950" /> : <Zap className="w-4 h-4 fill-slate-950" />}
-                        <span>Pay ₹{finalPayableNow.toLocaleString('en-IN')} &amp; Close</span>
-                      </button>
+                    <div className="mt-4">
                       <p className="text-[10px] text-emerald-200/80 font-medium">
                         100% Full Closure &bull; Instant CIBIL Cleared
                       </p>
@@ -1664,17 +1647,6 @@ export default function UserActiveLoanDashboard({
                           Disbursed on {disbursalDateStr} &bull; Bullet Repayment &bull; 0% Foreclosure Penalty
                         </p>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => handleInitiateCashfreePayment(finalPayableNow)}
-                        disabled={paymentProcessing}
-                        className="px-6 py-3 rounded-2xl font-black text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 hover:opacity-95 shadow-lg shadow-emerald-400/20 transition-all flex items-center gap-2 cursor-pointer font-display disabled:opacity-60"
-                      >
-                        {paymentProcessing ? <RefreshCw className="w-4 h-4 animate-spin text-slate-950" /> : <Zap className="w-4 h-4 fill-slate-950" />}
-                        <span>Pay Now &bull; ₹{finalPayableNow.toLocaleString('en-IN')}</span>
-                      </button>
                     </div>
                   </div>
 
@@ -2076,53 +2048,8 @@ export default function UserActiveLoanDashboard({
                         You Save ₹{dynamicSavings.toLocaleString('en-IN')}
                       </div>
 
-                      <button
-                        onClick={() => handleInitiateCashfreePayment(dynamicPayableAmount, 'foreclosure')}
-                        disabled={paymentProcessing}
-                        className="mt-5 w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-black text-xs uppercase tracking-wider hover:opacity-95 transition-all shadow-lg cursor-pointer font-display disabled:opacity-60 flex items-center justify-center gap-2"
-                      >
-                        {paymentProcessing ? <RefreshCw className="w-4 h-4 animate-spin text-slate-950" /> : <Lock className="w-4 h-4" />}
-                        <span>Pay ₹{dynamicPayableAmount.toLocaleString('en-IN')} via Cashfree</span>
-                      </button>
-                      <p className="text-[10px] text-slate-300 mt-2 font-medium">0% Prepayment Penalty Guaranteed</p>
+                      <p className="text-[10px] text-slate-300 mt-4 font-medium">0% Prepayment Penalty Guaranteed</p>
                     </div>
-                  </div>
-                </div>
-
-                {/* Custom Partial Repayment Card */}
-                <div className="rounded-[2rem] bg-white p-6 sm:p-7 border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
-                  <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-[#0d9488] bg-teal-50 px-3 py-1 rounded-full border border-teal-200">
-                      Partial Installment Payment
-                    </span>
-                    <h3 className="text-base font-black text-slate-900 mt-2 font-heading">
-                      Make a Custom Partial Repayment
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1 font-medium">
-                      Enter any amount to directly reduce your outstanding balance via Cashfree PG.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
-                    <div className="relative flex-1 sm:w-56">
-                      <span className="absolute left-4 top-3 text-slate-400 font-bold text-sm">₹</span>
-                      <input
-                        type="number"
-                        placeholder="Enter amount (Min ₹1)"
-                        value={customPayAmount}
-                        onChange={(e) => setCustomPayAmount(e.target.value)}
-                        className="w-full pl-9 pr-4 py-2.5 text-sm font-bold rounded-2xl border border-slate-300 focus:border-[#0d9488] focus:ring-2 focus:ring-[#0d9488]/20 outline-none font-num"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      disabled={paymentProcessing || !customPayAmount || Number(customPayAmount) < 1}
-                      onClick={() => handleInitiateCashfreePayment(Number(customPayAmount), 'custom_partial')}
-                      className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-[#0d9488] text-white font-extrabold text-xs uppercase tracking-wider hover:opacity-95 transition-all shadow-md shadow-[#0d9488]/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 font-display shrink-0"
-                    >
-                      {paymentProcessing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
-                      <span>Pay via Cashfree</span>
-                    </button>
                   </div>
                 </div>
 
@@ -2149,7 +2076,6 @@ export default function UserActiveLoanDashboard({
                           <th className="pb-3.5">Overdue Penalties</th>
                           <th className="pb-3.5">Current Payable</th>
                           <th className="pb-3.5">Status</th>
-                          <th className="pb-3.5 text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -2171,16 +2097,6 @@ export default function UserActiveLoanDashboard({
                             }`}>
                               {isOverdue ? 'OVERDUE' : 'ACTIVE'}
                             </span>
-                          </td>
-                          <td className="py-4 text-right">
-                            <button
-                              onClick={() => handleInitiateCashfreePayment(finalPayableNow)}
-                              disabled={paymentProcessing}
-                              className="px-4 py-2 rounded-xl text-xs font-black text-white bg-brand-600 hover:bg-brand-700 transition-colors cursor-pointer shadow-xs font-display disabled:opacity-60 flex items-center gap-1.5"
-                            >
-                              {paymentProcessing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
-                              <span>Pay EMI Now</span>
-                            </button>
                           </td>
                         </tr>
                       </tbody>
@@ -2443,14 +2359,6 @@ export default function UserActiveLoanDashboard({
                   <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto font-medium">
                     Once you make an EMI or full prepayment via UPI or Net Banking, your receipt and transaction ledger will appear here.
                   </p>
-                  <button
-                    onClick={() => handleInitiateCashfreePayment(finalPayableNow)}
-                    disabled={paymentProcessing}
-                    className="mt-5 px-5 py-2.5 rounded-xl text-xs font-bold text-brand-600 bg-teal-50 hover:bg-purple-100 transition-colors cursor-pointer font-display disabled:opacity-60 flex items-center gap-1.5 mx-auto"
-                  >
-                    {paymentProcessing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-                    <span>Make First Payment</span>
-                  </button>
                 </div>
               ) : (
                 <div className="mt-4 overflow-x-auto">
@@ -2726,14 +2634,7 @@ export default function UserActiveLoanDashboard({
                         </>
                       )}
                     </span>
-                    {hasActiveDisbursedLoan ? (
-                      <button
-                        onClick={() => setShowPaymentModal(true)}
-                        className="px-4 py-2 rounded-xl text-xs font-bold text-brand-700 bg-purple-100 hover:bg-purple-200 transition-colors cursor-pointer font-display"
-                      >
-                        Pay Manually Now
-                      </button>
-                    ) : (
+                    {!hasActiveDisbursedLoan && (
                       <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 font-display">
                         Zero Dues
                       </span>
