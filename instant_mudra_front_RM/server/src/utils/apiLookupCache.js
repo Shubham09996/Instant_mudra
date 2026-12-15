@@ -226,6 +226,7 @@ async function countBureauLogsForLead(db, { apiNames, leadId, userId, days = 365
                  FROM api_logs
                  WHERE lead_id IN (${leadPh})
                    AND api_name IN (${namePlaceholders})
+                   AND (response_payload IS NULL OR (response_payload NOT LIKE '%"result_code":103%' AND response_payload NOT LIKE '%"requires_auth":true%'))
                    AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
                 [...leadVariants, ...apiNames, Number(days) || 3650]
             );
@@ -238,6 +239,7 @@ async function countBureauLogsForLead(db, { apiNames, leadId, userId, days = 365
                  FROM api_logs
                  WHERE user_id = ?
                    AND api_name IN (${namePlaceholders})
+                   AND (response_payload IS NULL OR (response_payload NOT LIKE '%"result_code":103%' AND response_payload NOT LIKE '%"requires_auth":true%'))
                    AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`,
                 [Number(userId), ...apiNames, Number(days) || 3650]
             );

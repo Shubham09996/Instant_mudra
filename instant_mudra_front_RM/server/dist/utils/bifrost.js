@@ -57,7 +57,16 @@ async function findCachedBureauPayload(bureau, { leadId, userId, pan, force }) {
 async function saveCachedBureauPayload(bureau, { leadId, pan }, responseData) {
     if (!responseData || typeof responseData !== 'object')
         return;
-    const hasErr = Boolean(responseData.error || responseData.status === false || responseData.status === 'error' || Number(responseData.result_code) === 102);
+    const hasErr = Boolean(
+        responseData.error ||
+        responseData.status === false ||
+        responseData.status === 'error' ||
+        responseData.requires_auth === true ||
+        Number(responseData.result_code) === 102 ||
+        Number(responseData.result_code) === 103 ||
+        Number(responseData.http_response_code) >= 400 ||
+        responseData?.data?.errorMessage
+    );
     if (hasErr)
         return;
     const keys = [
@@ -335,7 +344,13 @@ const getCrifCredentials = () => {
  */
 const fetchCrifReport = async (params, req = null, extraContext = {}) => {
     const cleanMobile = String(params.mobile || params.mobile_no || params.mobile_number || params.phone_number || '').replace(/\D/g, '').slice(-10);
-    const crifLockKey = `CRIF:${cleanMobile}`;
+    const hasCrifAuthSubmission = Boolean(
+        params.report_id &&
+        params.order_id &&
+        params.auth_answers !== undefined &&
+        String(params.auth_answers).trim() !== ''
+    );
+    const crifLockKey = hasCrifAuthSubmission ? `CRIF_AUTH:${cleanMobile}:${params.order_id}` : `CRIF:${cleanMobile}`;
     if (activeBureauGatewayRequests.has(crifLockKey)) {
         console.log(`[CRIF High Mark V3] Request already in-flight for ${crifLockKey}, awaiting promise...`);
         return await activeBureauGatewayRequests.get(crifLockKey);
@@ -450,7 +465,12 @@ const fetchCrifReport = async (params, req = null, extraContext = {}) => {
                 DOB: formattedDob,
                 Concent: params.Concent || params.concent || 'Y',
                 Concent_Text: consentText,
-                ...(refLead ? { client_ref_num: String(refLead) } : {})
+                ...(refLead ? { client_ref_num: String(refLead) } : {}),
+                ...(hasCrifAuthSubmission ? {
+                    report_id: String(params.report_id).trim(),
+                    order_id: String(params.order_id).trim(),
+                    auth_answers: String(params.auth_answers).trim()
+                } : {})
             };
             const gatewayBase = (process.env.GATEWAY_BASE_URL || 'https://brown-goldfish-546701.hostingersite.com').replace(/\/+$/, '');
             // CRIF V3 endpoint:
@@ -467,12 +487,14 @@ const fetchCrifReport = async (params, req = null, extraContext = {}) => {
                 DOB: formattedDob,
                 Concent: payload.Concent
             });
-            const existingCrif = await findCachedBureauPayload('CRIF', {
-                leadId: params.leadId || params.lead_id || extraContext?.leadId,
-                userId: params.userId || params.user_id || extraContext?.userId,
-                pan: cleanPan,
-                force: Boolean(params.force || extraContext?.force)
-            });
+            const existingCrif = hasCrifAuthSubmission
+                ? null
+                : await findCachedBureauPayload('CRIF', {
+                    leadId: params.leadId || params.lead_id || extraContext?.leadId,
+                    userId: params.userId || params.user_id || extraContext?.userId,
+                    pan: cleanPan,
+                    force: Boolean(params.force || extraContext?.force)
+                });
             if (existingCrif) {
                 console.log(`[CRIF High Mark V3] Returning cached CRIF report for ${cleanPan} without external API call.`);
                 return existingCrif;

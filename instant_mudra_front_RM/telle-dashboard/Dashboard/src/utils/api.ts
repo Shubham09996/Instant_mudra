@@ -223,7 +223,9 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}): Pro
         : `${baseUrl}${cleanEndpoint}`;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const isLongRunning = /\/(?:check-crif|check-cibil|check-experian|analyze-|bank-statement|upload|digilocker)/i.test(cleanEndpoint);
+      const reqTimeoutMs = Number((options as any)?.timeoutMs) || (isLongRunning ? 90000 : 15000);
+      const timeoutId = setTimeout(() => controller.abort(), reqTimeoutMs);
       const externalSignal = fetchOptions.signal;
       if (externalSignal) {
         if (externalSignal.aborted) controller.abort();

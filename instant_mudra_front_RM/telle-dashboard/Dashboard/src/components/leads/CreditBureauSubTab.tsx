@@ -1314,6 +1314,14 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
   const [isCibilPendingLocal, setIsCibilPendingLocal] = useState(false);
   const [crifAttemptCounts, setCrifAttemptCounts] = useState<Record<string, number>>(() => ({}));
   const [cibilAttemptCounts, setCibilAttemptCounts] = useState<Record<string, number>>(() => ({}));
+  const [crifAuthChallenge, setCrifAuthChallenge] = useState<{
+    report_id: string;
+    order_id: string;
+    question: string;
+    options: string[];
+    answer_type?: string;
+  } | null>(null);
+  const [crifAuthAnswer, setCrifAuthAnswer] = useState<string>('');
 
   // Search, Filter & Pagination state for Tradelines table (20 per page)
   const [filterTab, setFilterTab] = useState<'ALL' | 'ACTIVE' | 'CLOSED'>('ACTIVE');
@@ -1456,6 +1464,8 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     setIsCrifFailed(false);
     setIsTransUnionFailed(false);
     setIsCibilPendingLocal(false);
+    setCrifAuthChallenge(null);
+    setCrifAuthAnswer('');
     setIsCheckingCrif(false);
     setIsCheckingCibil(false);
     setIsCheckingExperian(false);
@@ -1601,8 +1611,8 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     (loan?.experian_score !== null && loan?.experian_score !== undefined && String(loan?.experian_score).trim() !== '' && String(loan?.experian_score) !== 'N/A')
   );
 
-  // 1. Fetch CRIF High Mark (Manual query — up to 2 attempts per customer)
-  const handleFetchCrif = async () => {
+  // 1. Fetch CRIF High Mark (Manual query — up to 2 attempts per customer, supports CRIF security KBA challenge)
+  const handleFetchCrif = async (authSubmission?: { report_id: string; order_id: string; auth_answers: string }) => {
     if (!loan?.id) return;
 
     const applicantPan = String(loan?.pan || loan?.pan_number || loan?.panNumber || '').trim().toUpperCase();
@@ -1611,7 +1621,7 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
       return;
     }
 
-    if (isCrifLocked) {
+    if (!authSubmission && isCrifLocked) {
       toast.info(`CRIF High Mark limit reached (${MAX_BUREAU_PULLS}/${MAX_BUREAU_PULLS} attempts used) for this customer.`);
       return;
     }
@@ -1627,10 +1637,29 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
       const res = await apiFetch(`/telecaller/lead/${requestLeadId}/check-crif`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force: false })
+        body: JSON.stringify({
+          force: false,
+          ...(authSubmission || {})
+        })
       });
       const data = await res.json();
       if (activeLeadIdRef.current !== requestLeadId) return;
+
+      if (res.status === 202 || data.status === 'requires_auth' || data.requires_auth) {
+        const challenge = data.auth_challenge || {};
+        setCrifAuthChallenge({
+          report_id: challenge.report_id || '',
+          order_id: challenge.order_id || '',
+          question: challenge.question || 'Please answer the CRIF security verification question.',
+          options: Array.isArray(challenge.options) ? challenge.options : [],
+          answer_type: challenge.answer_type || 'R'
+        });
+        setCrifAuthAnswer(Array.isArray(challenge.options) && challenge.options.length > 0 ? String(challenge.options[0]).trim() : '');
+        setIsCrifFailed(false);
+        toast.info(data.message || 'CRIF requires security verification answer to complete this report.');
+        return;
+      }
+
       const nextAttempts = Math.min(
         MAX_BUREAU_PULLS,
         Number(data?.attemptsUsed ?? Math.max(crifAttemptCounts[String(requestLeadId)] ?? 0, crifAttemptsUsed) + 1)
@@ -1641,6 +1670,8 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
         [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
       }));
       if (res.ok && data.status === 'success') {
+        setCrifAuthChallenge(null);
+        setCrifAuthAnswer('');
         setIsCrifFailed(false);
         toast.success(data.from_cache ? "CRIF report loaded from records!" : `CRIF High Mark report fetched (${nextAttempts}/${MAX_BUREAU_PULLS} used)!`);
         setLiveCrif(data.data);
@@ -1670,20 +1701,23 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     } catch (e: any) {
       if (activeLeadIdRef.current !== requestLeadId) return;
       console.error(e);
-      const nextAttempts = Math.min(MAX_BUREAU_PULLS, Math.max(crifAttemptCounts[String(requestLeadId)] ?? 0, crifAttemptsUsed) + 1);
-      const isNowLocked = nextAttempts >= MAX_BUREAU_PULLS;
-      setCrifAttemptCounts((prev) => ({
-        ...prev,
-        [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
-      }));
-      setIsCrifFailed(true);
-      setLoan((prev: any) => ({
-        ...prev,
-        bureau_attempts: {
-          ...(prev?.bureau_attempts || {}),
-          crif: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: e?.message || null }
-        }
-      }));
+      const isTimeout = e?.name === 'AbortError' || /timed out/i.test(String(e?.message || ''));
+      if (!isTimeout) {
+        const nextAttempts = Math.min(MAX_BUREAU_PULLS, Math.max(crifAttemptCounts[String(requestLeadId)] ?? 0, crifAttemptsUsed) + 1);
+        const isNowLocked = nextAttempts >= MAX_BUREAU_PULLS;
+        setCrifAttemptCounts((prev) => ({
+          ...prev,
+          [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
+        }));
+        setIsCrifFailed(true);
+        setLoan((prev: any) => ({
+          ...prev,
+          bureau_attempts: {
+            ...(prev?.bureau_attempts || {}),
+            crif: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: e?.message || null }
+          }
+        }));
+      }
       toast.error(`Error fetching live CRIF report: ${e?.message || 'Network error'}.`);
     } finally {
       if (activeLeadIdRef.current === requestLeadId) {
@@ -1774,20 +1808,23 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
     } catch (e: any) {
       if (activeLeadIdRef.current !== requestLeadId) return;
       console.error(e);
-      const nextAttempts = Math.min(MAX_BUREAU_PULLS, Math.max(cibilAttemptCounts[String(requestLeadId)] ?? 0, cibilAttemptsUsed) + 1);
-      const isNowLocked = nextAttempts >= MAX_BUREAU_PULLS;
-      setCibilAttemptCounts((prev) => ({
-        ...prev,
-        [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
-      }));
-      setIsTransUnionFailed(true);
-      setLoan((prev: any) => ({
-        ...prev,
-        bureau_attempts: {
-          ...(prev?.bureau_attempts || {}),
-          cibil: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: e?.message || null }
-        }
-      }));
+      const isTimeout = e?.name === 'AbortError' || /timed out/i.test(String(e?.message || ''));
+      if (!isTimeout) {
+        const nextAttempts = Math.min(MAX_BUREAU_PULLS, Math.max(cibilAttemptCounts[String(requestLeadId)] ?? 0, cibilAttemptsUsed) + 1);
+        const isNowLocked = nextAttempts >= MAX_BUREAU_PULLS;
+        setCibilAttemptCounts((prev) => ({
+          ...prev,
+          [String(requestLeadId)]: Math.max(prev[String(requestLeadId)] ?? 0, nextAttempts)
+        }));
+        setIsTransUnionFailed(true);
+        setLoan((prev: any) => ({
+          ...prev,
+          bureau_attempts: {
+            ...(prev?.bureau_attempts || {}),
+            cibil: { attempted: true, attemptsUsed: nextAttempts, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - nextAttempts), failed: true, pending: false, locked: isNowLocked, message: e?.message || null }
+          }
+        }));
+      }
       toast.error(`TransUnion CIBIL query error: ${e?.message || 'Network error'}.`);
     } finally {
       if (activeLeadIdRef.current === requestLeadId) {
@@ -2303,6 +2340,65 @@ export function CreditBureauSubTab({ loan: initialLoan, onReload }: { loan?: any
           </div>
           )}
         </div>
+
+        {crifAuthChallenge && (
+          <div className="mt-4 rounded-xl border border-pink-200 bg-pink-50/70 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold text-pink-900">CRIF Security Verification Required</h4>
+                <p className="text-xs text-pink-800 mt-1 font-medium">{crifAuthChallenge.question}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCrifAuthChallenge(null)}
+                className="text-pink-600 hover:text-pink-800 text-xs font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {crifAuthChallenge.options && crifAuthChallenge.options.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {crifAuthChallenge.options.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setCrifAuthAnswer(opt)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-bold cursor-pointer transition-all ${
+                      crifAuthAnswer === opt
+                        ? 'border-pink-600 bg-pink-600 text-white shadow-xs'
+                        : 'border-pink-200 bg-white text-slate-700 hover:border-pink-400'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <input
+                type="text"
+                value={crifAuthAnswer}
+                onChange={(e) => setCrifAuthAnswer(e.target.value)}
+                placeholder="Enter verification answer..."
+                className="w-full max-w-sm rounded-lg border border-pink-200 bg-white px-3 py-1.5 text-xs text-slate-800"
+              />
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isCheckingCrif || !crifAuthAnswer.trim()}
+                onClick={() => handleFetchCrif({
+                  report_id: crifAuthChallenge.report_id,
+                  order_id: crifAuthChallenge.order_id,
+                  auth_answers: crifAuthAnswer.trim()
+                })}
+                className="rounded-lg bg-pink-600 hover:bg-pink-700 disabled:opacity-50 text-white px-3.5 py-1.5 text-xs font-bold cursor-pointer flex items-center gap-1.5"
+              >
+                {isCheckingCrif ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                <span>Submit Answer & Complete CRIF Report</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Live Bureau Action Row: CRIF & TransUnion CIBIL buttons (up to 2 manual fetches each) */}
         <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">

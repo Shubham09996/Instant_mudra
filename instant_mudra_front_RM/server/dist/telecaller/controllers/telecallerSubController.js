@@ -1538,6 +1538,9 @@ function isTransUnionGatewaySuccess(apiResponse) {
         Number(apiResponse.status_code) >= 400 ||
         Number(apiResponse.statusCode) >= 400 ||
         Number(apiResponse.code) >= 400 ||
+        Number(apiResponse.http_response_code) >= 400 ||
+        apiResponse?.data?.errorType === 'API_ERROR' ||
+        Boolean(apiResponse?.data?.errorMessage || apiResponse?.errorMessage) ||
         respStatusObj?.type === 'failed' ||
         Number(respStatusObj?.code) >= 400
     );
@@ -1885,6 +1888,8 @@ const checkCibilTelecaller = async (req, res) => {
                     };
                 }
                 const errDetail =
+                    apiResponse?.data?.errorMessage ||
+                    apiResponse?.errorMessage ||
                     apiResponse.status_message ||
                     apiResponse?.status?.message ||
                     apiResponse.message ||
@@ -2075,6 +2080,10 @@ const checkCrifCibilTelecaller = async (req, res) => {
 
         const forceRequested = req.body?.force === true || req.body?.force === 'true' || req.query?.force === 'true';
         const allowForce = isCallerAdmin(req) && forceRequested;
+        const crifReportId = String(req.body?.report_id || '').trim();
+        const crifOrderId = String(req.body?.order_id || '').trim();
+        const crifAuthAnswers = req.body?.auth_answers !== undefined ? String(req.body.auth_answers).trim() : '';
+        const isCrifAuthSubmission = Boolean(crifReportId && crifOrderId && crifAuthAnswers !== '');
         const crifCacheKeys = buildBureauCacheKeys('CRIF', { leadId, customerId, pan });
         const crifApiNames = ['CRIF High Mark Credit Report V3', 'Official CRIF CIBIL PDF + JSON', 'CRIF High Mark Report'];
         let existingAttempts = 0;
@@ -2103,7 +2112,7 @@ const checkCrifCibilTelecaller = async (req, res) => {
                 );
                 existingAttempts = Math.max(logCount, hasSavedOrCachedCrif ? 1 : 0);
 
-                if (existingAttempts >= MAX_BUREAU_PULLS) {
+                if (!isCrifAuthSubmission && existingAttempts >= MAX_BUREAU_PULLS) {
                     if (memOrDbCached) {
                         const sc = memOrDbCached.isError ? 400 : 200;
                         return res.status(sc).json({ ...memOrDbCached.data, from_cache: true, locked: true, attemptsUsed: MAX_BUREAU_PULLS, maxAttempts: MAX_BUREAU_PULLS, remainingAttempts: 0 });
@@ -2226,7 +2235,7 @@ const checkCrifCibilTelecaller = async (req, res) => {
         }
 
         // 2. In-flight deduplication: coalesce simultaneous CRIF checks
-        const crifLockKey = `CRIF:${leadId || customerId || '0'}:${pan || mobile}`;
+        const crifLockKey = isCrifAuthSubmission ? `CRIF_AUTH:${leadId || customerId || '0'}:${crifOrderId}` : `CRIF:${leadId || customerId || '0'}:${pan || mobile}`;
         if (activeBureauRequests.has(crifLockKey)) {
             console.log(`[checkCrifCibilTelecaller] In-flight request detected for ${crifLockKey}. Awaiting existing promise...`);
             const inFlightResult = await activeBureauRequests.get(crifLockKey);
@@ -2234,11 +2243,41 @@ const checkCrifCibilTelecaller = async (req, res) => {
         }
 
         const crifExecutePromise = (async () => {
-            console.log(`[checkCrifCibilTelecaller] Initiating Live CRIF V3 check #${existingAttempts + 1}/${MAX_BUREAU_PULLS} for Lead ${leadId}, Mobile: ${mobile}`);
+            console.log(`[checkCrifCibilTelecaller] Initiating Live CRIF V3 check ${isCrifAuthSubmission ? '(Security Answer)' : `#${existingAttempts + 1}/${MAX_BUREAU_PULLS}`} for Lead ${leadId}, Mobile: ${mobile}`);
             const bifrost = require('../../utils/bifrost');
-            const apiResponse = await bifrost.fetchCrifReport({ name, mobile, firstName, middleName, lastName, pan, dob, gender, userId: customerId || 0, leadId: leadId, req, force: true }, req);
+            const apiResponse = await bifrost.fetchCrifReport({
+                name, mobile, firstName, middleName, lastName, pan, dob, gender,
+                userId: customerId || 0, leadId: leadId, req, force: true,
+                ...(isCrifAuthSubmission ? { report_id: crifReportId, order_id: crifOrderId, auth_answers: crifAuthAnswers } : {})
+            }, req);
 
             console.log('[checkCrifCibilTelecaller] CRIF response received');
+
+            const isAuthRequired = Boolean(
+                apiResponse?.requires_auth === true ||
+                Number(apiResponse?.result_code) === 103 ||
+                apiResponse?.data?.requires_auth === true ||
+                apiResponse?.response?.status?.type === 'auth_required'
+            );
+            if (isAuthRequired) {
+                const rawChallenge = apiResponse?.auth_challenge || apiResponse?.data?.result || apiResponse?.data || {};
+                const authChallenge = {
+                    report_id: rawChallenge.report_id || apiResponse?.data?.report_id || '',
+                    order_id: rawChallenge.order_id || apiResponse?.data?.order_id || '',
+                    question: rawChallenge.question || apiResponse?.data?.question || 'Please answer the CRIF security verification question.',
+                    options: Array.isArray(rawChallenge.options) ? rawChallenge.options.map((o) => String(o).trim()).filter(Boolean) : [],
+                    answer_type: rawChallenge.answer_type || 'R'
+                };
+                return {
+                    statusCode: 202,
+                    body: {
+                        status: 'requires_auth',
+                        requires_auth: true,
+                        auth_challenge: authChallenge,
+                        message: apiResponse?.message || 'Security authentication required. Submit answer to complete CRIF report.'
+                    }
+                };
+            }
 
             const isExplicitFailure = (
                 apiResponse?.status === false ||
@@ -2318,12 +2357,15 @@ const checkCrifCibilTelecaller = async (req, res) => {
         try {
             const finalResult = await crifExecutePromise;
             const postLogCount = await countBureauLogsForLead(db, { apiNames: crifApiNames, leadId, userId: customerId, days: 3650 });
-            const attemptsUsed = Math.min(MAX_BUREAU_PULLS, Math.max(existingAttempts + 1, postLogCount));
+            const isAuthPendingResp = finalResult?.statusCode === 202 || finalResult?.body?.requires_auth === true;
+            const attemptsUsed = isAuthPendingResp
+                ? Math.min(MAX_BUREAU_PULLS, Math.max(existingAttempts, postLogCount))
+                : Math.min(MAX_BUREAU_PULLS, Math.max(existingAttempts + 1, postLogCount));
             const attemptMeta = {
                 attemptsUsed,
                 maxAttempts: MAX_BUREAU_PULLS,
                 remainingAttempts: Math.max(0, MAX_BUREAU_PULLS - attemptsUsed),
-                locked: attemptsUsed >= MAX_BUREAU_PULLS
+                locked: !isAuthPendingResp && attemptsUsed >= MAX_BUREAU_PULLS
             };
             const enrichedBody = { ...(finalResult?.body || finalResult), ...attemptMeta };
 
