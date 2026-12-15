@@ -39,14 +39,14 @@ const isPublicIpAddress = (rawIp) => {
 };
 
 // --- Direct Bharat API Credentials & Base URL ---
-const GATEWAY_BASE_URL = () => String(process.env.GATEWAY_BASE_URL || '').trim().replace(/\/+$/, '');
-const GATEWAY_TIMEOUT = 15000; // 15 seconds
+const GATEWAY_BASE_URL = () => String(process.env.GATEWAY_BASE_URL || 'https://brown-goldfish-546701.hostingersite.com').trim().replace(/\/+$/, '');
+const GATEWAY_TIMEOUT = 30000; // 30 seconds
 
 const getGatewayCredentials = () => {
     return {
-        api_id: String(process.env.GATEWAY_API_ID || '').trim(),
-        api_key: String(process.env.GATEWAY_API_KEY || '').trim(),
-        token_id: String(process.env.GATEWAY_TOKEN_ID || '').trim()
+        api_id: String(process.env.GATEWAY_API_ID || 'APIDDBCA70').trim(),
+        api_key: String(process.env.GATEWAY_API_KEY || '6d35e61b-e81b-4853-a92d-11a2e6dc21b4').trim(),
+        token_id: String(process.env.GATEWAY_TOKEN_ID || 'D9GfSaT7IUTQ41t8vVXfFnGXLIHlrVOf').trim()
     };
 };
 
@@ -578,8 +578,17 @@ const validatePanGateway = async (params) => {
     }
     const dbPanCached = await getCachedLookup([panCacheKey]);
     if (dbPanCached) {
-        if (!dbPanCached.isError) panCache.set(pan, dbPanCached.data);
-        return dbPanCached.data;
+        const cachedRaw = dbPanCached?.data?.raw || {};
+        const cachedHttp = Number(cachedRaw?.http_response_code || cachedRaw?.statusCode || cachedRaw?.status?.code || 0);
+        const cachedMsg = String(cachedRaw?.message || cachedRaw?.status_message || '');
+        const isTransientOrPermErr = Boolean(
+            dbPanCached.isError &&
+            (cachedHttp === 403 || cachedHttp >= 500 || /not been assigned|api not assigned|server error|timeout/i.test(cachedMsg))
+        );
+        if (!isTransientOrPermErr) {
+            if (!dbPanCached.isError) panCache.set(pan, dbPanCached.data);
+            return dbPanCached.data;
+        }
     }
 
     // 2. In-flight request deduplication
@@ -642,17 +651,18 @@ const validatePanGateway = async (params) => {
         console.warn('[validatePanGateway] DB cache check notice:', dbErr.message);
     }
 
+    const credentials = getGatewayCredentials();
     const clientRef = (params.leadId || params.lead_id || params.userId || params.user_id) ? (String(params.leadId || params.lead_id || params.userId || params.user_id).startsWith('LEAD-') ? String(params.leadId || params.lead_id || params.userId || params.user_id) : `LEAD-${params.leadId || params.lead_id || params.userId || params.user_id}`) : undefined;
     const payload = {
-        api_id: process.env.GATEWAY_API_ID || '',
-        api_key: process.env.GATEWAY_API_KEY || '',
-        token_id: process.env.GATEWAY_TOKEN_ID || '',
+        api_id: credentials.api_id,
+        api_key: credentials.api_key,
+        token_id: credentials.token_id,
         pan: pan,
         ...(clientRef ? { client_ref_num: clientRef } : {})
     };
 
     console.log(`[verifyPan] Direct Gateway Plus API call for PAN: ${pan}`);
-    const baseUrl = (process.env.GATEWAY_BASE_URL || 'https://brown-goldfish-546701.hostingersite.com').replace(/\/+$/, '');
+    const baseUrl = GATEWAY_BASE_URL();
     const endpoint = `${baseUrl}/srv2/validation/pan/plus`;
 
     const fetchPromise = (async () => {
@@ -758,8 +768,13 @@ const validatePanGateway = async (params) => {
                 panCache.set(pan, apiResult);
                 await setCachedLookup([panCacheKey], 'PAN_ADVANCE', apiResult, ENRICH_CACHE_TTL_MS, false);
             } else if (apiResult) {
-                const isPermanentInvalidPan = Number(rawResp.result_code) === 102 || Number(rawResp.http_response_code) === 404 || /invalid pan|not found|does not exist/i.test(String(rawResp.message || ''));
-                await setCachedLookup([panCacheKey], 'PAN_ADVANCE', apiResult, isPermanentInvalidPan ? ENRICH_NOTFOUND_TTL_MS : ENRICH_FAIL_COOLDOWN_MS, true);
+                const httpCode = Number(rawResp.http_response_code || rawResp.statusCode || rawResp.status?.code || 0);
+                const errText = String(rawResp.message || rawResp.status_message || '');
+                const isPermanentInvalidPan = Number(rawResp.result_code) === 102 || httpCode === 404 || /invalid pan|not found|does not exist/i.test(errText);
+                const isTransientOrUnassigned = httpCode === 403 || httpCode >= 500 || /not been assigned|api not assigned|server error|timeout/i.test(errText);
+                if (isPermanentInvalidPan && !isTransientOrUnassigned) {
+                    await setCachedLookup([panCacheKey], 'PAN_ADVANCE', apiResult, ENRICH_NOTFOUND_TTL_MS, true);
+                }
             }
             return apiResult;
         } finally {

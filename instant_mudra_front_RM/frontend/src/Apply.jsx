@@ -484,7 +484,8 @@ export default function Apply() {
           const url = `${base}${cleanEndpoint}`;
           const res = await fetch(url, {
             ...options,
-            headers
+            headers,
+            credentials: 'include'
           });
 
           const contentType = res.headers.get('content-type') || '';
@@ -780,7 +781,9 @@ export default function Apply() {
         });
       } else {
         // Backend or Provider verification temporarily unavailable
-        showToast('Server Error: Verification service is temporarily busy. Please enter your name below to proceed.', 'error');
+        const defaultPanMsg = 'Server Error: Verification service is temporarily busy. Please enter your name below to proceed.';
+        const errMsg = data?.message ? sanitizeClientErrorMessage(data.message, defaultPanMsg) : defaultPanMsg;
+        showToast(errMsg, 'error');
         setPanFetchError('Verification server is temporarily busy. Please enter your full name below.');
       }
     } catch (err) {
