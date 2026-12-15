@@ -1769,6 +1769,7 @@ export default function Apply() {
         experienceYears
       });
 
+      const cleanUan = uanNumber && uanNumber !== 'Not Available' ? uanNumber.trim() : '';
       const eRes = await apiFetch('/onboarding/employment-details', {
         method: 'POST',
         body: JSON.stringify({
@@ -1781,7 +1782,8 @@ export default function Apply() {
           salary: Number(monthlyIncome || 70000),
           salaryMode,
           officialEmail: officialEmail.trim(),
-          uanNumber: uanNumber.trim(),
+          uan: cleanUan,
+          uanNumber: cleanUan,
           workAddress: workAddress.trim(),
           work_address: workAddress.trim(),
           workPincode: cleanWorkPin,
@@ -3235,27 +3237,23 @@ export default function Apply() {
           {step === 5 && (
             <form onSubmit={handleSavePersonalProfile} className="mt-4 space-y-3.5 text-left">
               
-              {/* 1. Full Name (Locked from PAN) */}
+              {/* 1. Full Name (Editable) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-bold text-slate-700 block">
                     Full Name <span className="text-rose-500">*</span>
                   </label>
-                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                    <Lock className="w-2.5 h-2.5" />
-                    Verified from PAN
-                  </span>
                 </div>
-                <div className="flex items-center h-12 rounded-2xl bg-slate-100/90 border border-slate-200 px-3.5 text-slate-800 cursor-not-allowed select-none">
+                <div className="flex items-center h-12 rounded-2xl bg-[#F1F5F9] border border-slate-200/80 focus-within:bg-white focus-within:border-[#0d9488] px-3.5 text-slate-900 transition-all">
                   <User className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
                   <input
                     type="text"
-                    readOnly
                     required
                     value={fullName}
-                    className="w-full bg-transparent text-sm font-bold uppercase text-slate-800 outline-none cursor-not-allowed"
+                    onChange={(e) => setFullName(e.target.value.toUpperCase())}
+                    placeholder="Full name as per PAN"
+                    className="w-full bg-transparent text-sm font-bold uppercase text-slate-900 outline-none"
                   />
-                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />
                 </div>
               </div>
 
@@ -3383,21 +3381,23 @@ export default function Apply() {
                     <label className="text-xs font-bold text-slate-700 block">
                       Gender <span className="text-rose-500">*</span>
                     </label>
-                    <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200 flex items-center gap-1">
-                      <Lock className="w-2.5 h-2.5 text-slate-400" />
-                      Auto
-                    </span>
                   </div>
-                  <div className="relative flex items-center h-12 rounded-2xl bg-slate-100/90 border border-slate-200 px-3.5 text-slate-800 cursor-not-allowed select-none">
-                    <input
-                      type="text"
-                      readOnly
-                      required
-                      value={gender || 'Male'}
-                      className="w-full bg-transparent text-sm font-bold text-slate-800 outline-none cursor-not-allowed select-none uppercase"
-                    />
-                    <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />
-                  </div>
+                  <select
+                    required
+                    value={
+                      gender?.toLowerCase() === 'female' || gender?.toLowerCase() === 'f'
+                        ? 'Female'
+                        : gender?.toLowerCase() === 'other' || gender?.toLowerCase() === 'transgender'
+                        ? 'Other'
+                        : 'Male'
+                    }
+                    onChange={(e) => setGender(e.target.value)}
+                    className="w-full h-12 rounded-2xl bg-[#F1F5F9] border border-slate-200/80 focus:bg-white focus:border-[#0d9488] px-3.5 text-sm font-bold text-slate-900 outline-none transition-all"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
                 </div>
 
                 <div>
@@ -3429,11 +3429,6 @@ export default function Apply() {
                         <Loader2 className="w-2.5 h-2.5 animate-spin text-[#0d9488]" />
                         Fetching from Aadhaar...
                       </span>
-                    ) : fatherLocked && fatherName ? (
-                      <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                        <Lock className="w-2.5 h-2.5" />
-                        From Aadhaar (Locked)
-                      </span>
                     ) : null}
                   </div>
                   {aadhaarFetching ? (
@@ -3443,23 +3438,15 @@ export default function Apply() {
                       <span className="text-[10px] font-bold text-[#0d9488] ml-auto shrink-0 animate-pulse">Loading</span>
                     </div>
                   ) : (
-                    <div className={`flex items-center h-12 rounded-2xl border px-3.5 transition-all ${
-                      fatherLocked && fatherName
-                        ? 'bg-slate-100/90 border-slate-200 text-slate-800 cursor-not-allowed select-none'
-                        : 'bg-[#F1F5F9] border-slate-200/80 focus-within:bg-white focus-within:border-[#0d9488]'
-                    }`}>
+                    <div className="flex items-center h-12 rounded-2xl border px-3.5 transition-all bg-[#F1F5F9] border-slate-200/80 focus-within:bg-white focus-within:border-[#0d9488]">
                       <input
                         type="text"
                         required
-                        readOnly={Boolean(fatherLocked && fatherName)}
                         value={fatherName}
                         onChange={(e) => setFatherName(e.target.value.toUpperCase())}
                         placeholder="Father's full name"
-                        className={`w-full bg-transparent text-sm font-bold outline-none uppercase ${
-                          fatherLocked && fatherName ? 'cursor-not-allowed text-slate-800' : 'text-slate-900'
-                        }`}
+                        className="w-full bg-transparent text-sm font-bold outline-none uppercase text-slate-900"
                       />
-                      {fatherLocked && fatherName && <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />}
                     </div>
                   )}
                 </div>
@@ -3643,38 +3630,39 @@ export default function Apply() {
             </form>
           )}
 
-          {/* STEP 6: EMPLOYMENT WITH UAN AT THE VERY TOP (STRICTLY NON-EDITABLE) */}
+          {/* STEP 6: EMPLOYMENT WITH UAN AT THE VERY TOP (EDITABLE) */}
           {step === 6 && (
             <form onSubmit={handleSaveEmploymentDetails} className="mt-4 space-y-3.5 text-left">
               
-              {/* UAN NUMBER (AT THE VERY TOP - STRICTLY NON-EDITABLE) */}
+              {/* UAN NUMBER (AT THE VERY TOP - EDITABLE) */}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-bold text-slate-700 block">
                     Universal Account Number (UAN / EPFO)
                   </label>
-                  <span className="text-[10px] font-extrabold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200 flex items-center gap-1">
-                    <Lock className="w-2.5 h-2.5" />
-                    {uanNumber && uanNumber !== 'Not Available' ? 'EPFO Auto-Fetched' : 'EPFO Checked'} (Non-Editable)
-                  </span>
+                  {uanNumber && uanNumber !== 'Not Available' && (
+                    <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      EPFO Auto-Fetched
+                    </span>
+                  )}
                 </div>
-                <div className="relative flex items-center h-12 rounded-2xl bg-slate-100/90 border border-slate-200 px-3.5 text-slate-800 cursor-not-allowed select-none">
+                <div className="relative flex items-center h-12 rounded-2xl bg-[#F1F5F9] border border-slate-200/80 focus-within:bg-white focus-within:border-[#0d9488] px-3.5 text-slate-900 transition-all">
                   <Award className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
                   <input
                     type="text"
-                    readOnly
-                    value={uanNumber || 'Not Available'}
-                    placeholder={uanFetching ? 'Discovering UAN from EPFO...' : 'Not Available'}
-                    className="w-full bg-transparent text-sm font-bold font-mono text-slate-800 outline-none cursor-not-allowed select-none"
+                    inputMode="numeric"
+                    maxLength={12}
+                    value={uanNumber === 'Not Available' ? '' : (uanNumber || '')}
+                    onChange={(e) => setUanNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    placeholder={uanFetching ? 'Discovering UAN from EPFO...' : 'Enter 12-digit UAN (Optional)'}
+                    className="w-full bg-transparent text-sm font-bold font-mono text-slate-900 outline-none"
                   />
-                  {uanFetching ? (
+                  {uanFetching && (
                     <Loader2 className="w-4 h-4 text-[#0d9488] animate-spin shrink-0 ml-1" />
-                  ) : (
-                    <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />
                   )}
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  🔒 Auto-fetched from EPFO database (Non-Editable)
+                  Auto-fetched from EPFO if available — you can enter or edit your 12-digit UAN.
                 </p>
               </div>
 

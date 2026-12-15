@@ -253,13 +253,18 @@ exports.saveBasicDetails = saveBasicDetails;
  */
 const savePersonalDetails = async (req, res) => {
     try {
-        const { userId, dob, dateOfBirth, gender, pan, panNumber, father, fatherName, motherName, marital, maritalStatus, address, addressType, city, state, pincode } = req.body;
+        const { userId, fullName, name, firstName, lastName, dob, dateOfBirth, gender, pan, panNumber, father, fatherName, motherName, marital, maritalStatus, address, addressType, city, state, pincode } = req.body;
         const customerId = userId || req.user?.userId || req.user?.customerId;
 
         if (!customerId) {
             res.status(400).json({ status: 'error', message: 'Customer ID is required' });
             return;
         }
+
+        const rawPersonalName = (fullName || name || '').trim();
+        const personalNameParts = rawPersonalName ? rawPersonalName.split(/\s+/) : [];
+        const effPersonalFirst = firstName || (personalNameParts.length > 0 ? personalNameParts[0] : undefined);
+        const effPersonalLast = lastName !== undefined ? lastName : (personalNameParts.length > 1 ? personalNameParts.slice(1).join(' ') : undefined);
 
         const effFather = (fatherName || father || req.body.father_name || '').trim();
         const effMother = (motherName || req.body.mother_name || '').trim();
@@ -303,6 +308,7 @@ const savePersonalDetails = async (req, res) => {
         const wpNumPersonal = (isWpPersonal && cleanAltPersonal) ? cleanAltPersonal : (req.body.whatsappNumber || req.body.whatsapp_number ? String(req.body.whatsappNumber || req.body.whatsapp_number).replace(/\D/g, '').slice(-10) : undefined);
 
         await CustomerModel_1.CustomerModel.updateCustomer(customerId, {
+            ...(rawPersonalName ? { name: rawPersonalName, firstName: effPersonalFirst, lastName: effPersonalLast } : {}),
             dateOfBirth: dateOfBirth || dob,
             gender: gender ? String(gender).toUpperCase() : undefined,
             panNumber: panNumber || pan,
@@ -409,7 +415,8 @@ exports.savePersonalDetails = savePersonalDetails;
  */
 const saveEmploymentDetails = async (req, res) => {
     try {
-        const { userId, company, companyName, designation, role, jobTitle, employmentType, monthlyIncome, salary, officialEmail, workAddress, workCity, workState, workPincode, uan } = req.body;
+        const { userId, company, companyName, designation, role, jobTitle, employmentType, monthlyIncome, salary, officialEmail, workAddress, workCity, workState, workPincode, uan, uanNumber, uan_number } = req.body;
+        const effUan = (uan || uanNumber || uan_number || '').toString().trim();
         const customerId = userId || req.user?.userId || req.user?.customerId;
 
         if (!customerId) {
@@ -473,7 +480,7 @@ const saveEmploymentDetails = async (req, res) => {
                 salaryDate: req.body.salaryDate || req.body.salary_date,
                 salaryMode: effSalMode,
                 monthlyIncome: effIncome,
-                ...(uan && uan !== 'Not Available' ? { uan: String(uan).trim() } : {}),
+                ...(effUan && effUan !== 'Not Available' ? { uan: effUan } : {}),
                 workAddress: effWorkAddr,
                 workCity: effWorkCity,
                 workState: effWorkState,
