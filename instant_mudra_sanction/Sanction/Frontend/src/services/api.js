@@ -20,15 +20,22 @@ export function resolveDocumentUrl(urlOrPath) {
   if (!urlOrPath) return '';
   if (urlOrPath.startsWith('data:') || urlOrPath.startsWith('blob:')) return urlOrPath;
   const raw = String(urlOrPath).trim();
-  const isCloudinaryPdf = raw.includes('res.cloudinary.com') && (
+  const lowerRaw = raw.toLowerCase();
+  const isRemoteHost =
+    lowerRaw.includes('res.cloudinary.com') ||
+    lowerRaw.includes('geetpay.in') ||
+    lowerRaw.includes('amazonaws.com');
+  const isProxiedPdf = isRemoteHost && (
     /\.pdf(\?|$)/i.test(raw) ||
     raw.includes('/raw/') ||
-    raw.toLowerCase().includes('bsa_report') ||
-    raw.toLowerCase().includes('crif_report') ||
-    raw.toLowerCase().includes('cibil_report') ||
-    raw.toLowerCase().includes('bankstatement')
+    lowerRaw.includes('bsa_report') ||
+    lowerRaw.includes('crif_report') ||
+    lowerRaw.includes('cibil_report') ||
+    lowerRaw.includes('bankstatement') ||
+    lowerRaw.includes('sanction') ||
+    lowerRaw.includes('agreement')
   );
-  const base = isCloudinaryPdf
+  const base = isProxiedPdf
     ? `${BACKEND_URL}/api/documents/proxy?url=${encodeURIComponent(raw)}`
     : resolveBackendUrl(raw);
   const delim = base.includes('?') ? '&' : '?';

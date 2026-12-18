@@ -438,17 +438,31 @@ const serveDocument = async (req, res) => {
                 [cleanFileName, `%${cleanFileName}%`]
             );
             if (Array.isArray(cRows) && cRows.length > 0 && cRows[0].file_path && cRows[0].file_path.startsWith('http')) {
-                const remoteUrl = cRows[0].file_path;
+                const remoteUrl = String(cRows[0].file_path).trim();
+                const streamHeadersAndSend = (buf) => {
+                    res.removeHeader('X-Frame-Options');
+                    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+                    res.setHeader('Cross-Origin-Embedder-Policy', 'unsafe-none');
+                    res.setHeader('Access-Control-Allow-Origin', '*');
+                    res.setHeader('Content-Type', (0, fileStorageService_1.detectMimeType)(cleanFileName));
+                    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(cleanFileName)}"`);
+                    return res.send(buf);
+                };
                 if (remoteUrl.includes('res.cloudinary.com') && cloudinary_service_1.isCloudinaryConfigured()) {
                     const cldBuf = await cloudinary_service_1.fetchCloudinaryBuffer(remoteUrl);
                     if (cldBuf && cldBuf.length > 0) {
-                        res.removeHeader('X-Frame-Options');
-                        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-                        res.setHeader('Content-Type', (0, fileStorageService_1.detectMimeType)(cleanFileName));
-                        res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(cleanFileName)}"`);
-                        return res.send(cldBuf);
+                        return streamHeadersAndSend(cldBuf);
                     }
                 }
+                try {
+                    const rResp = await fetch(remoteUrl, { redirect: 'follow' });
+                    if (rResp.ok) {
+                        const buf = Buffer.from(await rResp.arrayBuffer());
+                        if (buf.length > 0) {
+                            return streamHeadersAndSend(buf);
+                        }
+                    }
+                } catch {}
                 return res.redirect(remoteUrl);
             }
         } catch {}
@@ -719,22 +733,36 @@ const proxyCloudinaryDocument = async (req, res) => {
         } catch {
             return res.status(400).json({ status: 'error', message: 'Malformed document URL' });
         }
-        if (parsed.hostname.toLowerCase() !== 'res.cloudinary.com') {
-            return res.status(403).json({ status: 'error', message: 'Only Cloudinary document URLs are allowed on this proxy' });
-        }
-        if (!cloudinary_service_1.isCloudinaryConfigured()) {
-            return res.status(503).json({ status: 'error', message: 'Cloudinary storage credentials not configured' });
+        const hostLower = parsed.hostname.toLowerCase();
+        const isCloudinaryHost = hostLower === 'res.cloudinary.com';
+        const isGeetpayHost = hostLower === 'geetpay.in' || hostLower.endsWith('.geetpay.in');
+        const isBureauS3Host = hostLower.endsWith('.amazonaws.com');
+        if (!isCloudinaryHost && !isGeetpayHost && !isBureauS3Host) {
+            return res.status(403).json({ status: 'error', message: 'Host not allowed on document proxy' });
         }
 
-        const buf = await cloudinary_service_1.fetchCloudinaryBuffer(rawUrl);
+        let buf = null;
+        let upstreamMime = null;
+        if (isCloudinaryHost) {
+            if (!cloudinary_service_1.isCloudinaryConfigured()) {
+                return res.status(503).json({ status: 'error', message: 'Cloudinary storage credentials not configured' });
+            }
+            buf = await cloudinary_service_1.fetchCloudinaryBuffer(rawUrl);
+        } else {
+            const upstream = await fetch(rawUrl, { redirect: 'follow' });
+            if (upstream.ok) {
+                upstreamMime = upstream.headers.get('content-type') || null;
+                buf = Buffer.from(await upstream.arrayBuffer());
+            }
+        }
         if (!buf || buf.length === 0) {
-            return res.status(404).json({ status: 'error', message: 'Document could not be retrieved from Cloudinary' });
+            return res.status(404).json({ status: 'error', message: 'Document could not be retrieved from remote storage' });
         }
 
         const cleanName = path_1.default.basename(parsed.pathname || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_') || 'document.pdf';
         const mimeType = cleanName.toLowerCase().endsWith('.pdf')
             ? 'application/pdf'
-            : (0, fileStorageService_1.detectMimeType)(cleanName);
+            : (upstreamMime || (0, fileStorageService_1.detectMimeType)(cleanName));
 
         res.removeHeader('X-Frame-Options');
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
@@ -1256,9 +1284,9 @@ const getDocumentsForLeadOrUser = async (req, res) => {
                 continue;
             }
 
-            // Guard against filename-prefix belonging to a different user_id
+            // Guard against filename-prefix belonging to a different user_id only when DB row is not explicitly bound to targetUserId
             const parsedDocFile = (0, fileStorageService_1.parseFileName)(doc.name || doc.path || '');
-            if (targetUserId > 0 && parsedDocFile.userId > 0 && parsedDocFile.userId !== targetUserId) {
+            if (targetUserId > 0 && !docUserId && parsedDocFile.userId > 0 && parsedDocFile.userId !== targetUserId) {
                 continue;
             }
 

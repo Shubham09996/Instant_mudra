@@ -384,7 +384,11 @@ export async function getCustomerDocuments(userId, leadDetails = {}) {
         directUrl = liveCpanelUrl;
       }
       const streamUrl = `${API_BASE_URL}/leads/documents/file/${encodeURIComponent(fileName)}`;
-      const cleanUrl = directUrl || streamUrl;
+      const isRemotePdf =
+        ext === "pdf" &&
+        directUrl &&
+        (directUrl.includes("geetpay.in") || directUrl.includes("res.cloudinary.com") || directUrl.includes("amazonaws.com"));
+      const cleanUrl = isRemotePdf ? streamUrl : (directUrl || streamUrl);
 
       const ext = fileName.includes(".") ? fileName.split(".").pop().toLowerCase() : "";
       const isImage = ["jpg", "jpeg", "png", "webp", "gif", "svg", "bmp"].includes(ext);

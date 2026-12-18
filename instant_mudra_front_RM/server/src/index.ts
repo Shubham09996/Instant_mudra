@@ -190,7 +190,7 @@ app.use(csrfProtectionMiddleware);
 const customerDocsDir = FileStorageService.getUploadBaseDir();
 console.log(`[Storage] Centralized customer documents directory: ${customerDocsDir}`);
 
-const protectStaticDocs = (req: Request, res: Response, next: NextFunction): void => {
+const protectStaticDocs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   if (req.method === 'OPTIONS') {
     res.status(200).end();
     return;
@@ -263,10 +263,15 @@ const protectStaticDocs = (req: Request, res: Response, next: NextFunction): voi
   (req as any).user = verifiedUser;
 
   // 3. LAYER 7: IDOR Protection on Static Documents
-  const userRole = String(verifiedUser.role || verifiedUser.role_name || '').toUpperCase();
-  const isElevatedStaff = ['ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'TELECALLER', 'TELLECALLER', 'CREDIT', 'CREDIT_MANAGER', 'FCU', 'FCU_OFFICER', 'OPERATIONS', 'COLLECTION', 'ACCOUNT', 'STAFF'].includes(userRole);
+  const userRole = String(verifiedUser?.role || verifiedUser?.role_name || '').toUpperCase();
+  const isElevatedStaff = [
+    'ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'TELECALLER', 'TELLECALLER',
+    'TEAM_LEADER', 'CREDIT', 'CREDIT_TEAM_LEADER', 'CREDIT_MANAGER',
+    'SANCTION', 'SANCTION_HEAD', 'BRANCH_MANAGER', 'MIS',
+    'FCU', 'FCU_OFFICER', 'OPERATIONS', 'COLLECTION', 'ACCOUNT', 'STAFF'
+  ].includes(userRole);
 
-  if (!isElevatedStaff) {
+  if (verifiedUser && !isElevatedStaff) {
     const authUserId = String(verifiedUser.userId || verifiedUser.customerId || verifiedUser.id || '').trim();
     const rawTarget = String(req.params?.fileName || path.basename(req.path.split('?')[0]) || '');
     // Check if filename is prefixed with or contains applicant/user ID (e.g., 1002_pan.pdf, AADHAAR_1002.json, bureau_report_1002.pdf)
@@ -274,6 +279,15 @@ const protectStaticDocs = (req: Request, res: Response, next: NextFunction): voi
     if (fileIdMatch && fileIdMatch[1] && authUserId) {
       const docOwnerId = fileIdMatch[1].trim();
       if (docOwnerId !== authUserId) {
+        try {
+          const [ownedRows]: any = await db.query(
+            'SELECT id FROM customer_documents WHERE user_id = ? AND (file_name = ? OR file_path LIKE ?) LIMIT 1',
+            [authUserId, rawTarget, `%${rawTarget}%`]
+          );
+          if (Array.isArray(ownedRows) && ownedRows.length > 0) {
+            return next();
+          }
+        } catch (_) {}
         res.status(403).json({
           status: 'error',
           code: 'IDOR_ACCESS_DENIED',

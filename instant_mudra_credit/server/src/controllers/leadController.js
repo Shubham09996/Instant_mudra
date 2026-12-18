@@ -2260,17 +2260,35 @@ export const LeadController = {
           if (dRows && dRows.length > 0 && dRows[0].file_path) {
             const rawDbPath = String(dRows[0].file_path).trim();
             if (rawDbPath.startsWith("http://") || rawDbPath.startsWith("https://")) {
+              const ext = path.extname(fileName).toLowerCase();
+              const mime = ext === ".pdf" ? "application/pdf" : ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : (ext === ".mp4" ? "video/mp4" : ext === ".webm" ? "video/webm" : "image/jpeg");
               if (rawDbPath.includes("res.cloudinary.com") && isCloudinaryConfigured()) {
                 const cldBuf = await fetchCloudinaryBuffer(rawDbPath);
                 if (cldBuf && cldBuf.length > 0) {
-                  const ext = path.extname(fileName).toLowerCase();
-                  const mime = ext === ".pdf" ? "application/pdf" : ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+                  res.removeHeader("X-Frame-Options");
+                  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+                  res.setHeader("Access-Control-Allow-Origin", "*");
                   res.setHeader("Content-Type", mime);
                   res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(fileName)}"`);
                   res.setHeader("Cache-Control", "public, max-age=86400");
                   return res.send(cldBuf);
                 }
               }
+              try {
+                const rResp = await fetch(rawDbPath, { redirect: "follow" });
+                if (rResp.ok) {
+                  const buf = Buffer.from(await rResp.arrayBuffer());
+                  if (buf.length > 0) {
+                    res.removeHeader("X-Frame-Options");
+                    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+                    res.setHeader("Access-Control-Allow-Origin", "*");
+                    res.setHeader("Content-Type", rResp.headers.get("content-type") || mime);
+                    res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(fileName)}"`);
+                    res.setHeader("Cache-Control", "public, max-age=86400");
+                    return res.send(buf);
+                  }
+                }
+              } catch {}
               return res.redirect(rawDbPath);
             }
             const dbCandidates = [

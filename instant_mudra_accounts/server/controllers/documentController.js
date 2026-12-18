@@ -880,20 +880,35 @@ async function viewDocument(req, res, next) {
     }
 
     if (resolved.type === 'remote') {
+      const safeName = (docInfo?.fileName || resolved.url.split('/').pop() || 'document').split('?')[0];
+      const fallbackMime = mime.lookup(safeName) || 'application/octet-stream';
+      const sendRemoteBuf = (buf, ct = fallbackMime) => {
+        res.removeHeader('X-Frame-Options');
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Content-Type', ct);
+        res.setHeader('Content-Length', buf.length);
+        res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        return res.send(buf);
+      };
       if (resolved.url.includes('res.cloudinary.com') && isCloudinaryConfigured()) {
         try {
           const cldBuf = await fetchCloudinaryBuffer(resolved.url);
           if (cldBuf && cldBuf.length > 0) {
-            const safeName = (docInfo?.fileName || resolved.url.split('/').pop() || 'document').split('?')[0];
-            const contentType = mime.lookup(safeName) || 'application/octet-stream';
-            res.setHeader('Content-Type', contentType);
-            res.setHeader('Content-Length', cldBuf.length);
-            res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
-            res.setHeader('Cache-Control', 'public, max-age=3600');
-            return res.send(cldBuf);
+            return sendRemoteBuf(cldBuf);
           }
         } catch (_) {}
       }
+      try {
+        const rResp = await fetch(resolved.url, { redirect: 'follow' });
+        if (rResp.ok) {
+          const rBuf = Buffer.from(await rResp.arrayBuffer());
+          if (rBuf.length > 0) {
+            return sendRemoteBuf(rBuf, rResp.headers.get('content-type') || fallbackMime);
+          }
+        }
+      } catch (_) {}
       return res.redirect(resolved.url);
     }
 
@@ -1064,6 +1079,10 @@ async function proxyDocument(req, res, next) {
           error: 'Document file not found on remote server',
         });
       }
+
+      res.removeHeader('X-Frame-Options');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Access-Control-Allow-Origin', '*');
 
       if (proxyRes.headers['content-type']) {
         res.setHeader('Content-Type', proxyRes.headers['content-type']);
