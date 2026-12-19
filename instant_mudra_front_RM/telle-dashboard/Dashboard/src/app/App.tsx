@@ -585,74 +585,10 @@ function MainApp() {
   }
   function goBack() { setSelectedLoan(null); setSelectedLoanSource(null); }
 
-  const isLeadAssignedToCurrentStaff = (lead: any, user: any, role: string) => {
-    const r = (role || "").toUpperCase();
-    if (r === "ADMIN" || r === "SUPER_ADMIN" || r === "SUPERADMIN") return true;
-    if (r === "TEAM_LEADER" || r === "TL" || r === "BRANCH_MANAGER" || r === "BM" || r === "CREDIT" || r === "CREDIT_MANAGER" || r === "FCU" || r === "FCU_OFFICER") {
-      return true;
-    }
-    if (!user) return false;
-
-    const currentUserId = user.id !== undefined && user.id !== null ? String(user.id).trim().toLowerCase() : "";
-    const currentEmpId = (user.emp_id || user.employee_id) ? String(user.emp_id || user.employee_id).trim().toLowerCase() : "";
-    const currentName = (user.name || user.fullName || user.username) ? String(user.name || user.fullName || user.username).trim().toLowerCase() : "";
-    const currentEmail = user.email ? String(user.email).trim().toLowerCase() : "";
-
-    const assignedTo = lead.assigned_to !== undefined && lead.assigned_to !== null ? String(lead.assigned_to).trim().toLowerCase() : "";
-    const assignedAgentName = (lead.assigned_agent_name || lead.rm || lead.rm_name || lead.rmName || lead.assignedTo || "") ? String(lead.assigned_agent_name || lead.rm || lead.rm_name || lead.rmName || lead.assignedTo).trim().toLowerCase() : "";
-
-    const hasExplicitAssignment = Boolean(assignedTo && assignedTo !== "0" && assignedTo !== "unassigned" && assignedTo !== "null");
-    if (!hasExplicitAssignment) {
-      return false;
-    }
-
-    // 1. Direct ID match
-    if (currentUserId && (
-      assignedTo === currentUserId || 
-      assignedAgentName === currentUserId || 
-      assignedAgentName.includes(`#${currentUserId}`) ||
-      String(lead.telecaller_id || lead.telecallerId || '').trim().toLowerCase() === currentUserId ||
-      String(lead.team_member_id || '').trim().toLowerCase() === currentUserId
-    )) return true;
-    if (currentEmpId && (assignedTo === currentEmpId || assignedAgentName.includes(currentEmpId))) return true;
-
-    // 2. Direct Name match
-    if (currentName) {
-      if (assignedTo === currentName || assignedAgentName === currentName) return true;
-      if (assignedAgentName.includes(currentName) || currentName.includes(assignedAgentName)) return true;
-      if (lead.rm_name && (String(lead.rm_name).toLowerCase().includes(currentName) || currentName.includes(String(lead.rm_name).toLowerCase()))) return true;
-      if (lead.officers?.rm && (String(lead.officers.rm).toLowerCase().includes(currentName) || currentName.includes(String(lead.officers.rm).toLowerCase()))) return true;
-      const firstName = currentName.split(" ")[0];
-      if (firstName && firstName.length > 2 && (assignedTo === firstName || assignedAgentName === firstName || assignedAgentName.includes(firstName))) return true;
-    }
-
-    return false;
-  };
-
-  const visibleLeads = useMemo(() => {
-    if (!dynamicLeads || dynamicLeads.length === 0) return [];
-    const r = (userRole || "").toUpperCase();
-    if (
-      r === "ADMIN" ||
-      r === "SUPER_ADMIN" ||
-      r === "SUPERADMIN" ||
-      r === "CREDIT" ||
-      r === "CREDIT_MANAGER" ||
-      r === "FCU" ||
-      r === "FCU_OFFICER" ||
-      r === "TEAM_LEADER" ||
-      r === "TL" ||
-      r === "RM_TL" ||
-      r === "TELECALLER_TL" ||
-      r === "BRANCH_MANAGER" ||
-      r === "BM"
-    ) {
-      // Leadership & supervisory roles see their scoped team/branch leads including unassigned queue
-      return dynamicLeads;
-    }
-    // Standard RM / Telecaller / Agent CRM: strictly show ONLY explicitly assigned leads (never Unassigned!)
-    return dynamicLeads.filter(lead => isLeadAssignedToCurrentStaff(lead, currentUser, userRole));
-  }, [dynamicLeads, currentUser, userRole]);
+  // The telecaller API already applies user/role scoping. Re-filtering here based on
+  // display-name assignment fields can hide valid leads when the backend returns a
+  // different assignment representation (for example, an ID instead of a name).
+  const visibleLeads = dynamicLeads || [];
 
   useEffect(() => {
     if (typeof window === "undefined") return;
