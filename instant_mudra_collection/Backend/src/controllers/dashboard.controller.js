@@ -458,7 +458,7 @@ async function getDashboardSummary(req, res) {
           allLeadsMap[`LN-LEAD-${lr.id}`] = lr;
         }
         if (lr.mobile) {
-          const clean = lr.mobile.replace(/\D/g, '').slice(-10);
+          const clean = String(lr.mobile).replace(/\D/g, '').slice(-10);
           if (clean) {
             allLeadsByPhone[clean] = lr;
             if (!allLeadsByPhoneList[clean]) allLeadsByPhoneList[clean] = [];
@@ -2909,7 +2909,7 @@ async function fetchCollectionsByTimeframe(timeframe = 'today', customStart = nu
       id: r.id || idx + 1,
       loanId: r.loan_id || `LN-${r.id}`,
       borrowerName: r.borrower_name || 'Borrower',
-      borrowerPhone: r.borrower_phone ? `+91 ${r.borrower_phone.replace(/\D/g, '').slice(-10)}` : 'N/A',
+      borrowerPhone: r.borrower_phone ? `+91 ${String(r.borrower_phone).replace(/\D/g, '').slice(-10)}` : 'N/A',
       borrowerEmail: r.borrower_email || 'N/A',
       amount: Number(r.amount) || 0,
       paymentMethod: r.payment_method || 'Online Payment',
