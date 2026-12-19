@@ -17,6 +17,8 @@ exports.allowedOrigins = [
     'https://instant-mudra-tys3.vercel.app',
     'https://instant-mudra-ceno.vercel.app',
     'https://instant-mudra-kf8u.vercel.app',
+    'https://im-sanction.servrix.cloud',
+    'https://im-sanction-api.servrix.cloud',
     'http://localhost:3000',
     'http://localhost:5000',
     'http://localhost:5001',
@@ -38,6 +40,8 @@ const isAllowedOrigin = (origin) => {
             host === '127.0.0.1' ||
             host.endsWith('.vercel.app') ||
             host.endsWith('.onrender.com') ||
+            host === 'im-sanction.servrix.cloud' ||
+            host === 'im-sanction-api.servrix.cloud' ||
             host.endsWith('.instantmudra.net') ||
             host === 'instantmudra.net' ||
             exports.allowedOrigins.includes(origin)
