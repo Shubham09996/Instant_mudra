@@ -670,10 +670,11 @@
               <div class="cip-docs-grid">
                 ${docs.map(doc => {
                   const encName = encodeURIComponent(doc.file_name || '');
-                  const vUrl = (doc.viewUrl && doc.viewUrl.startsWith('http')) 
-                    ? doc.viewUrl 
-                    : `${API_BASE}/documents/${encName}/view`;
-                  const dUrl = sanitizeDocUrl((doc.file_path && /^https?:\/\//i.test(doc.file_path)) ? doc.file_path : (doc.directUrl && !doc.directUrl.includes('/customer_documents/') ? doc.directUrl : `${API_BASE}/documents/${encName}/view`), `${API_BASE}/documents/${encName}/view`);
+                  // Stream through the Accounts API; geetpay.in blocks direct
+                  // embedding of customer documents.
+                  const proxyUrl = `${API_BASE}/documents/proxy?id=${encodeURIComponent(doc.id || '')}&filename=${encName}`;
+                  const vUrl = proxyUrl;
+                  const dUrl = sanitizeDocUrl(proxyUrl, `${API_BASE}/documents/${encName}/view`);
                   const dlUrl = (doc.downloadUrl && doc.downloadUrl.startsWith('http')) 
                     ? doc.downloadUrl 
                     : `${API_BASE}/documents/${encName}/download`;
