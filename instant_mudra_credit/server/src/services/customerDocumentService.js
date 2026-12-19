@@ -46,8 +46,41 @@ export async function getCustomerDocuments(userId, leadDetails = {}) {
     candidateLeadIds.add(`FS-${digits}`);
   }
 
+  // The credit panel is opened from a single application, while the admin
+  // repository is customer-wide. Include this customer's other applications
+  // too: legacy uploads are often linked to an older lead (or have no user_id)
+  // and would otherwise be omitted from the current lead's document list.
+  if (exactUserId) {
+    try {
+      const [siblingLeads] = await pool.query(
+        "SELECT id, lead_number FROM leads WHERE user_id = ?",
+        [exactUserId]
+      );
+      for (const sibling of Array.isArray(siblingLeads) ? siblingLeads : []) {
+        const siblingId = String(sibling.id || "").trim();
+        const siblingNumber = String(sibling.lead_number || "").trim();
+        if (siblingId) {
+          candidateLeadIds.add(siblingId);
+          candidateLeadIds.add(`LEAD-${siblingId}`);
+          candidateLeadIds.add(`GP-LEAD-${siblingId}`);
+          candidateLeadIds.add(`FL-LEAD-${siblingId}`);
+          candidateLeadIds.add(`FS-LEAD-${siblingId}`);
+        }
+        if (siblingNumber) {
+          candidateLeadIds.add(siblingNumber);
+          candidateLeadIds.add(siblingNumber.toUpperCase());
+          candidateLeadIds.add(siblingNumber.toLowerCase());
+        }
+      }
+    } catch (err) {
+      console.warn("[getCustomerDocuments] Could not load sibling lead identifiers:", err.message);
+    }
+  }
+
   const leadList = Array.from(candidateLeadIds).filter(Boolean);
-  const appIds = [leadIdNum, digits].filter((x) => x && !isNaN(Number(x))).map(Number);
+  const appIds = Array.from(candidateLeadIds)
+    .filter((x) => /^\d+$/.test(x))
+    .map(Number);
   const uniqueAppIds = Array.from(new Set(appIds));
 
   // 1. Fetch from customer_documents table for this applicant user & lead
@@ -62,28 +95,20 @@ export async function getCustomerDocuments(userId, leadDetails = {}) {
       queryParams.push(exactUserId);
     }
 
-    // Documents specifically tagged with this lead's identifier (strictly scoped to this user when userId is known)
+    // Documents tagged to this customer's leads. The identifiers above are
+    // loaded from leads belonging to exactUserId, so legacy rows remain
+    // discoverable even when their customer_documents.user_id is stale.
     if (leadList.length > 0) {
       const placeholders = leadList.map(() => "?").join(",");
-      if (exactUserId) {
-        conditions.push(`(lead_id IN (${placeholders}) AND (user_id IS NULL OR user_id = ?))`);
-        queryParams.push(...leadList, exactUserId);
-      } else {
-        conditions.push(`lead_id IN (${placeholders})`);
-        queryParams.push(...leadList);
-      }
+      conditions.push(`lead_id IN (${placeholders})`);
+      queryParams.push(...leadList);
     }
 
     // Documents matched by application_id (strictly scoped to this user when userId is known)
     if (uniqueAppIds.length > 0) {
       const appPlaceholders = uniqueAppIds.map(() => "?").join(",");
-      if (exactUserId) {
-        conditions.push(`(application_id IN (${appPlaceholders}) AND (user_id IS NULL OR user_id = ?))`);
-        queryParams.push(...uniqueAppIds, exactUserId);
-      } else {
-        conditions.push(`application_id IN (${appPlaceholders})`);
-        queryParams.push(...uniqueAppIds);
-      }
+      conditions.push(`application_id IN (${appPlaceholders})`);
+      queryParams.push(...uniqueAppIds);
     }
 
     // Or lead_id containing digits (e.g. %103308%), strictly scoped to this user when userId is known
@@ -105,9 +130,7 @@ export async function getCustomerDocuments(userId, leadDetails = {}) {
         queryParams
       );
       const rawRows = Array.isArray(rows) ? rows : [];
-      docs = exactUserId
-        ? rawRows.filter((r) => !r.user_id || Number(r.user_id) === exactUserId)
-        : rawRows;
+      docs = rawRows;
     }
   } catch (err) {
     console.error("[getCustomerDocuments] Error querying customer_documents:", err.message);
