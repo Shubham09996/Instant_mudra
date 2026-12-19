@@ -2,6 +2,54 @@ const { pool } = require('../config/db');
 const fs = require('fs');
 const path = require('path');
 
+async function proxyGeetpayDocument(rawUrl, res) {
+  let currentUrl;
+  try {
+    currentUrl = new URL(rawUrl);
+  } catch (_) {
+    return false;
+  }
+
+  // Only proxy the document host used by Collection. Never turn this endpoint
+  // into a general purpose URL fetcher.
+  if (currentUrl.protocol !== 'https:' || currentUrl.hostname !== 'geetpay.in') return false;
+
+  try {
+    let response;
+    for (let redirects = 0; redirects <= 3; redirects += 1) {
+      response = await fetch(currentUrl, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(20000),
+        headers: { 'User-Agent': 'InstantMudra-Collection-Document-Proxy/1.0' },
+      });
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      const location = response.headers.get('location');
+      if (!location || redirects === 3) return false;
+      currentUrl = new URL(location, currentUrl);
+      if (currentUrl.protocol !== 'https:' || currentUrl.hostname !== 'geetpay.in') return false;
+    }
+
+    if (!response || !response.ok) {
+      if (response?.body) await response.body.cancel();
+      return false;
+    }
+
+    const body = Buffer.from(await response.arrayBuffer());
+    const fileName = decodeURIComponent(new URL(rawUrl).pathname.split('/').pop() || 'document');
+    const safeFileName = fileName.replace(/[\r\n"\\]/g, '_');
+    const contentType = response.headers.get('content-type') || 'application/octet-stream';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `inline; filename="${safeFileName}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(body);
+    return true;
+  } catch (error) {
+    console.warn('Unable to proxy Collection document:', error.message);
+    return false;
+  }
+}
+
 /**
  * Fetch all customer uploaded documents with fully resolved cPanel URLs & metadata
  * @param {number|string} userId - Numeric user ID (e.g. 21, 37)
@@ -160,6 +208,12 @@ const DocumentController = {
 
       if (!targetPath) {
         return res.status(400).json({ success: false, message: 'Document path or ID is required.' });
+      }
+
+      if (/^https?:\/\//i.test(String(targetPath))) {
+        const proxied = await proxyGeetpayDocument(String(targetPath), res);
+        if (proxied) return;
+        return res.status(502).json({ success: false, code: 'DOCUMENT_SOURCE_UNAVAILABLE', message: 'Document source could not be reached.' });
       }
 
       // Block path traversal attempts

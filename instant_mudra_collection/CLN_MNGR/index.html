@@ -105,6 +105,19 @@
         return headers;
       };
 
+      window.collectionDocumentUrl = function(rawUrl) {
+        if (!rawUrl) return rawUrl;
+        try {
+          const source = new URL(rawUrl, window.location.href);
+          if (source.protocol === 'https:' && source.hostname === 'geetpay.in') {
+            const base = (window.__COLLECTION_BASE__ || '').replace(/\/+$/, '');
+            const token = getAuthToken();
+            return `${base}/api/documents/stream?url=${encodeURIComponent(source.href)}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+          }
+        } catch (_) {}
+        return rawUrl;
+      };
+
       // A. ZERO-TRUST DOCUMENT TRIGGER HELPER (openSecureExternalViewer)
       function openSecureExternalViewer(docOrUrl, docName, fileName, defaultPassword) {
         let docObj = {};
@@ -135,6 +148,8 @@
             expiresAt: Date.now() + 20 * 60 * 1000
           };
         }
+
+        docObj.url = window.collectionDocumentUrl(docObj.url);
 
         // Generate 32-character cryptographic random hex ticket using crypto.getRandomValues()
         const randomBytes = new Uint8Array(16);
@@ -349,7 +364,7 @@
     </script>
 
     <script src="./assets/waiver-module.js"></script>
-    <script type="module" crossorigin src="./assets/index-BAf1C1tZ.js?v=1795085567449"></script>
+    <script type="module" crossorigin src="./assets/index-BAf1C1tZ.js?v=1795085567450"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-ZosCbxSh.css?v=1794903859408">
   </head>
 
