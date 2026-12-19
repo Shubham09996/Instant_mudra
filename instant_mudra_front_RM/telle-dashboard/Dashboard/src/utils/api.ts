@@ -235,7 +235,8 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}): Pro
 
       const controller = new AbortController();
       const isLongRunning = /\/(?:check-crif|check-cibil|check-experian|analyze-|bank-statement|upload|digilocker)/i.test(cleanEndpoint);
-      const reqTimeoutMs = Number((options as any)?.timeoutMs) || (isLongRunning ? 90000 : 15000);
+      const isTelecallerRequest = /\/telecaller(?:\/|$)/i.test(cleanEndpoint);
+      const reqTimeoutMs = Number((options as any)?.timeoutMs) || (isLongRunning || isTelecallerRequest ? 90000 : 30000);
       const timeoutId = setTimeout(() => controller.abort(), reqTimeoutMs);
       const externalSignal = fetchOptions.signal;
       if (externalSignal) {
@@ -302,7 +303,7 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}): Pro
         return res;
       } catch (err: any) {
         clearTimeout(timeoutId);
-        lastError = err?.name === 'AbortError' ? new Error(`Request timed out after 15s (${baseUrl}${cleanEndpoint})`) : err;
+        lastError = err?.name === 'AbortError' ? new Error(`Request timed out after ${Math.round(reqTimeoutMs / 1000)}s (${baseUrl}${cleanEndpoint})`) : err;
         console.warn(`[apiFetch] Candidate ${baseUrl}${cleanEndpoint} failed:`, lastError?.message || err);
       }
     }
