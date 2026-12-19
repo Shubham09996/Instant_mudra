@@ -1,4 +1,4 @@
-const CACHE_NAME = 'instant-mudra-acc-panel-v3.1.0';
+const CACHE_NAME = 'instant-mudra-acc-panel-v3.2.1';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -55,6 +55,20 @@ self.addEventListener('fetch', (event) => {
     url.hostname.startsWith('api.') ||
     url.hostname !== self.location.hostname
   ) {
+    return;
+  }
+
+  // Runtime config selects the production API host. Always prefer the network
+  // so a stale cached config cannot send login requests to an old backend.
+  if (url.pathname.endsWith('/config.js')) {
+    event.respondWith(
+      fetch(request).then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+        }
+        return response;
+      }).catch(() => caches.match(request))
+    );
     return;
   }
 
