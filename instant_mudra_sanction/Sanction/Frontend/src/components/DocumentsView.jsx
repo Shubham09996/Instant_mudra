@@ -502,7 +502,10 @@ export default function DocumentsView({ userId, leadData, isReadOnly: isReadOnly
         const rawDocPath = isSanctionDoc
           ? `/api/sanction-letter/view/${encodeURIComponent(targetLeadRef)}`
           : (selectedDoc.path || `/customer_documents/${encodeURIComponent(selectedDoc.name)}`);
-        const baseDocUrl = resolveBackendUrl(rawDocPath);
+        // Customer document routes require the client key and logged-in token
+        // that resolveDocumentUrl adds. resolveBackendUrl alone produced a
+        // bare URL, so the image/PDF preview was rejected by protectStaticDocs.
+        const baseDocUrl = resolveDocumentUrl(rawDocPath);
         const docUrl = baseDocUrl ? `${baseDocUrl}${baseDocUrl.includes('?') ? '&' : '?'}v=${Date.now()}` : '';
         const downloadUrl = isSanctionDoc
           ? resolveBackendUrl(`/api/sanction-letter/download/${encodeURIComponent(targetLeadRef)}`)
