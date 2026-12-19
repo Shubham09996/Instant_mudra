@@ -179,7 +179,7 @@ app.use([
   res.removeHeader('X-Frame-Options');
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'self' https://*.vercel.app https://*.onrender.com https://instantmudra.net https://*.instantmudra.net http://localhost:* http://127.0.0.1:*");
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self' https://*.vercel.app https://*.onrender.com https://im-collection-mngr.servrix.cloud https://im-collection-tl.servrix.cloud https://im-collection-tm.servrix.cloud https://instantmudra.net https://*.instantmudra.net http://localhost:* http://127.0.0.1:*");
   next();
 });
 

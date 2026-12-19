@@ -14,6 +14,9 @@ exports.allowedOrigins = [
     'https://instantmudraclnmgr.vercel.app',
     'https://instantmudraclntl-eta.vercel.app',
     'https://instantmudraclntm.vercel.app',
+    'https://im-collection-mngr.servrix.cloud',
+    'https://im-collection-tl.servrix.cloud',
+    'https://im-collection-tm.servrix.cloud',
     'https://instant-mudra-ceno.vercel.app',
     'https://instant-mudra.onrender.com',
     'https://instantmudra.net',
@@ -36,6 +39,7 @@ const isAllowedOrigin = (origin) => {
     return (exports.allowedOrigins.includes(origin) ||
         /^https?:\/\/([a-zA-Z0-9-]+\.)?vercel\.app$/.test(origin) ||
         /^https?:\/\/([a-zA-Z0-9-]+\.)?onrender\.com$/.test(origin) ||
+        /^https:\/\/im-collection-(mngr|tl|tm)\.servrix\.cloud$/.test(origin) ||
         /^https?:\/\/([a-zA-Z0-9-]+\.)?instantmudra\.net(:[0-9]+)?$/.test(origin) ||
         /^http:\/\/localhost(:[0-9]+)?$/.test(origin) ||
         /^http:\/\/127\.0\.0\.1(:[0-9]+)?$/.test(origin));
@@ -47,6 +51,7 @@ const isAllowedReferer = (referer) => {
     return (exports.allowedOrigins.some(o => referer.startsWith(o)) ||
         referer.includes('vercel.app') ||
         referer.includes('onrender.com') ||
+        /^https:\/\/im-collection-(mngr|tl|tm)\.servrix\.cloud(?:\/|$)/.test(referer) ||
         referer.includes('instantmudra.net') ||
         referer.includes('localhost') ||
         referer.includes('127.0.0.1'));
