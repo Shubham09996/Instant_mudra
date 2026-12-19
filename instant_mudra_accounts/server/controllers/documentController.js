@@ -880,6 +880,15 @@ async function viewDocument(req, res, next) {
     }
 
     if (resolved.type === 'remote') {
+      // Some older rows contain only the storage host while keeping the actual
+      // customer_documents path in file_name.
+      try {
+        const remoteUrl = new URL(resolved.url);
+        if (remoteUrl.pathname === '/' && docInfo?.fileName) {
+          remoteUrl.pathname = `/customer_documents/${encodeURIComponent(path.basename(docInfo.fileName))}`;
+          resolved.url = remoteUrl.toString();
+        }
+      } catch (_) {}
       const safeName = (docInfo?.fileName || resolved.url.split('/').pop() || 'document').split('?')[0];
       const fallbackMime = mime.lookup(safeName) || 'application/octet-stream';
       const sendRemoteBuf = (buf, ct = fallbackMime) => {
@@ -901,7 +910,14 @@ async function viewDocument(req, res, next) {
         } catch (_) {}
       }
       try {
-        const rResp = await fetch(resolved.url, { redirect: 'follow' });
+        const rResp = await fetch(resolved.url, {
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'Instant-Mudra-Account-Panel-Proxy/1.0',
+            Referer: 'https://geetpay.in/',
+            Origin: 'https://geetpay.in',
+          },
+        });
         if (rResp.ok) {
           const rBuf = Buffer.from(await rResp.arrayBuffer());
           if (rBuf.length > 0) {
@@ -909,7 +925,7 @@ async function viewDocument(req, res, next) {
           }
         }
       } catch (_) {}
-      return res.redirect(resolved.url);
+      return res.status(502).json({ success: false, error: 'Document source could not be streamed through the Accounts API' });
     }
 
     if (!resolved.exists || !fs.existsSync(resolved.fullPath)) {
@@ -946,6 +962,13 @@ async function downloadDocument(req, res, next) {
     }
 
     if (resolved.type === 'remote') {
+      try {
+        const remoteUrl = new URL(resolved.url);
+        if (remoteUrl.pathname === '/' && docInfo?.fileName) {
+          remoteUrl.pathname = `/customer_documents/${encodeURIComponent(path.basename(docInfo.fileName))}`;
+          resolved.url = remoteUrl.toString();
+        }
+      } catch (_) {}
       if (resolved.url.includes('res.cloudinary.com') && isCloudinaryConfigured()) {
         try {
           const cldBuf = await fetchCloudinaryBuffer(resolved.url);
@@ -959,7 +982,28 @@ async function downloadDocument(req, res, next) {
           }
         } catch (_) {}
       }
-      return res.redirect(resolved.url);
+      try {
+        const remoteResponse = await fetch(resolved.url, {
+          redirect: 'follow',
+          headers: {
+            'User-Agent': 'Instant-Mudra-Account-Panel-Proxy/1.0',
+            Referer: 'https://geetpay.in/',
+            Origin: 'https://geetpay.in',
+          },
+        });
+        if (remoteResponse.ok) {
+          const body = Buffer.from(await remoteResponse.arrayBuffer());
+          const safeName = (docInfo?.fileName || resolved.url.split('/').pop() || 'document').split('?')[0].replace(/[\r\n"\\]/g, '_');
+          res.setHeader('Content-Type', remoteResponse.headers.get('content-type') || mime.lookup(safeName) || 'application/octet-stream');
+          res.setHeader('Content-Length', body.length);
+          res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+          res.setHeader('Cache-Control', 'private, no-store');
+          return res.send(body);
+        }
+      } catch (error) {
+        console.warn('Could not proxy remote Accounts document download:', error.message);
+      }
+      return res.status(502).json({ success: false, error: 'Document source could not be downloaded through the Accounts API' });
     }
 
     if (!resolved.exists || !fs.existsSync(resolved.fullPath)) {
@@ -1045,6 +1089,7 @@ async function proxyDocument(req, res, next) {
     const requestOptions = {
       headers: {
         'User-Agent': 'Instant-Mudra-Account-Panel-Proxy/1.0',
+        ...(parsedUrl.hostname === 'geetpay.in' ? { Referer: 'https://geetpay.in/', Origin: 'https://geetpay.in' } : {}),
         ...(req.headers.range ? { Range: req.headers.range } : {}),
       },
     };
