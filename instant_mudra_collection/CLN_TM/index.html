@@ -87,6 +87,12 @@
         return headers;
       };
 
+      window.collectionDocumentFrame = function(rawUrl) {
+        const targetLiteral = JSON.stringify(String(rawUrl || '')).replace(/</g, '\\u003c');
+        const tokenLiteral = JSON.stringify(getAuthToken() || '').replace(/</g, '\\u003c');
+        return `<!doctype html><html><head><meta charset="utf-8"><style>html,body,iframe{width:100%;height:100%;margin:0;border:0;background:#f1f5f9}body{font:14px system-ui,sans-serif;color:#475569;display:flex;align-items:center;justify-content:center}#status{padding:20px;text-align:center}</style></head><body><div id="status">Loading secure document...</div><script>(async()=>{try{const target=new URL(${targetLiteral},location.href);const token=${tokenLiteral};if(token&&!target.searchParams.has('token'))target.searchParams.set('token',token);const response=await fetch(target.href,{credentials:'omit'});if(!response.ok)throw new Error('Document API returned HTTP '+response.status);const blob=await response.blob();if(blob.type.includes('text/html'))throw new Error('The document endpoint returned a web page instead of a file');const objectUrl=URL.createObjectURL(blob);const frame=document.createElement('iframe');frame.src=objectUrl+'#toolbar=0';frame.title='Secure document preview';document.body.replaceChildren(frame);addEventListener('pagehide',()=>URL.revokeObjectURL(objectUrl),{once:true})}catch(error){const status=document.getElementById('status');status.textContent='Preview could not load: '+error.message}})();<\/script></body></html>`;
+      };
+
       window.collectionDocumentUrl = function(rawUrl) {
         if (!rawUrl) return rawUrl;
         try {
@@ -347,7 +353,7 @@
 
     <script src="./assets/waiver-module.js"></script>
     <script src="./assets/collection-reminder.js"></script>
-    <script type="module" crossorigin src="./assets/index-D3gc6akj.js?v=1795085567454"></script>
+    <script type="module" crossorigin src="./assets/index-D3gc6akj.js?v=1795085567455"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-CtFiSiIc.css?v=1794903859408">
   </head>
 
