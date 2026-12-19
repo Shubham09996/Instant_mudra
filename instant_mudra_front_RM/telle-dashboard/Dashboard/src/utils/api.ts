@@ -2,9 +2,20 @@ const isLocalhost = typeof window !== 'undefined' && (window.location.hostname =
 
 const envApiRaw = (import.meta as any).env?.VITE_API_URL ? String((import.meta as any).env.VITE_API_URL).trim().replace(/\/+$/, '') : '';
 const envServerRaw = (import.meta as any).env?.VITE_SERVER_URL ? String((import.meta as any).env.VITE_SERVER_URL).trim().replace(/\/+$/, '') : '';
-const resolvedServerBase = envServerRaw || (envApiRaw ? envApiRaw.replace(/\/api$/i, '') : '') || (isLocalhost ? 'http://localhost:5000' : 'https://instant-mudra-1.onrender.com');
-const resolvedApiBase = envApiRaw
-  ? (envApiRaw.endsWith('/api') ? envApiRaw : `${envApiRaw}/api`)
+const HEALTHY_API_SERVER = 'https://instant-mudra-1.onrender.com';
+const isUnavailableServrixApi = (value: string) => {
+  try {
+    return new URL(value).hostname.toLowerCase() === 'im-front-api.servrix.cloud';
+  } catch {
+    return false;
+  }
+};
+const hasUnavailableApiOverride = isUnavailableServrixApi(envApiRaw) || isUnavailableServrixApi(envServerRaw);
+const configuredApi = envApiRaw && !hasUnavailableApiOverride ? envApiRaw : '';
+const configuredServer = envServerRaw && !hasUnavailableApiOverride ? envServerRaw : '';
+const resolvedServerBase = configuredServer || (configuredApi ? configuredApi.replace(/\/api$/i, '') : '') || (isLocalhost ? 'http://localhost:5000' : HEALTHY_API_SERVER);
+const resolvedApiBase = configuredApi
+  ? (configuredApi.endsWith('/api') ? configuredApi : `${configuredApi}/api`)
   : `${resolvedServerBase}/api`;
 
 export const API_BASE_URL = resolvedApiBase;
