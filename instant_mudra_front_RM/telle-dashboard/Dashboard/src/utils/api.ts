@@ -235,6 +235,21 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}): Pro
       try {
         const res = await fetch(finalUrl, { ...fetchOptions, signal: controller.signal });
         clearTimeout(timeoutId);
+
+        // The staff JWT expires after eight hours. If a protected request returns
+        // 401, discard the stale session and let the app return to the login screen
+        // instead of leaving every data view stuck in an empty/loading state.
+        if (res.status === 401 && token && token !== 'pending' && typeof window !== 'undefined') {
+          [sessionStorage, localStorage].forEach((storage) => {
+            [
+              'telecaller_token', 'telecaller_user', 'telecaller_authenticated',
+              'fcu_auth_token', 'fcu_auth_user', 'credit_token', 'credit_user',
+              'account_token', 'account_user', 'friendlysalary-auth'
+            ].forEach((key) => storage.removeItem(key));
+          });
+          window.dispatchEvent(new Event('friendlysalary-auth-expired'));
+        }
+
         const contentType = (res.headers.get('content-type') || '').toLowerCase();
 
         // If response is JSON (2xx or application-level 4xx/500 JSON error), verify it isn't HTML and return immediately

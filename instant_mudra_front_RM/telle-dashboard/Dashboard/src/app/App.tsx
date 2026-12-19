@@ -193,6 +193,16 @@ function MainApp() {
     return hasToken;
   });
 
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      setIsAuthenticated(false);
+      toast.info("Your session expired. Please log in again to load your data.");
+    };
+
+    window.addEventListener('friendlysalary-auth-expired', handleExpiredSession);
+    return () => window.removeEventListener('friendlysalary-auth-expired', handleExpiredSession);
+  }, []);
+
   const currentUser = useMemo(() => {
     if (typeof window === "undefined") return null;
     try {
