@@ -25,17 +25,10 @@ export function resolveDocumentUrl(urlOrPath) {
     lowerRaw.includes('res.cloudinary.com') ||
     lowerRaw.includes('geetpay.in') ||
     lowerRaw.includes('amazonaws.com');
-  const isProxiedPdf = isRemoteHost && (
-    /\.pdf(\?|$)/i.test(raw) ||
-    raw.includes('/raw/') ||
-    lowerRaw.includes('bsa_report') ||
-    lowerRaw.includes('crif_report') ||
-    lowerRaw.includes('cibil_report') ||
-    lowerRaw.includes('bankstatement') ||
-    lowerRaw.includes('sanction') ||
-    lowerRaw.includes('agreement')
-  );
-  const base = isProxiedPdf
+  // Keep portal credentials on our backend. External document hosts such as
+  // geetpay.in block browser hotlinking, and must never receive our client key
+  // or staff token in their query string.
+  const base = isRemoteHost
     ? `${BACKEND_URL}/api/documents/proxy?url=${encodeURIComponent(raw)}`
     : resolveBackendUrl(raw);
   const delim = base.includes('?') ? '&' : '?';
